@@ -230,6 +230,12 @@ No subconjunto TinyMCE 7.9.1 vendorizado:
 - Não introduzir execução de JS arbitrário vindo de conteúdo/config.
 - Não inserir tokens/cookies/chaves em código, docs ou assets versionados.
 - Para mudanças visuais, preservar foco, teclado, reflow, contraste e movimento reduzido; registre o que foi realmente testado.
+- **Versão única do produto (determinação do usuário, 26/11/2026):** o MiniJoomla é um produto só. O site
+  público e o painel de administração de uma instalação rodam **sempre a mesma release**. Cada publicação troca
+  o snippet das duas páginas, por exemplo `Default.aspx` e `Administrator.aspx` no CAMAP, na mesma janela de
+  ativação, e o rollback volta as duas juntas para a mesma release anterior. Não ative uma release numa página
+  só, nem como etapa intermediária. Templates, como o CAMAP-V3, e extensões têm versões próprias, independentes
+  da release do MiniJoomla.
 
 
 ## Incidentes e regras de integração reutilizáveis
