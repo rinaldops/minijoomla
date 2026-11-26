@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, webcrypto } from 'node:crypto';
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import vm from 'node:vm';
@@ -20,8 +20,8 @@ const valueOf = attributes => decode(attributes.match(/\bvalue="([^"]*)"/)?.[1] 
 // Rendering-string/form-handle contract only: no browser, DOM emulator, editor,
 // layout, HTML constraint validation or tenant acceptance is claimed.
 function documentContract(kind, release) {
-  const styles = [], listeners = new Map();
-  const root = {
+  const styles = [], listeners = new Map(); let root;
+  root = {
     textContent: '', attributes: {}, isConnected: true, html: '', history: [], forms: new Map(),
     matches: selector => selector === `[data-minijoomla-${kind === 'admin' ? 'admin-root' : 'site'}]`,
     setAttribute(name, value) { this.attributes[name] = value; },
@@ -29,7 +29,9 @@ function documentContract(kind, release) {
     set innerHTML(html) {
       this.html = html; this.history.push(html); this.forms.clear();
       for (const match of html.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/g)) {
-        const key = /\bdata-install-form\b/.test(match[1]) ? '[data-install-form]' : /\bdata-admin-form\b/.test(match[1]) ? '[data-admin-form]' : null;
+        const rootAdd = /\bdata-root-add\b/.exec(match[1]);
+        const rootDiscovery = /\bdata-root-discovery="([^"]+)"/.exec(match[1]);
+        const key = /\bdata-install-form\b/.test(match[1]) ? '[data-install-form]' : /\bdata-admin-form\b/.test(match[1]) ? '[data-admin-form]' : rootAdd ? '[data-root-add]' : rootDiscovery ? `[data-root-discovery="${decode(rootDiscovery[1])}"]` : null;
         if (!key) continue;
         const controls = new Map(), handlers = new Map();
         for (const input of match[2].matchAll(/<(input|textarea|select)\b([^>]*\bname="([^"]+)"[^>]*)(?:>([\s\S]*?)<\/\1>|>)/g)) {
@@ -40,9 +42,9 @@ function documentContract(kind, release) {
         }
         const button = { disabled: /<button\b[^>]*type="submit"[^>]*\bdisabled\b/.test(match[2]) };
         const form = {
-          controls, handlers, button, elements: { namedItem: name => controls.get(name) ?? null },
+          controls, handlers, button, isRootAdd: Boolean(rootAdd), dataset: rootDiscovery ? { rootDiscovery: decode(rootDiscovery[1]) } : {}, elements: { namedItem: name => controls.get(name) ?? null },
           querySelector(selector) { return selector === 'button[type="submit"]' ? button : controls.get(selector.match(/^\[name="([^"]+)"\]$/)?.[1]) ?? null; },
-          querySelectorAll: () => [], addEventListener: (name, handler) => handlers.set(name, handler),
+          querySelectorAll: selector => selector === '[data-root-discovery]' ? [...root.forms.values()].filter(item => item.dataset.rootDiscovery) : [], addEventListener: (name, handler) => handlers.set(name, handler),
           async submit() { assert.equal(button.disabled, false); assert.ok(handlers.has('submit'), 'Actual UI bound submit'); let prevented = false; await handlers.get('submit')({ preventDefault() { prevented = true; } }); assert.ok(prevented); }
         };
         this.forms.set(key, form);
@@ -50,25 +52,33 @@ function documentContract(kind, release) {
     },
     querySelector(selector) {
       if (this.forms.has(selector)) return this.forms.get(selector);
+      if (selector === '[data-root-add]') return this.forms.get(selector) ?? null;
+      const discovery = selector.match(/^\[data-root-discovery="([^"]+)"\]$/);
+      if (discovery) return this.forms.get(`[data-root-discovery="${discovery[1]}"]`) ?? null;
       if (selector === '[data-install-recheck]' && this.html.includes('data-install-recheck')) return { addEventListener: (name, handler) => listeners.set(name, handler) };
       if (selector === '[data-install-status]' && this.html.includes('data-install-status')) return this.status ??= { textContent: '' };
       return null;
     },
-    querySelectorAll: () => []
+    querySelectorAll(selector) {
+      if (selector === '[data-root-add], [data-root-discovery]') return [...this.forms.values()].filter(form => form.dataset.rootDiscovery || form.isRootAdd);
+      if (selector === '[data-root-discovery]') return [...this.forms.values()].filter(form => form.dataset.rootDiscovery);
+      return [];
+    }
   };
   const document = {
     root, styles, baseURI: `${release}host/${kind}.html`, title: '', documentElement: {}, body: { innerHTML: 'Host page preserved' },
     querySelector(selector) { assert.equal(selector, '[data-minijoomla-site],[data-minijoomla-admin-root]'); return root; },
     createElement(tag) {
       assert.equal(tag, 'link', 'Never load TinyMCE/script resources in this contract');
-      return { setAttribute() {}, remove() { const index = styles.indexOf(this); if (index >= 0) styles.splice(index, 1); } };
+      const link = { attributes: {}, setAttribute(name, value) { this.attributes[name] = value; this[name] = value; }, addEventListener() {}, remove() { const index = styles.indexOf(this); if (index >= 0) styles.splice(index, 1); } };
+      return link;
     },
     head: { append(link) { styles.push(link); }, appendChild(link) { styles.push(link); } }
   };
   return document;
 }
 
-async function loadHost(rootPath, inventory, server, storage, kind, wrapped = false) {
+async function loadHost(rootPath, inventory, server, storage, kind, wrapped = false, options = {}) {
   const web = server.webUrl === '/' ? '' : server.webUrl;
   const release = `https://tenant.example${server.libraryPath}/releases/0.1.0/`;
   const document = documentContract(kind, release), diagnostics = [], requests = [], violations = [], events = new Map(), pagehideListeners=new Set();
@@ -82,7 +92,9 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
     document.styles.push({tagName:'LINK',rel:'stylesheet',href:`${release}host/spmiddle-layout/layout.css`,sheet:{}});
     document.querySelectorAll=selector=>selector==='link[rel="stylesheet"]'?document.styles:[];
   }
-  const context = vm.createContext({ URL, URLSearchParams, TextEncoder, TextDecoder, crypto: webcrypto, AbortController, AbortSignal, setTimeout, clearTimeout,
+  const nativeSetTimeout = setTimeout;
+  const contextSetTimeout = options.shortInstalledDeadline ? (callback, delay, ...args) => nativeSetTimeout(callback, delay === 4000 ? 20 : delay, ...args) : setTimeout;
+  const context = vm.createContext({ URL, URLSearchParams, TextEncoder, TextDecoder, crypto: webcrypto, AbortController, AbortSignal, setTimeout: contextSetTimeout, clearTimeout,
     document, localStorage: storage, location: { origin: 'https://tenant.example', href: document.baseURI, pathname: new URL(document.baseURI).pathname, hash: '#/', search: '' },
     _spPageContextInfo: undefined,
     addEventListener: (name, handler) => name==='pagehide'?pagehideListeners.add(handler):events.set(name, handler), removeEventListener(name, handler) { if(name==='pagehide')pagehideListeners.delete(handler);else if (events.get(name) === handler) events.delete(name); },
@@ -98,6 +110,7 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
   context.fetch = async (url, init = {}) => {
     try {
       assert.equal(typeof url, 'string');
+      if (server.extensionRootImports && decodeURIComponent(url).includes('/modules/mod_example/mod_example.js')) return response({status:200,data:'export default {settings:{},render:()=>"<span>Example</span>"};',mime:'application/javascript'});
       if (url.startsWith(release)) {
         const name = url.slice(release.length); assert.ok(inventory.has(name));
         return response({status:200,data:{asset:'fixture'},mime:name.endsWith('.css')?'text/css':'application/javascript'});
@@ -128,6 +141,9 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
   };
   const loaded = new Map(), evaluations = new Map(); let links = Promise.resolve();
   function moduleUrl(specifier, parent = release) {
+    if (server.extensionRootImports && /\/extensions\/(overlay|embedded)\/1\.0\.0\/modules\/mod_example\/mod_example\.js$/.test(specifier)) {
+      return new URL('host/__fixture__/modules/mod_example/mod_example.js', release);
+    }
     assert.ok(specifier.startsWith('.'), `Nonlocal import forbidden: ${specifier}`);
     const url = new URL(specifier, parent);
     assert.equal(url.origin, new URL(release).origin, 'External import forbidden');
@@ -144,9 +160,20 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
   function moduleFor(url) {
     if (!loaded.has(url.href)) {
       const name = url.pathname.slice(new URL(release).pathname.length);
-      const module = new vm.SourceTextModule(readFileSync(join(rootPath, name), 'utf8'), { context, identifier: url.href,
+      if (name === 'host/__fixture__/modules/mod_example/mod_example.js') {
+        const module = new vm.SourceTextModule('export default { settings: {}, render: () => "<span>Example</span>" };', { context, identifier: url.href,
+          initializeImportMeta(meta) { meta.url = url.href; } });
+        loaded.set(url.href, module);
+        return module;
+      }
+      const source = name === 'host/host.js' && options.hostSourcePath ? readFileSync(options.hostSourcePath, 'utf8') : readFileSync(join(rootPath, name), 'utf8');
+      const module = new vm.SourceTextModule(source, { context, identifier: url.href,
         initializeImportMeta(meta) { meta.url = url.href; },
-        async importModuleDynamically(specifier, parent) { return evaluate(moduleFor(moduleUrl(specifier, parent.identifier))); }
+          async importModuleDynamically(specifier, parent) {
+            if (options.pendingImport && specifier.endsWith(options.pendingImport)) return new Promise(() => {});
+            if (options.delayedImport && specifier.endsWith(options.delayedImport)) await new Promise(resolve => nativeSetTimeout(resolve, 60));
+            return evaluate(moduleFor(moduleUrl(specifier, parent.identifier)));
+          }
       });
       loaded.set(url.href, module);
     }
@@ -164,22 +191,37 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
   await evaluate(moduleFor(moduleUrl('./host/host.js')));
   const clean = () => {
     assert.deepEqual(violations, [], 'No forbidden requests or fixture contract failures swallowed by application');
-    assert.deepEqual(diagnostics, [], 'No swallowed host/navigation/import diagnostics');
+    if (options.allowedWarning) {
+      assert.equal(diagnostics.length, 1, 'Only the explicitly allowed overlay warning is present');
+      assert.deepEqual(diagnostics[0], ['warn', options.allowedWarning.prefix, options.allowedWarning.code]);
+    } else assert.deepEqual(diagnostics, [], 'No swallowed host/navigation/import diagnostics');
     assert.notEqual(document.root.attributes.role, 'alert');
     assert.doesNotMatch(document.root.innerHTML, /Instalação preservada|Não foi possível carregar/);
     assert.equal(document.body.innerHTML, 'Host page preserved');
-    for (const style of document.styles) { const url = new URL(style.href); assert.ok(url.href.startsWith(release)); assert.ok(inventory.has(url.pathname.slice(new URL(release).pathname.length)), 'Styles belong to exact package'); }
+    for (const style of document.styles) {
+      const url = new URL(style.href);
+      if (Object.hasOwn(style, 'data-mj-module-style')) assert.ok(url.origin === new URL(release).origin && url.pathname.startsWith(`${server.libraryPath}/extensions/`), 'Module styles stay under the current site extension assets');
+      else { assert.ok(url.href.startsWith(release)); assert.ok(inventory.has(url.pathname.slice(new URL(release).pathname.length)), 'Styles belong to exact package'); }
+    }
   };
   clean();
-  return { document, loaded, requests, clean, moduleUrl, wrapper, disposeLayout(){for(const listener of [...pagehideListeners])listener();}, async navigate(hash) { context.location.hash = hash; assert.ok(events.has('hashchange')); await events.get('hashchange')(); clean(); } };
+  return { document, loaded, requests, diagnostics, clean, moduleUrl, wrapper, disposeLayout(){for(const listener of [...pagehideListeners])listener();}, async navigate(hash) { context.location.hash = hash; assert.ok(events.has('hashchange')); await events.get('hashchange')(); clean(); } };
 }
 
 function serverFixture(webUrl = WEB) {
   const server = createInstallationMemoryServer({ webUrl });
   server.hook = call => {
     if (call.url.includes('/GetFileByServerRelativePath(') && decodeURIComponent(call.url).includes(`${server.libraryPath}/extensions-host.json`)) {
-      assert.equal(call.method,'GET','Unconfigured extension overlay is never written on mount');
-      if(server.extensionsOverlay) return {status:200,etag:'"overlay-1"',data:call.url.includes('/$value')?server.extensionsOverlay:{Exists:true,ServerRelativeUrl:`${server.libraryPath}/extensions-host.json`,ETag:'"overlay-1"'}};
+      if (call.method !== 'GET') {
+        assert.equal(server.allowExtensionOverlayWrites, true, 'Installed file mutations are enabled only in their explicit form scenario');
+        assert.equal(call.method, 'PUT');
+        assert.equal(call.etag, server.extensionsOverlayETag ?? '"overlay-1"', 'Mutation uses the inspection ETag, never wildcard');
+        assert.equal(call.headers['If-Match'], call.etag);
+        const raw = call.body instanceof Uint8Array ? new TextDecoder().decode(call.body) : String(call.body);
+        server.extensionsOverlay = JSON.parse(raw); server.extensionsOverlayETag = '"overlay-2"';
+        return { status: 204, etag: server.extensionsOverlayETag, data: null };
+      }
+      if(server.extensionsOverlay) return {status:200,etag:server.extensionsOverlayETag ?? '"overlay-1"',data:call.url.includes('/$value')?server.extensionsOverlay:{Exists:true,ServerRelativeUrl:`${server.libraryPath}/extensions-host.json`,ETag:server.extensionsOverlayETag ?? '"overlay-1"'}};
       return {status:404,data:{}};
     }
     if (call.url.includes('/GetFolderByServerRelativePath(') && decodeURIComponent(call.url).includes(`${server.libraryPath}/uploads`)) {
@@ -310,6 +352,141 @@ export async function verifyGenericInstallationHost(rootPath) {
   const overlaySite = await loadHost(rootPath,inventory,server,storage,'site');
   assert.match(overlaySite.document.root.innerHTML,/data-template="cassiopeia"/);
   assert.equal(writes(server).length,count+1);assert.deepEqual(plain([...server.lists]),preservedRows);assert.deepEqual(values,stored);
+  const hostCopyDir = mkdtempSync(join(PROJECT, 'tmp', 'installed-host-config-'));
+  try {
+    const prefix = 'MINIJOOMLA: configuração de extensões indisponível; usando a configuração da publicação.';
+    const overlayRoot = `${LIBRARY}/extensions/overlay/1.0.0/`, embeddedRoot = `${LIBRARY}/extensions/embedded/1.0.0/`;
+    const overlayConfiguration = {
+      joomlaDiscoveryRoots: [{ id: 'overlay-root', baseUrl: overlayRoot, immutable: true, inventoryHash: 'b'.repeat(64), discover: true }],
+      moduleStyles: {
+        'example.mod_message': [`${overlayRoot}media/mod_example/css/a.css`, `${overlayRoot}media/mod_example/css/b.css`],
+        'example.mod_second': [`${overlayRoot}media/mod_example/css/b.css`]
+      },
+      moduleStyleRevisions: { 'example.mod_message': { [`${overlayRoot}modules/mod_example/mod_example.js`]: [`${overlayRoot}media/mod_example/css/a.css`, `${overlayRoot}media/mod_example/css/b.css`] } }
+    };
+    const embeddedConfiguration = {
+      joomlaDiscoveryRoots: [
+        { id: 'embedded-root', baseUrl: embeddedRoot, immutable: true, inventoryHash: 'c'.repeat(64), discover: true },
+        { id: 'overlay-root', baseUrl: overlayRoot, immutable: true, inventoryHash: 'b'.repeat(64), discover: true }
+      ],
+      moduleStyles: { 'example.mod_message': [`${embeddedRoot}media/mod_example/css/embedded.css`] },
+      moduleStyleRevisions: { 'example.mod_message': { [`${overlayRoot}modules/mod_example/mod_example.js`]: [`${embeddedRoot}media/mod_example/css/embedded.css`] } }
+    };
+    const installedHost = readFileSync(join(rootPath, 'host/host.js'), 'utf8').replace('/* MINIJOOMLA_CONFIG */ null', JSON.stringify({ webUrl: server.webUrl, libraryPath: server.libraryPath, lists: server.config.lists, ...embeddedConfiguration }));
+    assert.doesNotMatch(installedHost, /\/\* MINIJOOMLA_CONFIG \*\/ null/);
+    const hostSourcePath = join(hostCopyDir, 'host.js'); writeFileSync(hostSourcePath, installedHost, 'utf8');
+    server.extensionsOverlay = null;
+    server.extensionRootImports = true;
+    const pendingImportHost = await loadHost(rootPath, inventory, server, storage, 'site', false, { hostSourcePath, pendingImport: 'installed-extension-configuration.js', shortInstalledDeadline: true, allowedWarning: { prefix, code: 'timeout' } });
+    assert.match(pendingImportHost.document.root.innerHTML, /data-template="cassiopeia"/, 'Pending helper import still mounts the public site from embedded maps');
+    assert.equal(pendingImportHost.requests.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length, 0, 'Pending import times out before any inspection request');
+    const delayedImportHost = await loadHost(rootPath, inventory, server, storage, 'site', false, { hostSourcePath, delayedImport: 'sharepoint-files/src/files.js', shortInstalledDeadline: true, allowedWarning: { prefix, code: 'timeout' } });
+    assert.match(delayedImportHost.document.root.innerHTML, /data-template="cassiopeia"/, 'Import that completes after the budget still mounts the public fallback');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(delayedImportHost.requests.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length, 0, 'Imports completing late do not start a stale inspect');
+    assert.deepEqual(delayedImportHost.document.styles.filter(link => Object.hasOwn(link, 'data-mj-module-style')), [], 'Late imports do not apply CSS after fallback mount');
+    assert.equal(delayedImportHost.diagnostics.length, 1, 'The deadline emits one warning for the whole operation');
+    const extensionList = server.lists.get('extensions');
+    const entryPointUrl = `${overlayRoot}modules/mod_example/mod_example.js`;
+    const manifestJson = JSON.stringify({ type: 'Module', key: 'example.mod_message', title: 'Example module', version: '1.0.0', entryPointUrl, params: [] });
+    extensionList.rows.push({ Id: 1, Title: 'Example module', Key: 'example.mod_message', Type: 'Module', EntryPointUrl: entryPointUrl, Enabled: true, Ordering: 0, ParamsJson: '{}', ManifestJson: manifestJson }); extensionList.ItemCount = extensionList.rows.length;
+    assert.equal(JSON.parse(extensionList.rows[0].ManifestJson).entryPointUrl, extensionList.rows[0].EntryPointUrl);
+    const instancesList = server.lists.get('moduleInstances');
+    instancesList.rows.push({ Id: 1, Title: 'Example module', ExtensionKey: 'example.mod_message', Position: 'sidebar-right', Ordering: 1, SettingsJson: '{}', Enabled: true, ScopeKind: 'All', ScopeRoute: '', ScopeCategoryAlias: '', ShowTitle: true, PublishUp: null, PublishDown: null, Trashed: false, Assignment: 'all', AssignmentJson: '[]', Note: '' }); instancesList.ItemCount = instancesList.rows.length;
+    extensionList.rows.push({ Id: 2, Title: 'Second module', Key: 'example.mod_second', Type: 'Module', EntryPointUrl: entryPointUrl, Enabled: true, Ordering: 1, ParamsJson: '{}', ManifestJson: JSON.stringify({ type: 'Module', key: 'example.mod_second', title: 'Second module', version: '1.0.0', entryPointUrl, params: [] }) }); extensionList.ItemCount = extensionList.rows.length;
+    instancesList.rows.push({ Id: 2, Title: 'Second module', ExtensionKey: 'example.mod_second', Position: 'sidebar-right', Ordering: 2, SettingsJson: '{}', Enabled: true, ScopeKind: 'All', ScopeRoute: '', ScopeCategoryAlias: '', ShowTitle: true, PublishUp: null, PublishDown: null, Trashed: false, Assignment: 'all', AssignmentJson: '[]', Note: '' }); instancesList.ItemCount = instancesList.rows.length;
+    server.extensionRootImports = true;
+    server.extensionsOverlay = { format: 'minijoomla-extensions-host-v1', webUrl: server.webUrl, libraryPath: server.libraryPath, ...overlayConfiguration };
+    const overlayAdminInstalled = await loadHost(rootPath, inventory, server, storage, 'admin', false, { hostSourcePath });
+    assert.equal(overlayAdminInstalled.requests.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length, 3, 'Installed panel startup reads metadata, body and metadata confirmation once');
+    const beforeRootsNavigation = overlayAdminInstalled.requests.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length;
+    await overlayAdminInstalled.navigate('#/installer/roots');
+    assert.equal(overlayAdminInstalled.requests.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length, beforeRootsNavigation, 'Roots route consumes the startup snapshot without an additional inspect');
+    assert.match(overlayAdminInstalled.document.root.innerHTML, /overlay-root/, 'Installed roots panel receives overlay discovery roots');
+    const discoveryForm = overlayAdminInstalled.document.root.querySelector('[data-root-discovery="overlay-root"]'); assert.ok(discoveryForm);
+    const writesBeforeMissingConfirm = writes(server).length;
+    await discoveryForm.submit(); assert.equal(writes(server).length, writesBeforeMissingConfirm, 'Missing confirmation prevents an overlay POST');
+    server.extensionsOverlay = { format: 'minijoomla-extensions-host-v1', webUrl: server.webUrl, libraryPath: server.libraryPath, ...overlayConfiguration };
+    const staleForm = await loadHost(rootPath, inventory, server, storage, 'admin', false, { hostSourcePath });
+    await staleForm.navigate('#/installer/roots');
+    const staleDiscoveryForm = staleForm.document.root.querySelector('[data-root-discovery="overlay-root"]'); assert.ok(staleDiscoveryForm);
+    staleDiscoveryForm.controls.get('confirmed').checked = true;
+    const baseServerHook = server.hook;
+    server.extensionsOverlayETag = '"overlay-concurrent"';
+    server.hook = call => {
+        if (call.url.includes('/GetFileByServerRelativePath(') && decodeURIComponent(call.url).includes(`${server.libraryPath}/extensions-host.json`) && call.method === 'GET') {
+          if (!call.url.includes('/$value')) return { status: 200, etag: '"overlay-concurrent"', data: { Exists: true, ServerRelativeUrl: `${server.libraryPath}/extensions-host.json`, ETag: '"overlay-concurrent"' } };
+          return { status: 200, etag: '"overlay-1"', data: server.extensionsOverlay };
+        }
+        return baseServerHook(call);
+      };
+    const beforeStale = writes(server).length;
+    await staleDiscoveryForm.submit(); assert.equal(writes(server).length, beforeStale, 'Concurrent ETag change prevents a write');
+    server.extensionsOverlayETag = '"overlay-1"';
+    server.hook = call => {
+      if (call.url.includes('/GetFileByServerRelativePath(') && decodeURIComponent(call.url).includes(`${server.libraryPath}/extensions-host.json`)) {
+        if (call.method !== 'GET') {
+          assert.equal(server.allowExtensionOverlayWrites, true); assert.equal(call.headers['If-Match'], '"overlay-1"');
+          server.extensionsOverlay = JSON.parse(new TextDecoder().decode(call.body)); server.extensionsOverlayETag = '"overlay-2"'; return { status: 204, etag: '"overlay-2"', data: null };
+        }
+        const currentETag = server.extensionsOverlayETag ?? '"overlay-1"';
+        return { status: 200, etag: currentETag, data: call.url.includes('/$value') ? server.extensionsOverlay : { Exists: true, ServerRelativeUrl: `${server.libraryPath}/extensions-host.json`, ETag: currentETag } };
+      }
+      if (call.url.includes('/GetFolderByServerRelativePath(') && decodeURIComponent(call.url).includes(`${server.libraryPath}/uploads`)) return { status: 404, data: {} };
+      return baseServerHook(call);
+    };
+    const successfulForm = await loadHost(rootPath, inventory, server, storage, 'admin', false, { hostSourcePath });
+    await successfulForm.navigate('#/installer/roots');
+    const confirmed = successfulForm.document.root.querySelector('[data-root-discovery="overlay-root"]'); assert.ok(confirmed);
+    confirmed.controls.get('confirmed').checked = true; server.allowExtensionOverlayWrites = true;
+    const beforeSuccess = writes(server).length;
+    await confirmed.submit(); server.allowExtensionOverlayWrites = false;
+    assert.equal(writes(server).length, beforeSuccess + 1, 'Confirmed setDiscover performs the guarded PUT');
+    const mutation = writes(server).at(-1);
+    assert.equal(mutation.method, 'PUT'); assert.equal(mutation.etag, '"overlay-1"');
+    assert.equal(successfulForm.diagnostics.some(entry => entry[0] === 'warn'), false);
+    server.extensionsOverlay = { format: 'minijoomla-extensions-host-v1', webUrl: server.webUrl, libraryPath: server.libraryPath, ...overlayConfiguration };
+    server.extensionsOverlayETag = '"overlay-1"';
+    server.extensionsOverlayETag = '"overlay-1"';
+    server.hook = call => {
+      if (call.url.includes('/GetFileByServerRelativePath(') && decodeURIComponent(call.url).includes(`${server.libraryPath}/extensions-host.json`)) {
+        if (call.method !== 'GET') { assert.fail('Public host must not write extensions-host.json'); }
+        return { status: 200, etag: '"overlay-1"', data: call.url.includes('/$value') ? server.extensionsOverlay : { Exists: true, ServerRelativeUrl: `${server.libraryPath}/extensions-host.json`, ETag: '"overlay-1"' } };
+      }
+      return baseServerHook(call);
+    };
+    const siteNoWriteFactory = await loadHost(rootPath, inventory, server, storage, 'site', false, { hostSourcePath });
+    const publicOverlayCallsBefore = server.calls.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length;
+    await siteNoWriteFactory.navigate('#/search');
+    assert.equal(server.calls.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length, publicOverlayCallsBefore, 'Public navigation exposes no API to mutate or reread the read-only extension config');
+    server.hook = call => {
+      if (call.url.includes('/GetFileByServerRelativePath(') && decodeURIComponent(call.url).includes(`${server.libraryPath}/extensions-host.json`)) {
+        if (call.method !== 'GET') assert.fail('Public host must not write extensions-host.json');
+        return { status: 200, etag: '"overlay-1"', data: call.url.includes('/$value') ? server.extensionsOverlay : { Exists: true, ServerRelativeUrl: `${server.libraryPath}/extensions-host.json`, ETag: '"overlay-1"' } };
+      }
+      return baseServerHook(call);
+    };
+    const overlaySiteInstalled = await loadHost(rootPath, inventory, server, storage, 'site', false, { hostSourcePath });
+    assert.equal(overlaySiteInstalled.requests.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length, 3, 'Installed site reads metadata, body and metadata confirmation once');
+    assert.match(overlaySiteInstalled.document.root.innerHTML, /data-template="cassiopeia"/);
+    const overlayStyleLinks = () => overlaySiteInstalled.document.styles.filter(link => Object.hasOwn(link, 'data-mj-module-style')).map(link => link.href);
+    assert.deepEqual(overlayStyleLinks(), [`https://tenant.example${overlayRoot}media/mod_example/css/a.css`, `https://tenant.example${overlayRoot}media/mod_example/css/b.css`], 'Overlay styles are ordered and deduplicated across map values and active extensions');
+    await overlaySiteInstalled.navigate('#/search');
+    assert.deepEqual(overlayStyleLinks(), [`https://tenant.example${overlayRoot}media/mod_example/css/a.css`, `https://tenant.example${overlayRoot}media/mod_example/css/b.css`], 'Internal navigation does not duplicate approved module styles');
+    server.extensionsOverlay = null;
+    server.hook = baseServerHook;
+    for (const kind of ['site', 'admin']) {
+      const absent = await loadHost(rootPath, inventory, server, storage, kind, false, { hostSourcePath });
+      assert.deepEqual(absent.diagnostics, [], 'Missing overlay has no diagnostic');
+      assert.equal(absent.requests.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length, 1, 'Missing overlay needs one metadata request');
+      if (kind === 'site') assert.deepEqual(absent.document.styles.filter(link => Object.hasOwn(link, 'data-mj-module-style')).map(link => link.href), [`https://tenant.example${embeddedRoot}media/mod_example/css/embedded.css`]);
+    }
+    server.extensionsOverlay = { format: 'invalid-format', webUrl: server.webUrl, libraryPath: server.libraryPath, ...overlayConfiguration };
+    const invalidInstalled = await loadHost(rootPath, inventory, server, storage, 'site', false, { hostSourcePath, allowedWarning: { prefix, code: 'blocked' } });
+    assert.equal(invalidInstalled.requests.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length, 3, 'Invalid envelope reaches the ETag confirmation before service validation rejects its schema');
+    assert.match(invalidInstalled.document.root.innerHTML, /data-template="cassiopeia"/);
+    assert.deepEqual(invalidInstalled.document.styles.filter(link => Object.hasOwn(link, 'data-mj-module-style')).map(link => link.href), [`https://tenant.example${embeddedRoot}media/mod_example/css/embedded.css`]);
+  } finally { rmSync(hostCopyDir, { recursive: true, force: true }); }
   server.extensionsOverlay = null;
   const rootServer = serverFixture('/'), rootValues = new Map();
   const rootStorage = { getItem: key => rootValues.get(key) ?? null, setItem: (key, value) => rootValues.set(key, String(value)),removeItem:key=>rootValues.delete(key) };

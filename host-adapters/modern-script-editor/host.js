@@ -15,6 +15,55 @@ const GENERIC_INSTALLATION = !PRECONFIGURED?.lists;
 const SITE_ROOT = '[data-minijoomla-site]';
 const ADMIN_ROOT = '[data-minijoomla-admin-root]';
 
+async function readInstalledExtensions({ writable = false } = {}) {
+  const fallback = {
+    joomlaDiscoveryRoots: CONFIG.joomlaDiscoveryRoots ?? [],
+    moduleStyles: CONFIG.moduleStyles ?? {},
+    moduleStyleRevisions: CONFIG.moduleStyleRevisions ?? {}
+  };
+  const prefix = 'MINIJOOMLA: configuração de extensões indisponível; usando a configuração da publicação.';
+  const controller = new AbortController();
+  let service;
+  let timer;
+  const deadline = new Promise(resolve => {
+    timer = setTimeout(() => {
+      controller.abort();
+      try { console.warn(prefix, 'timeout'); } catch { /* The deadline must always release the mount. */ }
+      resolve({ service: service ?? null, configuration: fallback, source: 'fallback' });
+    }, 4000);
+  });
+  const work = (async () => {
+    try {
+      const [rootsModule, serviceModule, restModule, filesModule, mediaModule, helperModule] = await Promise.all([
+        import('../libraries/minijoomla/infrastructure/sharepoint-extension-roots.js'),
+        import('../libraries/minijoomla/application/extension-roots-service.js'),
+        import('../libraries/vendor/spmiddle/sharepoint-rest-browser/src/index.js'),
+        import('../libraries/vendor/spmiddle/sharepoint-files/src/files.js'),
+        import('../libraries/minijoomla/infrastructure/sharepoint-media-folder.js'),
+        import('../libraries/minijoomla/application/installed-extension-configuration.js')
+      ]);
+      const { createSharePointRestClient } = restModule;
+      const transport = createSharePointRestClient({ webUrl: CONFIG.webUrl || '/' });
+      if (controller.signal.aborted) return { service: null, configuration: fallback, source: 'fallback' };
+      const port = rootsModule.createSharePointExtensionRootsPort({ webUrl: CONFIG.webUrl, libraryPath: CONFIG.libraryPath, transport,
+        mutationTransportFactory: writable ? guard => createSharePointRestClient({ webUrl: CONFIG.webUrl, fetchImpl: (url, init) => { guard(); return fetch(url, init); } }) : undefined,
+        fileClientFactory: ({ webUrl, root }) => {
+          const client = filesModule.createSharePointFileClient({ transport: mediaModule.toSharePointFileTransport(createSharePointRestClient({ webUrl: webUrl || '/' })), libraryPath: root.baseUrl });
+          return { listFolders: client.listFoldersAll, downloadFile: client.downloadFile };
+        }
+      });
+      service = serviceModule.createExtensionRootsService({ port });
+      if (controller.signal.aborted) return { service, configuration: fallback, source: 'fallback' };
+      return await helperModule.loadInstalledExtensionConfiguration({ service, webUrl: CONFIG.webUrl, fallback, signal: controller.signal });
+    } catch {
+      if (!controller.signal.aborted) { try { console.warn(prefix, 'read-error'); } catch { /* Diagnostics cannot interrupt startup. */ } }
+      return { service: controller.signal.aborted ? service ?? null : null, configuration: fallback, source: 'fallback' };
+    }
+  })();
+  try { return await Promise.race([work, deadline]); }
+  finally { clearTimeout(timer); }
+}
+
 function waitForRoot(timeoutMs = 8000) {
   const find = () => document.querySelector(`${SITE_ROOT},${ADMIN_ROOT}`);
   return new Promise((resolve) => {
@@ -31,7 +80,7 @@ function waitForRoot(timeoutMs = 8000) {
   });
 }
 
-async function mountSite(root) {
+async function mountSite(root, extensions) {
   const [{ mountMiniJoomlaSite }, { createSharePointRestClient }] = await Promise.all([
     import('../libraries/minijoomla/composition/mountMiniJoomlaSite.js'),
     import('../libraries/vendor/spmiddle/sharepoint-rest-browser/src/index.js')
@@ -39,10 +88,12 @@ async function mountSite(root) {
   // Sem autenticação própria: a sessão exibida pelo módulo de login é a do SharePoint.
   const user = await fetch(`${CONFIG.webUrl === '/' ? '' : CONFIG.webUrl}/_api/web/currentuser?$select=Title`, { headers: { accept: 'application/json;odata=nometadata' } })
     .then((response) => (response.ok ? response.json() : null)).catch(() => null);
+  const installed = extensions ? await extensions : null;
+  const maps = installed?.configuration ?? CONFIG;
   await mountMiniJoomlaSite({
     root,
-    moduleStyles: CONFIG.moduleStyles ?? {},
-    moduleStyleRevisions: CONFIG.moduleStyleRevisions ?? {},
+    moduleStyles: maps.moduleStyles ?? {},
+    moduleStyleRevisions: maps.moduleStyleRevisions ?? {},
     config: { ...(CONFIG.initialSite ?? {}), session: user?.Title ? { name: user.Title } : undefined },
     webUrl: CONFIG.webUrl,
     lists: CONFIG.lists,
@@ -51,7 +102,7 @@ async function mountSite(root) {
   });
 }
 
-async function mountAdmin(root) {
+async function mountAdmin(root, extensions) {
   const [{ createMiniJoomlaAdminApp }, { createAdminApplication }, { attachRichTextEditor }, { createSharePointFileClient }, { createSharePointRestClient }, { createAtomicExtensionKeyGuard }, { toSharePointFileTransport, withSharePointMediaFolder }, { configureListMemoryScope }, { createSharePointTemplateRevisionFiles }] = await Promise.all([
     import('../libraries/minijoomla/composition/createMiniJoomlaAdminApp.js'),
     import('../administrator/components/com_minijoomla/app.js'),
@@ -70,6 +121,9 @@ async function mountAdmin(root) {
   // e a memória segue por site, que é o comportamento seguro.
   const memoryUser = await fetch(`${CONFIG.webUrl === '/' ? '' : CONFIG.webUrl}/_api/web/currentuser?$select=Id`, { headers: { accept: 'application/json;odata=nometadata' } })
     .then((response) => (response.ok ? response.json() : null)).catch(() => null);
+  const installed = extensions ? await extensions : null;
+  const maps = installed?.configuration ?? CONFIG;
+  if (installed?.service) extensionRootsService = installed.service;
   configureListMemoryScope({ site: CONFIG.webUrl, user: memoryUser?.Id !== undefined ? String(memoryUser.Id) : '' });
   const stylesheet = document.createElement('link');
   stylesheet.rel = 'stylesheet';
@@ -100,7 +154,7 @@ async function mountAdmin(root) {
     extensionsFileClientFactory: GENERIC_INSTALLATION ? undefined : fileClient,
     templateRevisionFileClientFactory: ({ webUrl }) => createSharePointTemplateRevisionFiles({ webUrl: webUrl || '/',
       fileClient: createSharePointFileClient({ transport: toSharePointFileTransport(createSharePointRestClient({ webUrl: webUrl || '/' })), libraryPath: webUrl || '/' }) }),
-    joomlaDiscoveryRoots: CONFIG.joomlaDiscoveryRoots ?? [],
+    joomlaDiscoveryRoots: maps.joomlaDiscoveryRoots ?? [],
     approvedPackageAssets: GENERIC_INSTALLATION ? {moduleStyles:CONFIG.moduleStyles,moduleStyleRevisions:CONFIG.moduleStyleRevisions} : undefined,
     joomlaFileClientFactory: ({ webUrl, root }) => {
       const client = createSharePointFileClient({ transport: toSharePointFileTransport(createSharePointRestClient({ webUrl: webUrl || '/' })), libraryPath: root.baseUrl });
@@ -210,7 +264,8 @@ try {
   if (!CONFIG.lists) {
     await mountGenericInstallation(root);
   } else {
-  await (root.matches(ADMIN_ROOT) ? mountAdmin(root) : mountSite(root));
+  const extensions = readInstalledExtensions({ writable: root.matches(ADMIN_ROOT) });
+  await (root.matches(ADMIN_ROOT) ? mountAdmin(root, extensions) : mountSite(root, extensions));
   layoutController?.refresh();
   }
 } catch (error) {

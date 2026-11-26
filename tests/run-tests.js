@@ -17,6 +17,7 @@ export const TEST_SUITES = Object.freeze([
   ['generic-installation-host.test.js', 'runGenericInstallationHostTests', true],
   ['installation-config-continuity.test.js', 'runInstallationConfigContinuityTests'],
   ['sharepoint-media-folder.test.js', 'runSharePointMediaFolderTests'],
+  ['installed-extension-configuration.test.js', 'runInstalledExtensionConfigurationTests'],
   ['extension-roots-view.test.js', 'runExtensionRootsViewTests'],
   ['extension-roots-service.test.js', 'runExtensionRootsServiceTests'],
   ['sharepoint-extension-roots.test.js', 'runSharePointExtensionRootsTests'],

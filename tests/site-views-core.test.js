@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createApplication } from '../src/index.js';
 import { createFakeAdapter } from '../src/libraries/minijoomla/infrastructure/fake-adapter.js';
 import { renderArticle, renderArticleList, renderPagination } from '../src/components/com_content/tmpl/article/default.js';
+import { renderCategory } from '../src/components/com_content/tmpl/category/default.js';
 import { renderBlog, blogSettings } from '../src/components/com_content/tmpl/category/blog.js';
 import { renderTagList } from '../src/components/com_tags/tmpl/tags/default.js';
 import { renderPagination as renderLayoutPagination } from '../src/layouts/joomla/pagination/links.js';
@@ -12,10 +13,16 @@ import { renderIntroImage } from '../src/layouts/joomla/content/intro_image.js';
 import { renderFullImage } from '../src/layouts/joomla/content/full_image.js';
 
 const images = JSON.stringify({ images: { image_intro: '/img/a.png', image_intro_alt: 'Alt <a>', image_intro_caption: 'Legenda', image_fulltext: 'javascript:alert(1)', image_fulltext_alt: 'x' } });
-const make = (n) => ({ id: n, title: `Artigo ${n}`, alias: `a${n}`, introtext: `<p>Intro ${n}</p>`, fulltext: n % 2 ? '<p>Mais</p>' : '', author: n % 2 ? 'Zeca' : 'Ana', category: 'noticias', tags: n < 4 ? ['guia'] : ['outro'], published: true, publishUp: `2026-0${n}-01T12:00:00Z`, publishDown: null, featured: n < 8 });
+const make = (n) => ({ id: n, title: `Artigo ${n}`, alias: `a${n}`, introtext: `<p>Intro ${n}</p>`, fulltext: n % 2 ? '<p>Mais</p>' : '', author: n % 2 ? 'Zeca' : 'Ana', category: 'noticias', tags: n < 4 ? ['guia'] : ['outro'], published: true, publishUp: `2026-${String(n).padStart(2, '0')}-01T12:00:00Z`, publishDown: null, featured: n < 8 });
 const seed = () => ({
-  articles: [...Array.from({ length: 7 }, (_, i) => make(i + 1)), { ...make(8), fulltext: '<p>Mais</p>', category: 'filha', attribsJson: images, authorAlias: 'Apelido', modified: '2026-08-05T12:00:00Z', created: '2026-07-01T12:00:00Z', tags: [] }],
-  categories: [{ id: 1, title: 'Notícias', alias: 'noticias', parentId: null, description: '<p>Desc</p><script>x()</script>' }, { id: 2, title: 'Filha', alias: 'filha', parentId: 1, description: '' }]
+  articles: [...Array.from({ length: 7 }, (_, i) => make(i + 1)), { ...make(8), fulltext: '<p>Mais</p>', category: 'filha', attribsJson: images, authorAlias: 'Apelido', modified: '2026-08-05T12:00:00Z', created: '2026-07-01T12:00:00Z', tags: [] },
+    { ...make(9), title: 'Serviço', alias: 'servico', category: 'servicos' }, { ...make(10), title: 'Evento', alias: 'evento', category: 'agenda' }],
+  categories: [
+    { id: 1, title: 'Notícias', alias: 'noticias', parentId: null, description: '<p>Desc</p><script>x()</script>' },
+    { id: 2, title: 'Filha', alias: 'filha', parentId: 1, description: '' },
+    { id: 3, title: 'Serviços', alias: 'servicos', parentId: null, description: '' },
+    { id: 4, title: 'Agenda', alias: 'agenda', parentId: null, description: '' }
+  ]
 });
 
 function documentDouble() {
@@ -32,6 +39,17 @@ async function open(path, { config = {}, doc = documentDouble() } = {}) {
 
 export async function runSiteViewsCoreTests() {
   assert.equal(renderPagination, renderLayoutPagination, 'legacy export uses the shared pagination layout');
+  for (const layout of ['blog', 'list', 'article-list']) {
+    const html = renderCategory({ category: { title: 'Serviços', alias: 'servicos' }, items: [{ alias: 'servico', title: 'Serviço', introtext: '' }], page: 1, pages: 1 }, {
+      layout, listLink: () => '#/category/servicos?layout=list', articleLink: alias => `#/article/${alias}`,
+      link: page => `#/category/servicos?page=${page}`
+    });
+    assert.match(html, /<section class="category-page" data-mj-category-alias="servicos">/, `category alias on ${layout}`);
+  }
+  const escapedAlias = renderCategory({ category: { title: 'Seguro', alias: 'x" onmouseover="alert(1)&' }, items: [] });
+  assert.match(escapedAlias, /data-mj-category-alias="x&quot; onmouseover=&quot;alert\(1\)&amp;"/);
+  assert.ok(!renderCategory({ category: { title: 'Sem alias' }, items: [] }).includes('data-mj-category-alias='));
+  assert.ok(!renderCategory({ category: { title: 'Alias vazio', alias: '' }, items: [] }).includes('data-mj-category-alias='));
   assert.equal(renderDate('not-a-date'), '');
   assert.equal(renderDate(null), '');
   assert.equal(renderDate('2026-01-01T12:00:00Z', 'invalid-zone'), renderDate('2026-01-01T12:00:00Z'));
@@ -87,6 +105,18 @@ export async function runSiteViewsCoreTests() {
   assert.match(view.html(), /Desc/);
   assert.ok(!view.html().includes('<script'));
   assert.match(view.html(), /class="blog"/);
+  assert.match(view.html(), /data-mj-category-alias="noticias"/);
+  view.app.stop();
+
+  view = await open('#/category/servicos');
+  assert.match(view.html(), /data-mj-category-alias="servicos"/);
+  assert.doesNotMatch(view.html(), /data-mj-category-alias="agenda"/);
+  assert.match(view.html(), /class="blog-items items-leading"/);
+  view.app.stop();
+  view = await open('#/category/agenda');
+  assert.match(view.html(), /data-mj-category-alias="agenda"/);
+  assert.doesNotMatch(view.html(), /data-mj-category-alias="servicos"/);
+  assert.match(view.html(), /<a href="#\/article\/evento">Evento<\/a>/, 'Agenda renders the seeded Evento article card');
   view.app.stop();
 
   // List layout: table, sorting by links, title filter

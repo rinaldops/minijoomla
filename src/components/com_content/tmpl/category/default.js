@@ -26,9 +26,10 @@ function renderTable(vm, { listLink, timezone = 'America/Sao_Paulo', articleLink
 export function renderCategory(viewModel = {}, options = {}) {
   const { layout = 'blog', children, categoryLink, ...rest } = options;
   const category = viewModel.category ?? {};
+  const categoryAlias = typeof category.alias === 'string' && category.alias.length ? ` data-mj-category-alias="${escapeHtml(category.alias)}"` : '';
   const image = category.image ? safeUrl(String(category.image)) : '#';
   const description = category.description ? `<div class="category-desc">${image === '#' ? '' : `<img src="${image}" alt="${escapeHtml(category.imageAlt ?? '')}" loading="lazy">`}${sanitizeHtml(category.description)}</div>` : '';
   const items = layout === 'list' ? renderTable(viewModel, rest)
     : layout === 'blog' ? renderBlog(viewModel, rest) : renderArticleList(viewModel, rest);
-  return `<section class="category-page"><p class="eyebrow">Categoria</p><h1>${escapeHtml(category.title)}</h1>${description}${renderSubcategories(children, categoryLink)}${items}</section>`;
+  return `<section class="category-page"${categoryAlias}><p class="eyebrow">Categoria</p><h1>${escapeHtml(category.title)}</h1>${description}${renderSubcategories(children, categoryLink)}${items}</section>`;
 }
