@@ -6,6 +6,9 @@ import { pathToFileURL } from 'node:url';
 // Adapter-contract and error-translation tests use local implementations only.
 export const TEST_SUITES = Object.freeze([
   ['runner.test.js', 'runRunnerTests'],
+  ['extension-migration-journal.test.js', 'runExtensionMigrationJournalTests'],
+  ['extension-migration-ui.test.js', 'runExtensionMigrationUiTests'],
+  ['xml-module-publisher.test.js', 'runXmlModulePublisherTests'],
   ['generic-installation-scope.test.js', 'runGenericInstallationScopeTests'],
   ['installation-view.test.js', 'runInstallationViewTests'],
   ['installation-preflight.test.js', 'runInstallationPreflightTests'],

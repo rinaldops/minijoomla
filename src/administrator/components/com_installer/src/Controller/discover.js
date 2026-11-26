@@ -60,6 +60,25 @@ export async function loadExtensionDiscoveryPage({ adminService, discoveryServic
           } finally { inFlight = false; button.disabled = false; }
         });
       });
+      documentRef.body.querySelectorAll?.('[data-admin-migrate]')?.forEach?.((button) => {
+        const key = button.dataset?.adminMigrate;
+        button.addEventListener?.('click', async () => {
+          if (!isCurrent() || button.dataset?.adminMigrate !== key) return;
+          button.disabled = true;
+          try {
+            const { loadExtensionMigrationPage } = await import('./migration.js');
+            const rootRef = documentRef.body;
+            const migrationCurrent = () => isCurrent() && documentRef.body === rootRef && rootRef.contains?.(button) !== false && button.isConnected !== false;
+            const migration = await loadExtensionMigrationPage({ adminService, repositories: discoveryService.repositories, discoveryService,
+              journalFactory: discoveryService.migrationJournalFactory, documentRef, router, shell, isCurrent: migrationCurrent, keyFilter: key });
+            if (!migrationCurrent()) return;
+            documentRef.body.innerHTML = migration.html;
+            migration.bind?.();
+          } catch {
+            if (isCurrent() && status) status.textContent = 'Não foi possível abrir a migração; nenhuma alteração foi aplicada.';
+          } finally { if (isCurrent()) button.disabled = false; }
+        });
+      });
     } };
   } catch {
     return fallback('<p role="alert">Não foi possível consultar a pasta de extensões ou o catálogo. Verifique o caminho e as permissões e tente novamente. Nenhum registro foi alterado.</p>');

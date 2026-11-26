@@ -14,7 +14,7 @@ publico (atribuicao/escopo/plugins/estilos/offline); piloto `camap.mod_camap_cor
 e tres modulos CAMAP externos (`editorial`, `highlights`, `topsections`) adotados
 individualmente em producao real (releases 0.13.0–0.15.0).
 
-**Nao implementado / pendente:** UI de painel conectada ao executor de migracao;
+**Nao implementado / pendente:** janela de manutencao/guarda multi-sessao real;
 sete dos dez modulos CAMAP externos continuam apenas preparados/ensaiados, nao
 adotados (`hero`, `home`, `recursos`, `showcase`, `documentation` ensaiados;
 `videoteca`, `forum` nem isso); SEO global do host (`metaDescription`/`metaKeywords`/
@@ -117,16 +117,23 @@ excecao que o installer usa para upgrade/rollback); instancias usam
 `admin.moduleInstances.update` normal.
 
 **Limites documentados (nao lacunas silenciosas):** cobre somente modulos (mesmo
-escopo da previa); nenhuma UI de painel consome o executor ainda; sem janela de
-manutencao/guarda multi-sessao real.
+escopo da previa); a UI usa o executor com journal duravel no SharePoint, mas nao
+oferece janela de manutencao/guarda multi-sessao real.
+
+O journal fica em `<libraryPath>/extension-migrations/<key>.json`, um arquivo
+privado por chave de modulo, escrito pelo painel com criacao exclusiva ou PUT/
+DELETE com `If-Match` forte e leitura posterior do arquivo/ETag. O formato e o
+schema v1 do executor, sem nome de usuario ou outro dado pessoal. A raiz de
+SiteAssets da biblioteca deve permitir gravacao do painel e nao deve ser servida
+como conteudo publico.
 
 
 ## Administracao extensoes/modulos/templates
 
 O runtime publico consome estado/atribuicao/agenda de modulos, ordem/parametros/
 lifecycle de plugins e estilos/opcoes persistidos. Perfis XML (modulos/plugins/
-templates) e executor de migracao assistida existem; **a tela do executor
-permanece pendente**. Nao extrapolar contratos locais para aceite remoto.
+templates), executor e tela de migracao assistida estao integrados. Nao extrapolar
+contratos locais para aceite remoto.
 
 ### Capacidades integradas ao runtime publico
 
@@ -232,6 +239,18 @@ considerar a revisao geral de erros encerrada.
 - Descoberta em `/extensions/discover` e `/templates/discover`: le manifestos ja
   publicados; registro exige confirmacao de origem confiavel. Nao envia
   arquivos, extrai pacotes ou oferece formulario para instalar codigo arbitrario.
+- Descoberta de mesmo-key de modulo JSON legado exibe **Migrar para XML**, que abre
+  `/installer/migrate?key=...`. A tela gera previa por `extension-migration-plan.js`,
+  mostra URLs e versoes, schema, parametros, defaults/remocoes/conversoes e todas
+  as instancias (tambem desabilitadas e na lixeira), incluindo posicao, ordem e
+  atribuicoes. A confirmacao explicita chama `executor.apply({planInput,
+  confirm:true, isCurrent})`; progresso sequencial, done/partial, releitura e
+  Retomar ficam visiveis. **Reverter migracao** fica disponivel enquanto houver
+  journal; bloqueios por edicao concorrente sao explicitos e nunca ha reversao
+  forcada. Sair da tela interrompe antes de iniciar outra escrita.
+  Settings persistidos mantem somente parametros explicitamente salvos; defaults
+  novos aparecem na previa como valor efetivo e o runtime os aplica sem gravar
+  dados em massa nas instancias durante a migracao.
 
 Chave, tipo e entrypoint sao identidade do manifesto: exibidos sem edicao.
 Remover registro de modulo exige antes remover/reatribuir instancias — nao apaga
@@ -527,6 +546,29 @@ escrito/incluido no pacote.
 `hostConfigured`/`currentRecordsModified` sempre `false`);
 `MANIFEST-SHA256.json`; `host-config.json` (proposta para **uma** raiz
 imutavel). ID proposto: `camap-<mod>-<versao>`.
+
+### Publicacao de pacote XML imutavel
+
+`scripts/publish-xml-module-package.mjs` publica somente uma pasta gerada pelo
+preparador XML (`<output>/<module>`) com inventario SHA-256 e `host-config.json`.
+O destino server-relative vem do host-config/inventario; `--web` apenas precisa
+ser ancestral coerente do caminho em SiteAssets. A pasta-base e arquivos sao
+criados sem overwrite. Uma base ja existente exige `--verify-existing`, que
+confere o conjunto fechado de arquivos, bytes, SHA-256 e MIME por GET no-store;
+XML e revalidado com `parseJoomlaManifest` real. Uma falha parcial nao gera recibo
+de release verificada nem autoriza ativacao; preservar a pasta parcial e nao
+repetir sobre ela.
+
+```powershell
+node scripts/prepare-xml-module-package.js --plan tmp/hero-plan.json --source-root C:/source/xml-packages --output tmp/xml-module-packages-hero-020
+node scripts/publish-xml-module-package.mjs --package tmp/xml-module-packages-hero-020/mod_camap_v3_hero --web /sites/example --dry-run
+node scripts/publish-xml-module-package.mjs --package tmp/xml-module-packages-hero-020/mod_camap_v3_hero --web /sites/example --session SESSION --rpc 47173
+```
+
+O segundo comando so planeja e lista os arquivos. Apos o readback confirmado, o
+proximo passo e colar o `host-config.json` produzido na tela
+`Administrator.aspx#/installer/roots` e aprovar a raiz. O recibo privado e criado
+em `tmp/publish-xml-<key>-<version>-<timestamp>.json`.
 
 **Perfis de adaptacao segura (0.3+):** alem da preparacao 0.2.x (sem patch),
 existem perfis que geram revisoes novas e imutaveis aplicando patches

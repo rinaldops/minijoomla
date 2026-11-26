@@ -138,9 +138,10 @@ async function mountAdmin(root, extensions) {
       deleteFile: ({ folderPath, fileName }) => transport.request(`${webUrl === '/' ? '' : webUrl}/_api/web/GetFileByServerRelativeUrl('${CONFIG.libraryPath}/${folderPath}/${encodeURIComponent(fileName).replaceAll("'", "''")}')/recycle()`, { method: 'POST' })
     };
   };
-  const [{ loadJoomlaBlogPackage }, { createSampleDataJournal }] = await Promise.all([
+  const [{ loadJoomlaBlogPackage }, { createSampleDataJournal }, { createSharePointExtensionMigrationJournal }] = await Promise.all([
     import('../plugins/sampledata/blog/blog.js'),
-    import('../libraries/minijoomla/infrastructure/sample-data-journal.js')
+    import('../libraries/minijoomla/infrastructure/sample-data-journal.js'),
+    import('../libraries/minijoomla/infrastructure/sharepoint-extension-migration-journal.js')
   ]);
   let sampleDataJournalStore;
   try { sampleDataJournalStore = createSampleDataJournal({ storage: globalThis.localStorage, key: `minijoomla:sampledata:${CONFIG.webUrl}:joomla-blog`, locks: globalThis.navigator?.locks }); }
@@ -148,6 +149,10 @@ async function mountAdmin(root, extensions) {
   const releaseBase = new URL('../', import.meta.url).pathname;
   const sampleDataPackageLoader = async () => loadJoomlaBlogPackage({ releaseBase: CONFIG.sampleData?.releaseBase ?? releaseBase,
     mediaBase: CONFIG.sampleData?.mediaBase ?? `${releaseBase}media/sampledata/joomla-blog` });
+  const migrationJournalFactory = (key, isCurrent) => createSharePointExtensionMigrationJournal({
+    transport: createSharePointRestClient({ webUrl: CONFIG.webUrl || '/' }), webUrl: CONFIG.webUrl, libraryPath: CONFIG.libraryPath, key,
+    mutationTransportFactory: guard => createSharePointRestClient({ webUrl: CONFIG.webUrl || '/', fetchImpl: (url, init) => { guard(); return fetch(url, init); } })
+  });
   const app = createMiniJoomlaAdminApp({
     webUrl: CONFIG.webUrl,
     transportFactory: ({ webUrl }) => createSharePointRestClient({ webUrl: webUrl || '/' }),
@@ -164,6 +169,7 @@ async function mountAdmin(root, extensions) {
     mediaFileClientFactory: ({webUrl}) => withSharePointMediaFolder({fileClient:fileClient({webUrl}),transport:createSharePointRestClient({webUrl:webUrl || '/'}),libraryPath:CONFIG.libraryPath}),
     lists: CONFIG.lists,
     sampleDataPackageLoader, sampleDataJournalStore,
+    extensionMigrationJournalFactory: migrationJournalFactory,
     config: CONFIG.initialSite
   });
   const application = createAdminApplication({
@@ -175,6 +181,7 @@ async function mountAdmin(root, extensions) {
     mediaService: app.media,
     sampleDataService: app.sampleData,
     extensionRootsService,
+    extensionMigrationJournalFactory: app.extensionMigrationJournalFactory,
     documentRef: { body: root, documentElement: null, title: '' },
     richTextEditorFactory: (elementId, options) => attachRichTextEditor(elementId, {
       vendorBaseUrl: new URL('../media/vendor/tinymce', import.meta.url).pathname,

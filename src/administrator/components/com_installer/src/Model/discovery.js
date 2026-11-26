@@ -14,7 +14,10 @@ export async function prepareDiscoveryEntries(found, registered, extensions) {
     const meta = parseJsonObject(row.manifestJson, { strict: true, field: 'manifestJson' });
     const current = meta.miniJoomla;
     if (!current?.fingerprint || !current.inventoryHash) {
-      result.push({ ...candidate, error: 'Registro JSON legado requer migracao assistida para XML.' });
+      if (candidate.type === 'Module' && candidate.candidateId && candidate.status === 'ready') result.push({ ...candidate,
+        action: 'migrate', installedId: row.id, installedEtag: row.etag, installedVersion: meta.version ?? '', targetVersion: candidate.version,
+        displaySource: candidate.discoveredFrom, installedEntryPointUrl: row.entryPointUrl });
+      else result.push({ ...candidate, error: 'Registro JSON legado requer migração assistida para XML de módulo.' });
       continue;
     }
     const action = current?.fingerprint === candidate.fingerprint ? (current.previousRevision ? 'rollback' : null) : 'upgrade';
