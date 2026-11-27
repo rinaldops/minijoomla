@@ -134,27 +134,28 @@ function region(name, html = '', { tag = 'div', classes = `container-${name}`, a
   return `<${tag} class="${classes}" data-template-region="${name}" data-mj-position="${name}"${attributes}>${html}</${tag}>`;
 }
 
-function renderBrand(params, siteName, description) {
+function renderBrand(params, siteName, description, homeUrl) {
   if (params.brand === 'none') return '';
   const title = escapeHtml(params.siteTitle || siteName);
   const mark = params.brand === 'logo' && params.logoFile
     ? `<img class="logo d-inline-block" src="${params.logoFile}" alt="${escapeHtml(siteName)}" loading="eager" decoding="async">`
     : `<span class="site-title"${params.siteTitle ? ` title="${escapeHtml(siteName)}"` : ''}>${title}</span>`;
   const descriptionHtml = description ? `<div class="site-description">${escapeHtml(description)}</div>` : '';
-  return `<div class="grid-child container-brand"><div class="navbar-brand"><a class="brand-logo" href="#/">${mark}</a>${descriptionHtml}</div></div>`;
+  return `<div class="grid-child container-brand"><div class="navbar-brand"><a class="brand-logo" href="${homeUrl ? `${escapeHtml(homeUrl)}#/` : '#/'}">${mark}</a>${descriptionHtml}</div></div>`;
 }
 
-function renderNavigation(menu, search) {
+function renderNavigation(menu, search, homeUrl) {
   if (!menu && !search) return '';
   const menuHtml = menu
     ? `<div class="navbar navbar-expand-md"><button class="navbar-toggler navbar-toggler-right" type="button" aria-controls="${NAVBAR_ID}" aria-expanded="false" aria-label="Alternar navegação" data-cassiopeia-toggler><span class="icon-menu" aria-hidden="true"></span></button><div class="collapse navbar-collapse" id="${NAVBAR_ID}">${region('menu', menu)}</div></div>`
     : '';
-  return `<div class="grid-child container-nav">${menuHtml}${region('search', search)}</div>`;
+  const searchHtml = homeUrl && search ? search.replace(/action="[^"]*"/, `action="${escapeHtml(homeUrl)}#/search"`) : search;
+  return `<div class="grid-child container-nav">${menuHtml}${region('search', searchHtml)}</div>`;
 }
 
 const BACK_TOP_ICON = '<svg class="icon-arrow-up icon-fw" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 2.5 13.5 8l-1.4 1.4L9 6.3V14H7V6.3L3.9 9.4 2.5 8z"/></svg>';
 
-export function renderShell({ config = {}, menus = '', breadcrumbs = '', content = '', modules = {}, busy = false, componentVisible = true } = {}) {
+export function renderShell({ config = {}, menus = '', breadcrumbs = '', content = '', modules = {}, busy = false, componentVisible = true, scope = 'full', homeUrl } = {}) {
   const positions = modules && typeof modules === 'object' ? modules : {};
   const safeConfig = config && typeof config === 'object' ? config : {};
   const params = resolveTemplateParams(safeConfig);
@@ -184,6 +185,16 @@ ${mainRegion('main-bottom', mainBottom)}
     `colors-${params.colorName}`, params.useFontScheme === 'roboto' && 'font-roboto'
   ].filter(Boolean).join(' ');
   const headerClasses = ['header', 'container-header', 'full-width', params.stickyHeader && 'position-sticky sticky-top'].filter(Boolean).join(' ');
+  if (scope === 'header') {
+    return `<div class="${classes}" data-template="cassiopeia" data-color-name="${params.colorName}" data-template-scope="header">
+<header id="site-top" tabindex="-1" class="${headerClasses}">
+${region('topbar', positions.topbar)}
+${region('below-top', positions['below-top'], { classes: 'grid-child container-below-top' })}
+${renderBrand(params, siteName, description, homeUrl)}
+${renderNavigation(menu, positions.search ?? '', homeUrl)}
+</header>
+</div>`;
+  }
   const backTop = params.backTop
     ? `<a href="#site-top" id="back-top" class="back-to-top-link" aria-label="Voltar ao topo" data-shell-anchor="site-top">${BACK_TOP_ICON}</a>`
     : '';

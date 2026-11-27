@@ -138,7 +138,10 @@ export const TEST_SUITES = Object.freeze([
   ['schema-migration.test.js', 'runSchemaMigrationTests', true],
   ['entity-contracts-final.test.js', 'runEntityContractsFinalTests', true],
   ['installed-template-positions.test.js', 'runInstalledTemplatePositionsTests'],
-    ['deploy-pages-scope.test.js', 'runDeployPagesScopeTests', true]
+     ['deploy-pages-scope.test.js', 'runDeployPagesScopeTests', true],
+  ['hybrid-pages.test.js', 'runHybridPagesTests'],
+  ['generic-installation-host-assertions.test.js', 'runGenericInstallationHostAssertionsTests'],
+  ['update-hybrid-pages-cli.test.js', 'runUpdateHybridPagesCliTests']
 ].map(([file, entryPoint, requiresSPMiddle = false]) => Object.freeze({ file, entryPoint, requiresSPMiddle })));
 
 async function hasSPMiddle(testsDirectory) {

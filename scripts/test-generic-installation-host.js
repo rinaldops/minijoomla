@@ -42,10 +42,10 @@ function documentContract(kind, release) {
         }
         const button = { disabled: /<button\b[^>]*type="submit"[^>]*\bdisabled\b/.test(match[2]) };
         const form = {
-          controls, handlers, button, isRootAdd: Boolean(rootAdd), dataset: rootDiscovery ? { rootDiscovery: decode(rootDiscovery[1]) } : {}, elements: { namedItem: name => controls.get(name) ?? null },
+            controls, handlers, button, isRootAdd: Boolean(rootAdd), dataset: rootDiscovery ? { rootDiscovery: decode(rootDiscovery[1]) } : {}, elements: { namedItem: name => controls.get(name) ?? null },
           querySelector(selector) { return selector === 'button[type="submit"]' ? button : controls.get(selector.match(/^\[name="([^"]+)"\]$/)?.[1]) ?? null; },
           querySelectorAll: selector => selector === '[data-root-discovery]' ? [...root.forms.values()].filter(item => item.dataset.rootDiscovery) : [], addEventListener: (name, handler) => handlers.set(name, handler),
-          async submit() { assert.equal(button.disabled, false); assert.ok(handlers.has('submit'), 'Actual UI bound submit'); let prevented = false; await handlers.get('submit')({ preventDefault() { prevented = true; } }); assert.ok(prevented); }
+           async submit() { assert.equal(button.disabled, false); assert.ok(handlers.has('submit'), 'Actual UI bound submit'); let prevented = false; await handlers.get('submit')({ preventDefault() { prevented = true; } }); assert.ok(prevented); }
         };
         this.forms.set(key, form);
       }
@@ -57,6 +57,7 @@ function documentContract(kind, release) {
       if (discovery) return this.forms.get(`[data-root-discovery="${discovery[1]}"]`) ?? null;
       if (selector === '[data-install-recheck]' && this.html.includes('data-install-recheck')) return { addEventListener: (name, handler) => listeners.set(name, handler) };
       if (selector === '[data-install-status]' && this.html.includes('data-install-status')) return this.status ??= { textContent: '' };
+       if (selector === '[data-roots-status]' && this.html.includes('data-roots-status')) return this.rootsStatus ??= { textContent: '' };
       return null;
     },
     querySelectorAll(selector) {
@@ -98,7 +99,11 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
     document, localStorage: storage, location: { origin: 'https://tenant.example', href: document.baseURI, pathname: new URL(document.baseURI).pathname, hash: '#/', search: '' },
     _spPageContextInfo: undefined,
     addEventListener: (name, handler) => name==='pagehide'?pagehideListeners.add(handler):events.set(name, handler), removeEventListener(name, handler) { if(name==='pagehide')pagehideListeners.delete(handler);else if (events.get(name) === handler) events.delete(name); },
-    console: Object.fromEntries(['warn', 'error', 'log'].map(level => [level, (...args) => diagnostics.push([level, ...args])]))
+     console: Object.fromEntries(['warn', 'error', 'log'].map(level => [level, (...args) => diagnostics.push([level, ...args])])),
+     __portFactoryObservation: options.portFactoryObservation,
+     __writeGuardObserved: options.writeGuardObserved,
+     __receiptObserved: options.receiptObserved,
+     __lateHostContinuation: options.lateHostContinuation
   });
   const parse = vm.runInContext('(text) => JSON.parse(text)', context);
   const response = result => {
@@ -166,13 +171,27 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
         loaded.set(url.href, module);
         return module;
       }
-      const source = name === 'host/host.js' && options.hostSourcePath ? readFileSync(options.hostSourcePath, 'utf8') : readFileSync(join(rootPath, name), 'utf8');
+       let source = name === 'host/host.js' && options.hostSourcePath ? readFileSync(options.hostSourcePath, 'utf8') : readFileSync(join(rootPath, name), 'utf8');
+       if (name === 'host/host.js' && options.instrumentRoots) {
+            source = source.replace('const port = rootsModule.createSharePointExtensionRootsPort({ webUrl: CONFIG.webUrl, libraryPath: CONFIG.libraryPath, transport,', 'const portOptions = { webUrl: CONFIG.webUrl, libraryPath: CONFIG.libraryPath, transport,')
+              .replace('fileClientFactory: ({ webUrl, root }) => {', 'fileClientFactory: ({ webUrl, root }) => {')
+              .replace('      });\n      service = serviceModule.createExtensionRootsService({ port });', '      }; globalThis.__portFactoryObservation?.({ mutationTransportFactory: portOptions.mutationTransportFactory }); const port = rootsModule.createSharePointExtensionRootsPort(portOptions);\n      service = serviceModule.createExtensionRootsService({ port });')
+              .replace('guard(); return fetch(url, init);', 'globalThis.__writeGuardObserved?.(); guard(); return fetch(url, init);');
+       }
+       if (name.endsWith('/application/extension-roots-service.js') && options.instrumentRoots) source = source.replace('uncertain = false; return ready(saved);', 'uncertain = false; globalThis.__receiptObserved?.(receipt); return ready(saved);');
+       // B.6: o marcador de continuação tardia fica logo após o await do
+       // Promise.all dos seis imports do host — a promessa da fixture só
+       // resolve quando o import dinâmico foi realmente entregue ao host e a
+       // continuação dele já executou (inclusive o caminho abortado).
+       if (name === 'host/host.js' && options.lateHostContinuation) source = source.replace("        import('../libraries/minijoomla/application/installed-extension-configuration.js')\n      ]);", "        import('../libraries/minijoomla/application/installed-extension-configuration.js')\n      ]);\n      globalThis.__lateHostContinuation?.();");
       const module = new vm.SourceTextModule(source, { context, identifier: url.href,
         initializeImportMeta(meta) { meta.url = url.href; },
           async importModuleDynamically(specifier, parent) {
             if (options.pendingImport && specifier.endsWith(options.pendingImport)) return new Promise(() => {});
-            if (options.delayedImport && specifier.endsWith(options.delayedImport)) await new Promise(resolve => nativeSetTimeout(resolve, 60));
-            return evaluate(moduleFor(moduleUrl(specifier, parent.identifier)));
+       if (options.delayedImport && specifier.endsWith(options.delayedImport)) await new Promise(resolve => nativeSetTimeout(resolve, 60));
+             const imported = await evaluate(moduleFor(moduleUrl(specifier, parent.identifier)));
+           if (options.delayedImport && specifier.endsWith(options.delayedImport)) { options.delayedImportCompleted?.(imported); }
+             return imported;
           }
       });
       loaded.set(url.href, module);
@@ -372,29 +391,29 @@ export async function verifyGenericInstallationHost(rootPath) {
       moduleStyles: { 'example.mod_message': [`${embeddedRoot}media/mod_example/css/embedded.css`] },
       moduleStyleRevisions: { 'example.mod_message': { [`${overlayRoot}modules/mod_example/mod_example.js`]: [`${embeddedRoot}media/mod_example/css/embedded.css`] } }
     };
-    const installedHost = readFileSync(join(rootPath, 'host/host.js'), 'utf8').replace('/* MINIJOOMLA_CONFIG */ null', JSON.stringify({ webUrl: server.webUrl, libraryPath: server.libraryPath, lists: server.config.lists, ...embeddedConfiguration }));
+     const installedHost = readFileSync(join(rootPath, 'host/host.js'), 'utf8').replace('/* MINIJOOMLA_CONFIG */ null', JSON.stringify({ webUrl: server.webUrl, libraryPath: server.libraryPath, lists: server.config.lists, ...embeddedConfiguration }));
     assert.doesNotMatch(installedHost, /\/\* MINIJOOMLA_CONFIG \*\/ null/);
-    const hostSourcePath = join(hostCopyDir, 'host.js'); writeFileSync(hostSourcePath, installedHost, 'utf8');
+     const hostSourcePath = join(hostCopyDir, 'host.js'); writeFileSync(hostSourcePath, installedHost, 'utf8');
+     const extensionList = server.lists.get('extensions');
+     const entryPointUrl = `${overlayRoot}modules/mod_example/mod_example.js`;
+     const manifest = (key) => JSON.stringify({ type: 'Module', key, title: key, version: '1.0.0', entryPointUrl, params: [] });
+     extensionList.rows.push({ Id: 1, Title: 'Example module', Key: 'example.mod_message', Type: 'Module', EntryPointUrl: entryPointUrl, Enabled: true, Ordering: 0, ParamsJson: '{}', ManifestJson: manifest('example.mod_message') }, { Id: 2, Title: 'Second module', Key: 'example.mod_second', Type: 'Module', EntryPointUrl: entryPointUrl, Enabled: true, Ordering: 1, ParamsJson: '{}', ManifestJson: manifest('example.mod_second') }); extensionList.ItemCount = extensionList.rows.length;
+     const instancesList = server.lists.get('moduleInstances');
+     instancesList.rows.push({ Id: 1, Title: 'Example module', ExtensionKey: 'example.mod_message', Position: 'sidebar-right', Ordering: 1, SettingsJson: '{}', Enabled: true, ScopeKind: 'All', ScopeRoute: '', ScopeCategoryAlias: '', ShowTitle: true, PublishUp: null, PublishDown: null, Trashed: false, Assignment: 'all', AssignmentJson: '[]', Note: '' }, { Id: 2, Title: 'Second module', ExtensionKey: 'example.mod_second', Position: 'sidebar-right', Ordering: 2, SettingsJson: '{}', Enabled: true, ScopeKind: 'All', ScopeRoute: '', ScopeCategoryAlias: '', ShowTitle: true, PublishUp: null, PublishDown: null, Trashed: false, Assignment: 'all', AssignmentJson: '[]', Note: '' }); instancesList.ItemCount = instancesList.rows.length;
+      server.extensionRootImports = true;
     server.extensionsOverlay = null;
-    server.extensionRootImports = true;
+    let resolveDelayedImport;
     const pendingImportHost = await loadHost(rootPath, inventory, server, storage, 'site', false, { hostSourcePath, pendingImport: 'installed-extension-configuration.js', shortInstalledDeadline: true, allowedWarning: { prefix, code: 'timeout' } });
     assert.match(pendingImportHost.document.root.innerHTML, /data-template="cassiopeia"/, 'Pending helper import still mounts the public site from embedded maps');
     assert.equal(pendingImportHost.requests.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length, 0, 'Pending import times out before any inspection request');
-    const delayedImportHost = await loadHost(rootPath, inventory, server, storage, 'site', false, { hostSourcePath, delayedImport: 'sharepoint-files/src/files.js', shortInstalledDeadline: true, allowedWarning: { prefix, code: 'timeout' } });
-    assert.match(delayedImportHost.document.root.innerHTML, /data-template="cassiopeia"/, 'Import that completes after the budget still mounts the public fallback');
-    await new Promise(resolve => setTimeout(resolve, 100));
+      const hostContinuation = new Promise(resolve => { resolveDelayedImport = resolve; });
+      const delayedImportHost = await loadHost(rootPath, inventory, server, storage, 'site', false, { hostSourcePath, delayedImport: 'installed-extension-configuration.js', lateHostContinuation: () => resolveDelayedImport(), shortInstalledDeadline: true, allowedWarning: { prefix, code: 'timeout' } });
+     assert.match(delayedImportHost.document.root.innerHTML, /data-template="cassiopeia"/, 'Import that completes after the budget still mounts the public fallback');
+     assert.deepEqual(delayedImportHost.document.styles.filter(link => Object.hasOwn(link, 'data-mj-module-style')).map(link => link.href), [`https://tenant.example${embeddedRoot}media/mod_example/css/embedded.css`], 'Embedded CSS is applied while an active extension instance renders after configuration timeout');
+      await Promise.race([hostContinuation, new Promise((_, reject) => setTimeout(() => reject(new Error('Late import continuation did not settle within the external budget')), 5000))]);
     assert.equal(delayedImportHost.requests.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length, 0, 'Imports completing late do not start a stale inspect');
-    assert.deepEqual(delayedImportHost.document.styles.filter(link => Object.hasOwn(link, 'data-mj-module-style')), [], 'Late imports do not apply CSS after fallback mount');
+     assert.deepEqual(delayedImportHost.document.styles.filter(link => Object.hasOwn(link, 'data-mj-module-style')).map(link => link.href), [`https://tenant.example${embeddedRoot}media/mod_example/css/embedded.css`], 'Late imports do not replace embedded CSS after fallback mount');
     assert.equal(delayedImportHost.diagnostics.length, 1, 'The deadline emits one warning for the whole operation');
-    const extensionList = server.lists.get('extensions');
-    const entryPointUrl = `${overlayRoot}modules/mod_example/mod_example.js`;
-    const manifestJson = JSON.stringify({ type: 'Module', key: 'example.mod_message', title: 'Example module', version: '1.0.0', entryPointUrl, params: [] });
-    extensionList.rows.push({ Id: 1, Title: 'Example module', Key: 'example.mod_message', Type: 'Module', EntryPointUrl: entryPointUrl, Enabled: true, Ordering: 0, ParamsJson: '{}', ManifestJson: manifestJson }); extensionList.ItemCount = extensionList.rows.length;
-    assert.equal(JSON.parse(extensionList.rows[0].ManifestJson).entryPointUrl, extensionList.rows[0].EntryPointUrl);
-    const instancesList = server.lists.get('moduleInstances');
-    instancesList.rows.push({ Id: 1, Title: 'Example module', ExtensionKey: 'example.mod_message', Position: 'sidebar-right', Ordering: 1, SettingsJson: '{}', Enabled: true, ScopeKind: 'All', ScopeRoute: '', ScopeCategoryAlias: '', ShowTitle: true, PublishUp: null, PublishDown: null, Trashed: false, Assignment: 'all', AssignmentJson: '[]', Note: '' }); instancesList.ItemCount = instancesList.rows.length;
-    extensionList.rows.push({ Id: 2, Title: 'Second module', Key: 'example.mod_second', Type: 'Module', EntryPointUrl: entryPointUrl, Enabled: true, Ordering: 1, ParamsJson: '{}', ManifestJson: JSON.stringify({ type: 'Module', key: 'example.mod_second', title: 'Second module', version: '1.0.0', entryPointUrl, params: [] }) }); extensionList.ItemCount = extensionList.rows.length;
-    instancesList.rows.push({ Id: 2, Title: 'Second module', ExtensionKey: 'example.mod_second', Position: 'sidebar-right', Ordering: 2, SettingsJson: '{}', Enabled: true, ScopeKind: 'All', ScopeRoute: '', ScopeCategoryAlias: '', ShowTitle: true, PublishUp: null, PublishDown: null, Trashed: false, Assignment: 'all', AssignmentJson: '[]', Note: '' }); instancesList.ItemCount = instancesList.rows.length;
     server.extensionRootImports = true;
     server.extensionsOverlay = { format: 'minijoomla-extensions-host-v1', webUrl: server.webUrl, libraryPath: server.libraryPath, ...overlayConfiguration };
     const overlayAdminInstalled = await loadHost(rootPath, inventory, server, storage, 'admin', false, { hostSourcePath });
@@ -412,16 +431,31 @@ export async function verifyGenericInstallationHost(rootPath) {
     const staleDiscoveryForm = staleForm.document.root.querySelector('[data-root-discovery="overlay-root"]'); assert.ok(staleDiscoveryForm);
     staleDiscoveryForm.controls.get('confirmed').checked = true;
     const baseServerHook = server.hook;
-    server.extensionsOverlayETag = '"overlay-concurrent"';
+     server.extensionsOverlayETag = '"overlay-concurrent"';
     server.hook = call => {
         if (call.url.includes('/GetFileByServerRelativePath(') && decodeURIComponent(call.url).includes(`${server.libraryPath}/extensions-host.json`) && call.method === 'GET') {
           if (!call.url.includes('/$value')) return { status: 200, etag: '"overlay-concurrent"', data: { Exists: true, ServerRelativeUrl: `${server.libraryPath}/extensions-host.json`, ETag: '"overlay-concurrent"' } };
-          return { status: 200, etag: '"overlay-1"', data: server.extensionsOverlay };
+           return { status: 200, etag: '"overlay-concurrent"', data: { ...server.extensionsOverlay, etag: '"overlay-concurrent"' } };
         }
         return baseServerHook(call);
       };
-    const beforeStale = writes(server).length;
-    await staleDiscoveryForm.submit(); assert.equal(writes(server).length, beforeStale, 'Concurrent ETag change prevents a write');
+     const beforeStale = writes(server).length;
+      await staleDiscoveryForm.submit(); assert.equal(writes(server).length, beforeStale, 'Concurrent ETag change prevents a write');
+      staleForm.document.root.rootsStatus = staleForm.document.root.querySelector('[data-roots-status]'); staleDiscoveryForm.status = staleForm.document.root.rootsStatus;
+      assert.match(staleForm.document.root.rootsStatus.textContent, /O destino mudou/);
+      const inconsistentForm = await loadHost(rootPath, inventory, server, storage, 'admin', false, { hostSourcePath });
+      await inconsistentForm.navigate('#/installer/roots');
+      const inconsistent = inconsistentForm.document.root.querySelector('[data-root-discovery="overlay-root"]'); inconsistent.controls.get('confirmed').checked = true;
+      server.hook = call => {
+        if (call.url.includes('/GetFileByServerRelativePath(') && decodeURIComponent(call.url).includes(`${server.libraryPath}/extensions-host.json`)) {
+          if (call.method !== 'GET') assert.fail('Inconsistent metadata/body ETags must not write');
+          if (!call.url.includes('/$value')) return { status: 200, etag: '"overlay-metadata"', data: { Exists: true, ServerRelativeUrl: `${server.libraryPath}/extensions-host.json`, ETag: '"overlay-metadata"' } };
+          return { status: 200, etag: '"overlay-body"', data: server.extensionsOverlay };
+        }
+        return baseServerHook(call);
+      };
+     const beforeInconsistent = writes(server).length;
+     await inconsistent.submit(); assert.equal(writes(server).length, beforeInconsistent, 'Inconsistent metadata/body ETags remain separately rejected');
     server.extensionsOverlayETag = '"overlay-1"';
     server.hook = call => {
       if (call.url.includes('/GetFileByServerRelativePath(') && decodeURIComponent(call.url).includes(`${server.libraryPath}/extensions-host.json`)) {
@@ -435,19 +469,25 @@ export async function verifyGenericInstallationHost(rootPath) {
       if (call.url.includes('/GetFolderByServerRelativePath(') && decodeURIComponent(call.url).includes(`${server.libraryPath}/uploads`)) return { status: 404, data: {} };
       return baseServerHook(call);
     };
-    const successfulForm = await loadHost(rootPath, inventory, server, storage, 'admin', false, { hostSourcePath });
+      let guardCalls = 0, receipt;
+      const successfulForm = await loadHost(rootPath, inventory, server, storage, 'admin', false, { hostSourcePath, instrumentRoots: true, writeGuardObserved: () => { guardCalls++; }, receiptObserved: value => { receipt = value; } });
     await successfulForm.navigate('#/installer/roots');
-    const confirmed = successfulForm.document.root.querySelector('[data-root-discovery="overlay-root"]'); assert.ok(confirmed);
+     const confirmed = successfulForm.document.root.querySelector('[data-root-discovery="overlay-root"]'); assert.ok(confirmed);
+     successfulForm.document.root.rootsStatus = successfulForm.document.root.querySelector('[data-roots-status]');
+     confirmed.status = successfulForm.document.root.rootsStatus;
     confirmed.controls.get('confirmed').checked = true; server.allowExtensionOverlayWrites = true;
     const beforeSuccess = writes(server).length;
-    await confirmed.submit(); server.allowExtensionOverlayWrites = false;
-    assert.equal(writes(server).length, beforeSuccess + 1, 'Confirmed setDiscover performs the guarded PUT');
-    const mutation = writes(server).at(-1);
-    assert.equal(mutation.method, 'PUT'); assert.equal(mutation.etag, '"overlay-1"');
+     await confirmed.submit(); server.allowExtensionOverlayWrites = false;
+     assert.equal(writes(server).length, beforeSuccess + 1, 'Confirmed setDiscover performs the guarded PUT');
+     assert.match(successfulForm.document.root.rootsStatus.textContent, /Configuração de raízes verificada/);
+     const mutation = writes(server).at(-1);
+     assert.equal(mutation.method, 'PUT'); assert.equal(mutation.etag, '"overlay-1"');
+     assert.equal(server.extensionsOverlay.joomlaDiscoveryRoots.find(root => root.id === 'overlay-root').discover, false);
+     assert.equal(receipt?.etag, '"overlay-2"', 'Service receipt exposes the fresh ETag read back from SharePoint');
+      assert.ok(guardCalls > 0, 'Synchronous write guard was exercised before transport dispatch');
     assert.equal(successfulForm.diagnostics.some(entry => entry[0] === 'warn'), false);
     server.extensionsOverlay = { format: 'minijoomla-extensions-host-v1', webUrl: server.webUrl, libraryPath: server.libraryPath, ...overlayConfiguration };
-    server.extensionsOverlayETag = '"overlay-1"';
-    server.extensionsOverlayETag = '"overlay-1"';
+     server.extensionsOverlayETag = '"overlay-1"';
     server.hook = call => {
       if (call.url.includes('/GetFileByServerRelativePath(') && decodeURIComponent(call.url).includes(`${server.libraryPath}/extensions-host.json`)) {
         if (call.method !== 'GET') { assert.fail('Public host must not write extensions-host.json'); }
@@ -455,7 +495,10 @@ export async function verifyGenericInstallationHost(rootPath) {
       }
       return baseServerHook(call);
     };
-    const siteNoWriteFactory = await loadHost(rootPath, inventory, server, storage, 'site', false, { hostSourcePath });
+     let publicFactoryCalls = 0;
+     const siteNoWriteFactory = await loadHost(rootPath, inventory, server, storage, 'site', false, { hostSourcePath, instrumentRoots: true, portFactoryObservation: value => { publicFactoryCalls++; server.lastMutationFactory = value.mutationTransportFactory; } });
+     assert.equal(publicFactoryCalls, 1, 'The actual public port creation is observed');
+     assert.equal(server.lastMutationFactory, undefined, 'Public startup passes no mutationTransportFactory to the created port');
     const publicOverlayCallsBefore = server.calls.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length;
     await siteNoWriteFactory.navigate('#/search');
     assert.equal(server.calls.filter(call => decodeURIComponent(call.url).includes('extensions-host.json')).length, publicOverlayCallsBefore, 'Public navigation exposes no API to mutate or reread the read-only extension config');

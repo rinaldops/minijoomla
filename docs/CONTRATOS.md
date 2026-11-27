@@ -6,6 +6,44 @@
 - **Local** = testes Node, composições com transporte fake, validação estrutural/contratual. Local **não prova** permissões/dados reais, headers completos, cache/CDN, nem acessibilidade integral.
 - **Produção** = tenant corporativo real. Quando citado “validado em produção” aqui, significa **evidência histórica delimitada**, incluindo casos em que foram usadas **listas de teste dedicadas dentro do próprio tenant** (não listas finais de produção), sem implicar autorização para repetir operações.
 
+## Contrato do host público em escopo `header`
+
+O Modern Script Editor pode acrescentar `data-minijoomla-scope="header"`,
+`data-minijoomla-home-url` e `data-minijoomla-active-route` à raiz
+`data-minijoomla-site`. Sem `scope`, ou com `full`, o host mantém a montagem
+completa. Valor desconhecido emite `console.warn` e volta a `full`.
+
+`home-url` é opcional do ponto de vista de tolerância (sua ausência nunca bloqueia
+a página), mas obrigatório para links completos ao site em uma página híbrida.
+Deve ser server-relative, começar com `/`, não começar com `//`, não conter
+esquema, barra invertida nem caracteres de controle, e pertencer a `webUrl`. Se válido,
+links internos de menu, marca e busca são `home-url#/rota`; links externos de
+menu permanecem iguais. Se ausente/inválido, há aviso e links hash locais.
+
+`home-url` é usado como atributo completo da página (por exemplo, URL de
+`SitePages/Default.aspx`), enquanto o fragmento do MiniJoomla permanece
+`#/rota`. A validação é canônica e única — `canonicalServerRelativeUrl` em
+`src/libraries/minijoomla/security/server-relative-url.js`, compartilhada pelo
+runtime e pela ferramenta `update-hybrid-pages.mjs` — e rejeita: query e
+fragmento; barras duplicadas (inclusive `//` no início e no meio); caracteres de
+controle; barra invertida (mesmo codificada como `%5c`); e segmentos `.` e
+`..` literais ou codificados (`%2e`, `%2e%2e`, `%252e`, em múltiplas camadas de
+decodificação). O pathname normalizado/decodificado precisa estar contido no
+limite do `webUrl` da instalação. Um fragmento não vazio já existente em
+`home-url` é recusado (a concatenação `homeUrl#/rota` permanece unívoca).
+
+`active-route` não inicia o router e não lê nem modifica o hash da página; o hash
+permanece pertencendo às web parts do SharePoint. Quando presente, a rota serve
+apenas para `aria-current` e classes de ativo do `mod_menu`; ausente, nenhum item
+é ativo. O modo header consulta dados necessários ao cabeçalho (menu, configuração
+de site/template), sem componentes, conteúdo, módulos de conteúdo, hero, rodapé,
+paginação ou leitura de conteúdo.
+
+O contrato de render de templates é `scope: 'header'`, `homeUrl` e `activeRoute`.
+Templates sem `supportsHeader: true` recebem fallback genérico: posições de header
+declaradas pelo template, limitadas ao manifesto, ou somente `mod_menu`. A
+referência e o contrato de extensão estão em [Templates](TEMPLATES.md#escopo-de-renderização-do-cabeçalho).
+
 ---
 
 <a id="minijoomla--contrato-v1-congelado-dos-adapters-de-conteúdo"></a>

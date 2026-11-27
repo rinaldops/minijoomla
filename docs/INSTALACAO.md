@@ -393,6 +393,37 @@ de migração, executor e acessibilidade permanecem separados.
 
 ## Atualização operacional e publicação
 
+### Páginas híbridas: inventário e atualização no lugar
+
+Páginas que combinam o MSE do MINIJOOMLA com web parts nativas do SharePoint
+devem acompanhar a mesma release do site e painel, sem `deploy-sharepoint.mjs`
+(que substitui o canvas público). A ferramenta `scripts/update-hybrid-pages.mjs`
+usa a sessão já autenticada do FIORI-AUTO por RPC; não lê nem persiste cookies:
+
+```powershell
+node scripts/update-hybrid-pages.mjs --inventory --web /sites/example --session <id> --rpc 47173
+node scripts/update-hybrid-pages.mjs --update --version 0.17.20 --pages Hybrid.aspx --web /sites/example --session <id> --rpc 47173 --dry-run
+node scripts/update-hybrid-pages.mjs --update --version 0.17.20 --pages Hybrid.aspx,Directory.aspx --web /sites/example --session <id> --rpc 47173 --scope header --home-url /sites/example/SitePages/Home.aspx --active-route /article/contact
+```
+
+`--inventory` é somente leitura e lista página, releases referenciadas, tipo e
+Modified. Atualização valida release contra os hashes locais do stage em
+`tmp/deploy/<versão>/stage`, exige exatamente um MSE com snippet MiniJoomla,
+captura rollback em `tmp/deploy/<versão>/rollback-<página>.html`, grava com
+If-Match/ETag, publica quando necessário e faz readback. `--dry-run` exibe todos
+os spans alterados (`data-sp-webpartdata` e `data-sp-htmlproperties`,
+sanitizados) e não grava, não publica e não cria rollback, mantendo o esquema de
+codificação original do canvas intacto. Inventario e atualização paginam as
+respostas do REST de Site Pages (`@odata.nextLink`), não ficando na primeira
+página. As representações correspondentes do MSE (script/scriptCode, coleções de
+`serverProcessedContent` e `data-sp-htmlproperties`) são trocadas em conjunto, e
+o resto do controle MSE permanece byte a byte igual. Se a pré-condição for
+ambígua, não há gravação. O deploy alerta, após ativar, sobre outras páginas que
+ainda apontam para releases antigas e sugere o comando
+`update-hybrid-pages.mjs`; o publisher nunca publica página híbrida, com
+preflight das duas páginas antes de qualquer escrita e revalidação do
+snapshot/ETag do preflight no MERGE.
+
 A opção `--mse-layout FullBleed|Contained` do script de deploy é explícita;
 omiti-la preserva o caminho legado, sem migração silenciosa de layout.
 

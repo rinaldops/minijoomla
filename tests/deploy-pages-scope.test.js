@@ -33,9 +33,10 @@ function countStagedFiles() {
   return existsSync(stage) ? walk(stage) : 0;
 }
 
-function startBridge({ releaseExists = true, stagedFiles = 0 } = {}) {
+function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage = false } = {}) {
   const seen = [];
   let canvasReads = 0;
+  let pageReads = 0;
   const server = createServer((request, response) => {
     let body = '';
     request.on('data', (chunk) => { body += chunk; });
@@ -49,6 +50,26 @@ function startBridge({ releaseExists = true, stagedFiles = 0 } = {}) {
       };
       if (method !== 'browser.evaluate') return answer({});
       seen.push(expression);
+      // O preflight executa no navegador real: a expressão conta os controles
+      // do canvas e lança a recusa híbrida. A ponte simulada reproduz o
+      // veredito do navegador para a página-alvo do cenário híbrido.
+      if (hybridPage && expression.includes('for(const page of') && expression.includes(`"${PUBLIC_PAGE}"`)) {
+        return answer({ failure: `deploy-sharepoint recusa página híbrida ${PUBLIC_PAGE}` });
+      }
+      if (expression.includes('for(const page of')) {
+        // O preflight endereça exatamente as páginas na expressão (achado 8):
+        // responder somente as páginas nomeadas, com canvas híbrido quando pedido.
+        const named = [PUBLIC_PAGE, ADMIN_PAGE].filter((page) => expression.includes(`"${page}"`));
+        const rows = named.map((page) => ({
+          page,
+          id: page === ADMIN_PAGE ? 8 : 7,
+          etag: '"snapshot"',
+          canvas: page === PUBLIC_PAGE && hybridPage ? hybridCanvas : '<div></div>',
+        }));
+        return answer({ value: rows });
+      }
+      if (expression.includes('data-spmiddle-layout') && expression.includes('X-HTTP-Method')) { const page = expression.includes(PUBLIC_PAGE) ? PUBLIC_PAGE : ADMIN_PAGE; return answer({ value: { page } }); }
+      if (expression.includes('const controls') && expression.includes('const mse')) return answer({ value: { hybrid: false, controls: 1, mse: 1 } });
       // Release-existence probe: the script unwraps .value from this result.
       if (expression.includes(')/Exists')) return answer({ value: releaseExists });
       // Page read for the rollback file: the returned value identifies which
@@ -73,10 +94,12 @@ function startBridge({ releaseExists = true, stagedFiles = 0 } = {}) {
         return answer({ value: pairs });
       }
       // The MERGE expression returns the page it published; the script logs it.
+      if (expression.includes('data-spmiddle-layout')) { const page = expression.includes(PUBLIC_PAGE) ? PUBLIC_PAGE : ADMIN_PAGE; return answer({ value: { page } }); }
       if (expression.includes('X-HTTP-Method')) {
         const page = expression.includes(PUBLIC_PAGE) ? PUBLIC_PAGE : ADMIN_PAGE;
         return answer({ value: { page } });
       }
+      if (expression.includes('BaseTemplate eq 119') && expression.includes('FileLeafRef,CanvasContent1')) return answer({ value: [] });
       return answer({ value: null });
     });
   });
@@ -89,8 +112,8 @@ function startBridge({ releaseExists = true, stagedFiles = 0 } = {}) {
   });
 }
 
-async function runDeploy(args, { releaseExists = true, clean = true } = {}) {
-  const bridge = await startBridge({ releaseExists });
+async function runDeploy(args, { releaseExists = true, clean = true, hybridPage = false } = {}) {
+  const bridge = await startBridge({ releaseExists, hybridPage });
   // The suite also runs from a staged contributor copy, where tmp/ may not exist.
   mkdirSync(TMP, { recursive: true });
   const base = mkdtempSync(join(TMP, 'deploy-pages-scope-'));
@@ -297,7 +320,9 @@ export async function runDeployPagesScopeTests() {
   const layoutWrites = fullBleed.seen.filter((expression) => expression.includes('data-spmiddle-layout'));
   assert.ok(layoutWrites.length > 0,
     '--mse-layout FullBleed deve emitir o wrapper data-spmiddle-layout na pagina escrita');
-  assert.ok(layoutWrites.every((expression) => expression.includes(ADMIN_PAGE) && !expression.includes(PUBLIC_PAGE)),
+  // O MERGE endereca a pagina pelo Id do preflight (achado 8), nao pelo nome:
+  // provar o destino pelo id interpolado -- o id publico (7) nunca pode receber o wrapper.
+  assert.ok(layoutWrites.every((expression) => expression.includes("' + 8 + '") && !expression.includes("' + 7 + '")),
     'o wrapper FullBleed so pode aparecer no canvas de Administrator.aspx');
   cases.push('mse-layout-fullbleed-restrito-ao-painel');
 
@@ -323,6 +348,26 @@ export async function runDeployPagesScopeTests() {
     'a recusa deve citar os valores aceitos');
   assert.equal(badLayout.seen.length, 0, 'a recusa deve ocorrer antes de contatar o host');
   cases.push('mse-layout-invalido-recusado-antes-do-host');
+
+  const hybrid = await runDeploy(['--pages', PUBLIC_PAGE, '--skip-provision', '--activate-existing'], { hybridPage: true });
+  assert.notEqual(hybrid.status, 0, 'Deploy must refuse a page with native web parts besides MSE');
+  assert.match(`${hybrid.stdout}${hybrid.stderr}`, /recusa página híbrida/);
+  assert.deepEqual(hybrid.written, [], 'Hybrid refusal must happen before a rollback write');
+  cases.push('deploy-recusa-pagina-hibrida-antes-de-gravar');
+  // Achado 8: o MERGE tem de carregar a revalidação do snapshot do preflight
+  // (ETag e canvas exatos) e nova checagem de híbrida sobre esse mesmo estado;
+  // o transporte RPC não executa o navegador, então a prova contratuais é a
+  // presença do guard contra o snapshot interpolado na expressão de escrita.
+  const concurrent = await runDeploy(['--pages', PUBLIC_PAGE, '--skip-provision', '--activate-existing']);
+  assert.equal(concurrent.status, 0, `--pages ${PUBLIC_PAGE} deve concluir: ${concurrent.stderr}`);
+  const mergeWrites = concurrent.seen.filter((expression) => expression.includes('X-HTTP-Method'));
+  assert.ok(mergeWrites.length > 0, 'A ativação publica a página com MERGE');
+  for (const write of mergeWrites) {
+    assert.match(write, /Página mudou depois do preflight; nenhum MERGE foi feito/, 'O MERGE revalida o snapshot do preflight antes de gravar');
+    assert.match(write, /current\.etag!==.*snapshot/, 'O MERGE compara o ETag do snapshot de preflight');
+    assert.match(write, /recusa página híbrida antes do MERGE/, 'O MERGE repete a checagem de híbrida sobre o mesmo snapshot');
+  }
+  cases.push('deploy-revalida-snapshot-no-merge');
 
   return cases;
 }

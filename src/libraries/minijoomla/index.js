@@ -43,6 +43,7 @@ import { renderArchive } from '../../components/com_content/tmpl/archive/default
 import { renderShell } from '../../templates/cassiopeia/index.js';
 import { escapeHtml } from './security/sanitize.js';
 import { normalizePageSize, queryInteger } from './core/contracts.js';
+import { canonicalServerRelativeUrl } from './security/server-relative-url.js';
 
 const ROUTES = [
   { name: 'article', pattern: /^\/article\/([^/]+)$/, keys: ['alias'] },
@@ -61,7 +62,8 @@ const LOAD_ERROR = '<section class="error-state" role="alert"><h1>Não foi poss�
 export function createApplication({
   adapter = createFakeAdapter(), config = {}, documentRef = globalThis.document,
   autoStart = true, template, plugins: pluginDefinitions = [],
-  getModuleInstances, getExtensions = async () => [], getTemplate = async () => null, importModule, moduleStyles, moduleStyleRevisions
+  getModuleInstances, getExtensions = async () => [], getTemplate = async () => null, importModule, moduleStyles, moduleStyleRevisions,
+  scope = 'full', homeUrl, activeRoute, webUrl = '/'
 } = {}) {
   const siteConfig = createConfig(config);
   const events = new EventBus();
@@ -76,6 +78,18 @@ export function createApplication({
     .register('footer', footerModule).register('articles', articlesModule);
   const extensionLoader = createExtensionLoader({ importModule: (url) => NATIVE_PLUGINS[url] ?? (importModule ?? DEFAULT_IMPORT)(url) });
   const templateRuntime = createTemplateRuntime({ importModule, documentRef });
+  const headerScope = scope === 'header';
+  let internalHomeUrl = '';
+  if (headerScope) {
+    const valid = canonicalServerRelativeUrl(homeUrl, webUrl);
+    if (valid) internalHomeUrl = valid;
+    else console.warn('MINIJOOMLA: data-minijoomla-home-url ausente ou inválido; links internos usam hash local.');
+  }
+  const routeLink = (path, params) => {
+    const hash = router.link(path, params);
+    return internalHomeUrl ? `${escapeHtml(internalHomeUrl)}${hash}` : hash;
+  };
+  const toHomeHashLink = (markup) => internalHomeUrl ? markup.replace(/href="#(\/[^\"]*)"/g, (_match, hash) => `href="${escapeHtml(internalHomeUrl)}#${hash}"`) : markup;
   const externalStyles = createModuleStyles({ moduleStyles, moduleStyleRevisions, documentRef });
   const templateKey = template ?? siteConfig.templateKey;
   let activeRenderer = renderShell;
@@ -83,7 +97,7 @@ export function createApplication({
   let renderConfig=siteConfig;
   let cleanupShell = () => {};
   function renderPage(args) {
-    try { return activeRenderer({...args,config:renderConfig}); }
+    try { return activeRenderer({...args,config:renderConfig,...(headerScope?{scope:'header'}:{})}); }
     catch {
       console.warn('MINIJOOMLA: falha no template selecionado.');
       return renderShell({ ...args, content: LOAD_ERROR, componentVisible: true });
@@ -155,6 +169,7 @@ export function createApplication({
   let lastPath;
   const router = new Router({ base: siteConfig.basePath, onNavigate: async (location) => {
     const navigationId = ++latestNavigation;
+    if (headerScope && location.path !== '/') return;
     let menus = [];
     let body = '<section class="loading-state" role="status" aria-live="polite" aria-atomic="true"><h1>Carregando…</h1></section>';
     const crumbs = [{ label: 'Início', href: router.link('/') }];
@@ -166,22 +181,23 @@ export function createApplication({
     let pendingArticle = null;
     let renderDeferred = null;
     let componentVisible = true;
-    let menuActivePath = location.path;
+    let menuActivePath = headerScope ? (typeof activeRoute === 'string' ? activeRoute : '') : location.path;
     const componentParams = siteConfig.componentParams;
     cleanupShell();
     cleanupShell = () => {};
-    if (documentRef) documentRef.body.innerHTML = renderPage({ config: siteConfig, menus: '', breadcrumbs: '', content: body, busy: true });
+    if (documentRef && !headerScope) documentRef.body.innerHTML = renderPage({ config: siteConfig, menus: '', breadcrumbs: '', content: body, busy: true });
     try {
       await events.emit('onBeforeRender', location);
-      const [menuRows, moduleInstances, extensions, templates] = await Promise.all([
-        adapter.listMenus(), getModuleInstances ? getModuleInstances() : [],
-        getExtensions(), getTemplate()
-      ]);
+      const [menuRows, moduleInstances, extensions, templates] = headerScope
+        ? await Promise.all([adapter.listMenus(), Promise.resolve([]), Promise.resolve([]), getTemplate()])
+        : await Promise.all([adapter.listMenus(), getModuleInstances ? getModuleInstances() : [], getExtensions(), getTemplate()]);
       if (navigationId !== latestNavigation) return;
       menus = menuRows;
-      const legacyFeatured = Array.isArray(extensions) && extensions.some(row=>row?.key==='articles-featured'&&row.type==='Module');
-      if(featuredOwnership===undefined){featuredOwnership=legacyFeatured?'registered':'native';if(!legacyFeatured)modules.register('articles-featured',articlesFeaturedModule);}
-      if(featuredOwnership==='native'&&legacyFeatured)throw new TypeError('Chave nativa em conflito com extensão registrada; recarregue para preservar sua origem.');
+      if (!headerScope) {
+        const legacyFeatured = Array.isArray(extensions) && extensions.some(row=>row?.key==='articles-featured'&&row.type==='Module');
+        if(featuredOwnership===undefined){featuredOwnership=legacyFeatured?'registered':'native';if(!legacyFeatured)modules.register('articles-featured',articlesFeaturedModule);}
+        if(featuredOwnership==='native'&&legacyFeatured)throw new TypeError('Chave nativa em conflito com extensão registrada; recarregue para preservar sua origem.');
+      }
       selectedTemplate = await templateRuntime.resolve(templateKey, templates);
       if (navigationId !== latestNavigation) return;
       renderConfig=siteConfig;
@@ -190,7 +206,38 @@ export function createApplication({
         const params=resolveTemplateParams(selectedConfig,selectedTemplate.definitions);
         renderConfig={...selectedConfig,templateParams:params,styleParams:params,templateStyleId:resolveTemplateStyleId(selectedConfig)};
       }
-      await extensionLoader.ensurePluginsRegistered(plugins, extensions, {
+      if (headerScope) {
+        const menuHtml = modules.render('menu', { menus, link: (path) => routeLink(path), activePath: menuActivePath });
+        const searchHtml = selectedTemplate.supportsHeader ? modules.render('search', { link: (path) => routeLink(path) }) : '';
+        activeRenderer = selectedTemplate.render;
+        templateRuntime.applyStyles(selectedTemplate);
+        const headerHtml = selectedTemplate.supportsHeader
+         ? selectedTemplate.render({ config: renderConfig, scope: 'header', homeUrl: internalHomeUrl, activeRoute: typeof activeRoute === 'string' ? activeRoute : undefined, menus: menuHtml, breadcrumbs: '', content: '', modules: { search: searchHtml }, busy: false, componentVisible: false })
+          : (() => {
+            const logo = `<a href="${internalHomeUrl ? `${escapeHtml(internalHomeUrl)}#/` : '#/'}">${escapeHtml(renderConfig.templateParams?.siteTitle || renderConfig.siteName || 'MINIJOOMLA')}</a>`;
+            const content = selectedTemplate.headerPositions?.length
+              ? selectedTemplate.headerPositions.map((position) => `<div data-mj-position="${escapeHtml(position)}">${position === 'menu' || position === 'mod_menu' ? menuHtml : ''}</div>`).join('')
+              : menuHtml;
+            return `<header class="minijoomla-header" data-template-scope="header">${logo}${content}</header>`;
+          })();
+        documentRef.body.innerHTML = toHomeHashLink(headerHtml);
+        const cleanupTemplate = selectedTemplate.bind?.(documentRef.body) ?? (() => {});
+        const cleanupMenu = bindMenuTree(documentRef.body);
+        cleanupShell = () => { cleanupMenu(); cleanupTemplate(); };
+        if (internalHomeUrl) {
+          const root = documentRef.body;
+          for (const form of root.querySelectorAll?.('form[role="search"]') ?? []) {
+            form.setAttribute?.('action', `${escapeHtml(internalHomeUrl)}#/search`);
+            form.addEventListener?.('submit', (event) => {
+              event?.preventDefault?.();
+              const query = form.querySelector?.('[name="q"]')?.value ?? '';
+              globalThis.location.href = `${internalHomeUrl}${router.link('/search', { q: query })}`;
+            });
+          }
+        }
+        return;
+      }
+      if (!headerScope) await extensionLoader.ensurePluginsRegistered(plugins, extensions, {
         onRegister: (name) => started ? plugins.init({ config: siteConfig }, name) : undefined,
         onRemove: (name) => started ? plugins.finalize({ config: siteConfig }, name) : undefined
       });
@@ -365,6 +412,12 @@ export function createApplication({
       console.warn('MINIJOOMLA: falha na navegação.', error instanceof TypeError ? 'invalid-contract' : 'load-failed');
     }
     if (navigationId !== latestNavigation) return;
+    if (headerScope) {
+      const menuHtml = modules.render('menu', { menus, link: (path) => routeLink(path), activePath: menuActivePath });
+      documentRef.body.innerHTML = `<header class="minijoomla-header" data-template-scope="header"><a href="${internalHomeUrl ? `${escapeHtml(internalHomeUrl)}#/` : '#/'}">${escapeHtml(siteConfig.siteName || 'MINIJOOMLA')}</a>${menuHtml}</header>`;
+      cleanupShell = bindMenuTree(documentRef.body);
+      return;
+    }
     externalStyles.apply([...activeModuleKeys], activeExtensions);
     if (selectedTemplate) {
       activeRenderer = selectedTemplate.render;
@@ -414,9 +467,10 @@ export function createApplication({
   const application = {
     config: siteConfig, events, router, modules, plugins,
     start: () => {
-      if (started) return router.handle();
+      if (started) return headerScope ? undefined : router.handle();
       started = true;
       plugins.init({ config: siteConfig });
+      if (headerScope) return router.onNavigate(router.match('#/', ROUTES));
       return router.start(ROUTES);
     },
     stop: () => {

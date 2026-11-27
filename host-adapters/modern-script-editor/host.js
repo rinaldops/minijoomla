@@ -86,15 +86,25 @@ async function mountSite(root, extensions) {
     import('../libraries/vendor/spmiddle/sharepoint-rest-browser/src/index.js')
   ]);
   // Sem autenticação própria: a sessão exibida pelo módulo de login é a do SharePoint.
-  const user = await fetch(`${CONFIG.webUrl === '/' ? '' : CONFIG.webUrl}/_api/web/currentuser?$select=Title`, { headers: { accept: 'application/json;odata=nometadata' } })
+  const rawScope = root.getAttribute?.('data-minijoomla-scope');
+  const headerOnly = rawScope === 'header';
+  const user = headerOnly ? null : await fetch(`${CONFIG.webUrl === '/' ? '' : CONFIG.webUrl}/_api/web/currentuser?$select=Title`, { headers: { accept: 'application/json;odata=nometadata' } })
     .then((response) => (response.ok ? response.json() : null)).catch(() => null);
   const installed = extensions ? await extensions : null;
   const maps = installed?.configuration ?? CONFIG;
+  let scope = rawScope || 'full';
+  if (scope !== 'full' && scope !== 'header') {
+    console.warn('MINIJOOMLA: data-minijoomla-scope desconhecido; usando full.');
+    scope = 'full';
+  }
+  const homeUrl = root.getAttribute?.('data-minijoomla-home-url') ?? undefined;
+  const activeRoute = root.getAttribute?.('data-minijoomla-active-route') ?? undefined;
   await mountMiniJoomlaSite({
     root,
     moduleStyles: maps.moduleStyles ?? {},
     moduleStyleRevisions: maps.moduleStyleRevisions ?? {},
     config: { ...(CONFIG.initialSite ?? {}), session: user?.Title ? { name: user.Title } : undefined },
+    scope, homeUrl, activeRoute,
     webUrl: CONFIG.webUrl,
     lists: CONFIG.lists,
     cacheMs: 5000,
@@ -264,7 +274,8 @@ try {
   if (!CONFIG.lists) {
     await mountGenericInstallation(root);
   } else {
-  const extensions = readInstalledExtensions({ writable: root.matches(ADMIN_ROOT) });
+   const headerOnly = root.matches(SITE_ROOT) && root.getAttribute?.('data-minijoomla-scope') === 'header';
+   const extensions = headerOnly ? null : readInstalledExtensions({ writable: root.matches(ADMIN_ROOT) });
   await (root.matches(ADMIN_ROOT) ? mountAdmin(root, extensions) : mountSite(root, extensions));
   layoutController?.refresh();
   }

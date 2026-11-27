@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { createApplication } from '../src/index.js';
-import { createTemplateRuntime } from '../src/libraries/minijoomla/application/template-runtime.js';
 import { createMiniJoomlaSiteApplication } from '../src/libraries/minijoomla/composition/createMiniJoomlaSiteApplication.js';
 import { TEMPLATE_MODULE_POSITIONS } from '../src/libraries/minijoomla/modules/dynamic-modules.js';
 import { articlesLatestModule } from '../src/modules/mod_articles_latest/mod_articles_latest.js';
@@ -16,6 +15,7 @@ import { mountMiniJoomlaSite } from '../src/libraries/minijoomla/composition/mou
 import { createSPMiddleAdapter } from '../src/libraries/minijoomla/infrastructure/spmiddle-adapter.js';
 import { toSiteConfigOverrides } from '../src/libraries/minijoomla/application/site-config-overrides.js';
 import { BUILTIN_TEMPLATES } from '../src/libraries/minijoomla/application/template-styles.js';
+import { createTemplateRuntime } from '../src/libraries/minijoomla/application/template-runtime.js';
 
 function documentDouble() {
   const links = [];
@@ -39,6 +39,106 @@ function mount(options = {}) {
 }
 
 export async function runSiteRuntimeTests() {
+  {
+    const previousLocation = globalThis.location;
+    const calls = [];
+    const warnings = [];
+    const oldWarn = console.warn;
+    console.warn = (...args) => warnings.push(args);
+    const doc = documentDouble();
+    const app = createApplication({
+      documentRef: doc, autoStart: false, scope: 'header', homeUrl: '/sites/local/SitePages/Home.aspx', activeRoute: '/article/contact',
+      webUrl: '/sites/local', config: { siteName: 'Header fixture' },
+      adapter: {
+        listMenus: async () => { calls.push('menu'); return [{ id: 1, title: 'Contacts', path: '/article/contact' }, { id: 2, title: 'External', path: 'https://example.invalid/' }]; },
+        listArticles: async () => { calls.push('content'); return { items: [] }; }, listTags: async () => { calls.push('tags'); return []; }
+      }
+    });
+    globalThis.location = { hash: '#/article/private' };
+    try {
+      await app.start();
+      const html = doc.body.innerHTML;
+      assert.match(html, /data-template-scope="header"/);
+      assert.match(html, /href="\/sites\/local\/SitePages\/Home\.aspx#\/"/);
+      assert.match(html, /href="\/sites\/local\/SitePages\/Home\.aspx#\/article\/contact" aria-current="page"/);
+      assert.match(html, /href="https:\/\/example\.invalid\/"/);
+      assert.doesNotMatch(html, /<main|data-mj-component|pagination|container-footer|article-card/);
+      assert.deepEqual(calls, ['menu']);
+      assert.equal(globalThis.location.hash, '#/article/private', 'header scope does not route or modify the host hash');
+      globalThis.location.hash = '#/article/native';
+      await app.start();
+      assert.deepEqual(calls, ['menu'], 'Repeated header start is a no-op and performs no hash navigation/read');
+      await app.stop();
+      app.stop();
+      globalThis.location.hash = '#/article/after-stop';
+      await app.start();
+      assert.deepEqual(calls, ['menu', 'menu']);
+      assert.equal(globalThis.location.hash, '#/article/after-stop');
+      app.stop();
+    } finally { globalThis.location = previousLocation; console.warn = oldWarn; }
+    assert.deepEqual(warnings, [], 'Valid server-relative home URL should not warn');
+    const invalidDoc = documentDouble();
+    let invalidReads = 0;
+    const runtimeWarnings = [];
+    // Runtime rejeita e avisa (sem quebrar a página) a lista canônica de URLs
+    // inválidas, incluindo barras codificadas (%2F/%5C em qualquer camada),
+    // trocar o separador por barra invertida e escapes de controle.
+    for (const invalidValue of ['//outside.invalid', '/sites/local/SitePages%2FHome.aspx', '/sites/local/Site%2FPages/Home.aspx', '/sites/local/SitePages%5CHome.aspx', '/sites/local/Site%A0 Pages/Home.aspx', '\\\\x', 'javascript:']) {
+      const runtimeWarn2 = console.warn;
+      const runtimeWarnings2 = [];
+      console.warn = (...args) => runtimeWarnings2.push(args);
+      let app2;
+      try {
+        app2 = createApplication({ documentRef: invalidDoc, autoStart: false, scope: 'header', homeUrl: invalidValue, webUrl: '/sites/local', adapter: { listMenus: async () => { invalidReads++; return []; }, listArticles: async () => { invalidReads++; return { items: [] }; }, listTags: async () => { invalidReads++; return []; } } });
+        await app2.start();
+      } finally { console.warn = runtimeWarn2; }
+      assert.match(invalidDoc.body.innerHTML, /href="#\/"/, `${invalidValue} falls back to hash links`);
+      assert.ok(runtimeWarnings2.some(args => String(args[0]).includes('data-minijoomla-home-url')), `${invalidValue} warns in the runtime`);
+      app2?.stop();
+    }
+    assert.equal(invalidReads, 1 + 6, 'Each invalid home URL renders header with only menu reads');
+  }
+  {
+    let received;
+    const runtime = createTemplateRuntime({
+      documentRef: { baseURI: 'https://example.invalid/', head: { appendChild() {} }, createElement: () => ({ setAttribute() {}, addEventListener() {} }) },
+      importModule: async () => ({ supportsHeader: true, headerPositions: ['menu'], renderShell: (context) => { received = context; return '<header></header>'; } })
+    });
+    const template = await runtime.resolve('external', [{ key: 'external', enabled: true, entryPointUrl: '/template.js', positionsJson: '["menu"]' }]);
+    const invalidDoc = documentDouble();
+    const page = createApplication({ documentRef: invalidDoc, autoStart: false, scope: 'header', homeUrl: '/sites/local/Home.aspx', activeRoute: '/article/active', webUrl: '/sites/local', config: { templateKey: 'external' }, getTemplate: async () => [{ key: 'external', enabled: true, entryPointUrl: '/template.js', positionsJson: '["menu"]' }], importModule: async () => ({ supportsHeader: true, headerPositions: ['menu'], renderShell: (context) => { received = context; return '<header></header>'; } }), adapter: { listMenus: async () => [], listArticles: async () => ({ items: [] }), listTags: async () => [] } });
+    await page.start();
+    assert.equal(received.scope, 'header');
+    assert.equal(received.activeRoute, '/article/active');
+    assert.equal(received.homeUrl, '/sites/local/Home.aspx');
+    page.stop();
+  }
+  {
+    // Achado 5: template sem supportsHeader recebe o fallback genérico (marca +
+    // menu sem instanciar search/topbar) e, sem activeRoute, o contexto de
+    // render passa undefined (limite documentado em TEMPLATES.md).
+    let received;
+    const runtime = createTemplateRuntime({
+      documentRef: { baseURI: 'https://example.invalid/', head: { appendChild() {} }, createElement: () => ({ setAttribute() {}, addEventListener() {} }) },
+      importModule: async () => ({ headerPositions: ['menu'], renderShell: (context) => { received = context; return '<header></header>'; } })
+    });
+    const template = await runtime.resolve('external', [{ key: 'external', enabled: true, entryPointUrl: '/template.js', positionsJson: '["menu"]' }]);
+    assert.equal(template.supportsHeader, false, 'Template sem supportsHeader explicito devolve supportsHeader false');
+    const fallbackDoc = documentDouble();
+    const fallbackPage = createApplication({ documentRef: fallbackDoc, autoStart: false, scope: 'header', homeUrl: '/sites/local/Home.aspx', webUrl: '/sites/local', config: { templateKey: 'external', siteName: 'Fallback fixture' }, getTemplate: async () => [{ key: 'external', enabled: true, entryPointUrl: '/template.js', positionsJson: '["menu"]' }], importModule: async () => ({ headerPositions: ['menu'], renderShell: (context) => { received = context; return '<header></header>'; } }), adapter: { listMenus: async () => [{ id: 1, title: 'Item', path: '/article/item' }], listArticles: async () => ({ items: [] }), listTags: async () => [] } });
+    await fallbackPage.start();
+    const html = fallbackDoc.body.innerHTML;
+    assert.match(html, /data-template-scope="header"/, 'Fallback header rendered for unsupported template');
+    assert.match(html, /aria-label="Menu principal"/, 'Fallback renders only the menu module');
+    assert.doesNotMatch(html, /role="search"|data-mj-position="search"/, 'Fallback does not instantiate search');
+    fallbackPage.stop();
+    const absentDoc = documentDouble();
+    let absentReceived;
+    const absentPage = createApplication({ documentRef: absentDoc, autoStart: false, scope: 'header', homeUrl: '/sites/local/Home.aspx', webUrl: '/sites/local', config: { templateKey: 'external' }, getTemplate: async () => [{ key: 'external', enabled: true, entryPointUrl: '/template.js', positionsJson: '["menu"]' }], importModule: async () => ({ supportsHeader: true, headerPositions: ['menu'], renderShell: (context) => { absentReceived = context; return '<header></header>'; } }), adapter: { listMenus: async () => [], listArticles: async () => ({ items: [] }), listTags: async () => [] } });
+    await absentPage.start();
+    assert.equal(absentReceived.activeRoute, undefined, 'activeRoute is undefined in render context when absent');
+    absentPage.stop();
+  }
   const homeQueries = [];
   const homeAdapter = {
     getCategory: async (alias) => ({ alias, title: alias }),

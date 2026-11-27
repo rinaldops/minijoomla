@@ -8,7 +8,7 @@ async function rows(repository) {
   return page.items;
 }
 
-export async function createMiniJoomlaSiteApplication({ documentRef, autoStart = true, template, plugins, importModule, moduleStyles, moduleStyleRevisions, ...options } = {}) {
+export async function createMiniJoomlaSiteApplication({ documentRef, autoStart = true, template, plugins, importModule, moduleStyles, moduleStyleRevisions, scope = 'full', homeUrl, activeRoute, ...options } = {}) {
   const composition = createMiniJoomlaSharePointApp(options);
   const { repositories } = composition;
   const settings = repositories.siteConfig ? await rows(repositories.siteConfig) : [];
@@ -19,7 +19,8 @@ export async function createMiniJoomlaSiteApplication({ documentRef, autoStart =
     ...(saved ? toSiteConfigOverrides(saved) : {})
   };
   const application = createApplication({
-    adapter: composition.adapter, config, documentRef, autoStart, template, plugins, importModule, moduleStyles, moduleStyleRevisions,
+    adapter: composition.adapter, config, documentRef, autoStart, template, plugins, importModule, moduleStyles, moduleStyleRevisions, webUrl: options.webUrl,
+    scope, homeUrl, activeRoute,
     ...(repositories.moduleInstances ? { getModuleInstances: () => rows(repositories.moduleInstances) } : {}),
     ...(repositories.extensions ? { getExtensions: () => rows(repositories.extensions) } : {}),
     ...(repositories.templates ? { getTemplate: () => rows(repositories.templates) } : {})

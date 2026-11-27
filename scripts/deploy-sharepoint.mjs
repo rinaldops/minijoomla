@@ -91,6 +91,10 @@ for (const name of selected) {
   if (!ALL_PAGES[name]) throw new TypeError(`Página não suportada em --pages: '${name}'. Use ${Object.keys(ALL_PAGES).map((page) => `'${page}'`).join(' ou ')}.`);
 }
 const PAGES = Object.fromEntries(selected.map((name) => [name, ALL_PAGES[name]]));
+const requestedAdminPage = option('admin-page', 'Administrator.aspx');
+if (requestedAdminPage !== 'Administrator.aspx' || !requestedAdminPage.endsWith('.aspx')) throw new TypeError('--admin-page deve ser Administrator.aspx.');
+const activationTargets = Object.keys(PAGES);
+let activationSnapshots = [];
 if (requestedPages !== null) console.log(`publicação restrita a: ${Object.keys(PAGES).join(', ')}`);
 // Publisher's explicit choice, same two values mse-layout.js accepts; default
 // preserves the legacy unwrapped snippet (no behavior change for existing
@@ -121,8 +125,22 @@ const PRELUDE = `
 if (${JSON.stringify(expectedOrigin ?? null)} && (location.origin !== ${JSON.stringify(expectedOrigin ?? null)} || !location.pathname.startsWith(${JSON.stringify(web + '/')}))) throw new Error('Sessao fora do destino de producao esperado.');
 const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
 const digest = async () => (await (await fetch(${JSON.stringify(web)} + '/_api/contextinfo', { method: 'POST', headers: { accept: 'application/json;odata=nometadata' } })).json()).FormDigestValue;
+const restUrl = (path) => {
+  if (path.startsWith('web/')) return ${JSON.stringify(web)} + '/_api/' + path;
+  let url;
+  try { url = new URL(path, location.origin); } catch { throw new Error('nextLink inválido: ' + path); }
+  // Origem divergente e inaceitável de forma incondicional: o REST serve apenas
+  // o web atual, com protocolo autorizado e sem credenciais embutidas.
+  if (url.origin !== location.origin) throw new Error('nextLink de origem divergente: ' + url.origin);
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('nextLink com protocolo nao autorizado: ' + url.protocol);
+  if (url.username !== '' || url.password !== '') throw new Error('nextLink com credenciais embutidas.');
+  const prefix = ${JSON.stringify(web)} + '/_api/';
+  const decodedPath = decodeURIComponent(url.pathname);
+  if (!decodedPath.startsWith(prefix)) throw new Error('nextLink fora do web: ' + path);
+  return url.origin + decodedPath + url.search;
+};
 const call = async (path, init = {}) => {
-  const response = await fetch(${JSON.stringify(web)} + '/_api/' + path, { ...init, cache: 'no-store', headers: { accept: 'application/json;odata=nometadata', ...(init.method ? { 'X-RequestDigest': await digest() } : {}), ...init.headers } });
+  const response = await fetch(restUrl(path), { ...init, cache: 'no-store', headers: { accept: 'application/json;odata=nometadata', ...(init.method ? { 'X-RequestDigest': await digest() } : {}), ...init.headers } });
   if (!response.ok) throw new Error(path + ' -> ' + response.status + ' ' + (await response.text()).slice(0, 300));
   const text = await response.text();
   return { etag: response.headers.get('etag'), body: text ? JSON.parse(text) : null };
@@ -131,8 +149,9 @@ const call = async (path, init = {}) => {
 async function browser(code) {
   const outcome = await evaluate(`(async()=>{try { ${PRELUDE}\nreturn { value: await (async()=>{${code}\n})() }; } catch (error) { return { failure: String(error?.message ?? error) }; }\n})()`);
   if (outcome?.failure !== undefined) throw new Error(outcome.failure);
-  if (!outcome || !('value' in outcome)) throw new Error('Resposta inválida do navegador.');
-  return outcome.value;
+  if (outcome && 'value' in outcome) return outcome.value;
+  if (outcome && !Object.keys(outcome).length) return null;
+  throw new Error('Resposta inválida do navegador.');
 }
 
 function bridgeFetch(url, init = {}) {
@@ -345,7 +364,13 @@ async function upload(files) {
 }
 
 async function publishPages() {
+  // B.5: UM único preflight (o do chamador) fornece os snapshots usados para
+  // rollback E para a revalidação pré-MERGE — nunca leituras separadas.
+  if (!Array.isArray(activationSnapshots) || activationSnapshots.length !== Object.keys(PAGES).length) throw new Error('Preflight de páginas incompleto; nenhuma gravação foi realizada.');
+  const preflight = activationSnapshots;
   for (const [page, { attribute, instance }] of Object.entries(PAGES)) {
+    const snapshot = preflight.find((row) => row.page === page);
+    if (!snapshot) throw new Error(`Preflight ausente para ${page}.`);
     const script = mseLayout
       ? `<link rel="stylesheet" data-minijoomla-mse-layout href="${release}/host/spmiddle-layout/layout.css">\n<div data-spmiddle-host data-spmiddle-instance="${instance}" data-spmiddle-layout="${mseLayout}">\n  <div ${attribute}></div>\n</div>\n<script src="${release}/host/loader.js"></script>\n`
       : `<div ${attribute}></div>\n<script src="${release}/host/loader.js"></script>\n`;
@@ -355,14 +380,17 @@ async function publishPages() {
     // a mesma lista) — causa raiz real do SharePoint, não um bug deste
     // script. Localizar por Id (lists(guid'...')) evita o método getbytitle
     // por completo.
-    const locate = `const listId = (await call('web/lists?$select=Id&$filter=BaseTemplate eq 119')).body.value[0].Id;
+      const locate = `const listId = (await call('web/lists?$select=Id&$filter=BaseTemplate eq 119')).body.value[0].Id;
       const list = "web/lists(guid'" + listId + "')";
-      const row = (await call(list + '/items?$select=Id,FileRef,FileLeafRef&$filter=FileLeafRef eq ' + q(${JSON.stringify(page)}))).body.value[0];
+      const row = (await call(list + '/items(' + ${JSON.stringify(snapshot.id)} + ')?$select=Id,FileRef,FileLeafRef')).body;
       const current = await call(list + '/items(' + row.Id + ')?$select=CanvasContent1');`;
-    // O rollback precisa existir antes da primeira escrita na página.
-    writeFileSync(join(output, `rollback-${page}.html`), await browser(`${locate} return current.body.CanvasContent1;`));
     const result = await browser(`${locate}
-      const canvas = new DOMParser().parseFromString(current.body.CanvasContent1, 'text/html');
+       if(current.etag!==${JSON.stringify(snapshot.etag)}||current.body.CanvasContent1!==${JSON.stringify(snapshot.canvas)})throw new Error('Página mudou depois do preflight; nenhum MERGE foi feito.');
+       const decoded = String(current.body.CanvasContent1||'').replace(/&quot;/g,'"').replace(/&#58;/g,':').replace(/&amp;/g,'&');
+       const controls=[...decoded.matchAll(/data-sp-webpartdata=/g)].length;
+       const mse=[...decoded.matchAll(/"id"\s*:\s*"${MODERN_SCRIPT_EDITOR}"/g)].length;
+       if(controls>1&&mse>0)throw new Error('deploy-sharepoint recusa página híbrida antes do MERGE.');
+       const canvas = new DOMParser().parseFromString(current.body.CanvasContent1, 'text/html');
       const parts = [...canvas.querySelectorAll('[data-sp-webpartdata]')].filter((node) => JSON.parse(node.getAttribute('data-sp-webpartdata')).id === ${JSON.stringify(MODERN_SCRIPT_EDITOR)});
       if (parts.length !== 1) throw new Error('esperado um Modern Script Editor em ' + row.FileLeafRef);
       const data = JSON.parse(parts[0].getAttribute('data-sp-webpartdata'));
@@ -372,7 +400,7 @@ async function publishPages() {
       const file = 'web/GetFileByServerRelativePath(decodedurl=' + q(row.FileRef) + ')';
       const state = (await call(file + '?$select=Level')).body;
       if (state.Level !== 1) await call(file + '/Publish(' + q(${JSON.stringify(`MINIJOOMLA ${version}`)}) + ')', { method: 'POST' });
-      return { page: row.FileLeafRef };`);
+       return { page: row.FileLeafRef };`);
     console.log(`página publicada: ${result.page}`);
   }
 }
@@ -385,8 +413,8 @@ if (!flag('skip-provision')) await provision();
 const lists = await listMap();
 if (extensionConfig.joomlaDiscoveryRoots?.length && !await createAtomicExtensionKeyGuard({ transport: createSharePointRestClient({ webUrl: web, fetchImpl: bridgeFetch }), webUrl: web, listId: lists.extensions?.listId })()) throw new Error('Ativacao XML bloqueada: Key precisa de Indexed e EnforceUniqueValues reais no catalogo. Nenhuma pagina foi alterada.');
 writeFileSync(join(output, 'lists.json'), JSON.stringify(lists, null, 2));
-const files = buildStage(lists);
-if (flag('activate-existing')) {
+   const files = buildStage(lists);
+  if (flag('activate-existing')) {
   // Ativação de release já enviada: nada é gravado na release. O readback
   // completo por hash contra o manifest local roda ANTES de qualquer escrita
   // em página; qualquer divergência (arquivo ausente, truncado ou alterado)
@@ -406,6 +434,20 @@ const remote = await browser(`const walk = async (folder) => {
 if (remote !== files.length) throw new Error(`Release incompleta no servidor: ${remote}/${files.length}.`);
 console.log(`servidor confirma ${remote} arquivos`);
 if (!flag('prepare-only')) {
+  const targetResult = await browser(`const listId=(await call('web/lists?$select=Id&$filter=BaseTemplate eq 119')).body.value[0].Id;const list="web/lists(guid'"+listId+"')";const rows=[];for(const page of ${JSON.stringify(activationTargets)}){const matches=(await call(list+"/items?$select=Id,FileRef,FileLeafRef&$filter=FileLeafRef eq "+q(page))).body.value;if(matches.length!==1)throw new Error('Página não localizada de forma única: '+page);const current=await call(list+'/items('+matches[0].Id+')?$select=CanvasContent1');const decoded=String(current.body.CanvasContent1||'').replace(/&quot;/g,'"').replace(/&#58;/g,':').replace(/&amp;/g,'&');const controls=[...decoded.matchAll(/data-sp-webpartdata=/g)].length;const mse=[...decoded.matchAll(/"id"\s*:\s*"${MODERN_SCRIPT_EDITOR}"/g)].length;if(controls>1&&mse>0)throw new Error('deploy-sharepoint recusa página híbrida '+page);rows.push({page,id:matches[0].Id,fileRef:matches[0].FileRef,etag:current.etag,canvas:current.body.CanvasContent1});}return rows;`);
+  const targets = Array.isArray(targetResult) ? targetResult : targetResult?.value?.value ?? targetResult?.value?.rows ?? targetResult?.value ?? [];
+  const publicationTargets = Object.keys(PAGES);
+  if (!Array.isArray(targets) || publicationTargets.some((page) => !targets.some((target) => target.page === page))) throw new Error('Preflight obrigatório de site/painel incompleto; nenhuma escrita iniciada.');
+  activationSnapshots = targets;
+  for (const page of publicationTargets) {
+    const target = targets.find((item) => item.page === page);
+    if (!target) throw new Error(`Snapshot de preflight ausente: ${page}.`);
+    writeFileSync(join(output, `rollback-${page}.html`), target.canvas);
+  }
   await publishPages();
   console.log(`release ${version} ativa em ${release}`);
+  try {
+    const references = await browser(`const listId=(await call('web/lists?$select=Id&$filter=BaseTemplate eq 119')).body.value[0].Id;const list="web/lists(guid'"+listId+"')";const rows=[];let next=list+"/items?$select=FileLeafRef,CanvasContent1&$filter=FSObjType eq 0";while(next){const response=await call(next);const body=response.body;if(!Array.isArray(body?.value))throw new Error('Resposta paginada de Site Pages inválida.');rows.push(...body.value);next=body['@odata.nextLink']||body['odata.nextLink']||null;}return{value:rows.flatMap(row=>[...String(row.CanvasContent1||'').matchAll(/SiteAssets\\/minijoomla\\/releases\\/(\\d+\\.\\d+\\.\\d+)/g)].filter(match=>match[1]!==${JSON.stringify(version)}).map(match=>({page:row.FileLeafRef,version:match[1]})))};`);
+    for (const item of (Array.isArray(references) ? references : references?.value ?? [])) console.warn(`Página ${item.page} ainda referencia releases/${item.version}/; após preparar/readback da release, atualizar no lugar: node scripts/update-hybrid-pages.mjs --update --version ${version} --pages ${item.page} --web ${web} --session <id> --rpc ${rpcPort}`);
+  } catch (error) { console.warn(`Inventário pós-ativação não disponível: ${error.message}`); }
 } else console.log(`release ${version} preparada e verificada; paginas nao alteradas: ${release}`);

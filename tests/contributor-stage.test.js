@@ -163,7 +163,7 @@ export async function runContributorStageTests({ commands = false } = {}) {
     console.log('ok - contributor full-manifest candidate audit: exact inventory/hashes, fixtures/rules not exempted, approvals false');
     // Fixtures and audit rules are intentionally retained, never exempted from
     // a future candidate scan simply because their paths are on the allowlist.
-    for (const name of ['scripts/audit-distribution.js', 'tests/distribution-audit.test.js', 'tests/admin-app.test.js', 'src/libraries/minijoomla/infrastructure/spmiddle-test-schemas.js']) assert.ok(CONTRIBUTOR_FILES.includes(name));
+    for (const name of ['scripts/audit-distribution.js', 'tests/distribution-audit.test.js', 'tests/admin-app.test.js', 'src/libraries/minijoomla/infrastructure/spmiddle-test-schemas.js', 'scripts/update-hybrid-pages.mjs', 'scripts/hybrid-pages-core.mjs', 'tests/hybrid-pages.test.js', 'tests/update-hybrid-pages-cli.test.js', 'src/libraries/minijoomla/security/server-relative-url.js']) assert.ok(CONTRIBUTOR_FILES.includes(name));
     console.log(`ok - contributor exact allowlist: ${first.manifest.files.length} files, ${first.manifest.files.reduce((sum, entry) => sum + entry.bytes, 0)} bytes; deterministic hashes/false approvals; 33 unchanged vendor files`);
     checkpoint('deterministic stages and full candidate audit');
 

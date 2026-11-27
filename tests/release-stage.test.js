@@ -39,6 +39,7 @@ export const styles = new URL('./styles/main.css', import.meta.url);
     source('libraries/minijoomla/application/joomla-discovery.js', "export { parseJoomlaManifest } from './joomla-manifest.js';");
     source('libraries/minijoomla/application/joomla-extension-installer.js', "export { parseJoomlaManifest } from './joomla-discovery.js';");
     source('libraries/minijoomla/application/joomla-manifest.js', "import { parseXml } from '../../vendor/parse-xml/parse-xml.js'; export { parseXml };");
+    source('libraries/minijoomla/security/server-relative-url.js', 'export function canonicalServerRelativeUrl(value) { return typeof value === "string" && value.startsWith("/") ? value : null; }');
     cpSync(join(PROJECT, 'src', 'libraries', 'vendor', 'parse-xml'), join(sourceRoot, 'libraries', 'vendor', 'parse-xml'), { recursive: true });
     source('media/templates/administrator/atum/css/template.css', '@import "../../../../../styles/main.css";');
     // These are deliberately broken: none are roots or reachable core imports.
