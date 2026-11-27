@@ -156,6 +156,7 @@ async function mountAdmin(root, extensions) {
   const app = createMiniJoomlaAdminApp({
     webUrl: CONFIG.webUrl,
     transportFactory: ({ webUrl }) => createSharePointRestClient({ webUrl: webUrl || '/' }),
+    repositoryMutationTransportFactory: guard => createSharePointRestClient({ webUrl: CONFIG.webUrl || '/', fetchImpl: (url, init) => { guard(); return fetch(url, init); } }),
     extensionsFileClientFactory: GENERIC_INSTALLATION ? undefined : fileClient,
     templateRevisionFileClientFactory: ({ webUrl }) => createSharePointTemplateRevisionFiles({ webUrl: webUrl || '/',
       fileClient: createSharePointFileClient({ transport: toSharePointFileTransport(createSharePointRestClient({ webUrl: webUrl || '/' })), libraryPath: webUrl || '/' }) }),
@@ -182,7 +183,8 @@ async function mountAdmin(root, extensions) {
     sampleDataService: app.sampleData,
     extensionRootsService,
     extensionMigrationJournalFactory: app.extensionMigrationJournalFactory,
-    documentRef: { body: root, documentElement: null, title: '' },
+    repositories: app.repositories,
+    documentRef: { body: root, documentElement: document.documentElement, title: document.title, createElement: tag => document.createElement(tag) },
     richTextEditorFactory: (elementId, options) => attachRichTextEditor(elementId, {
       vendorBaseUrl: new URL('../media/vendor/tinymce', import.meta.url).pathname,
       documentRef: document,

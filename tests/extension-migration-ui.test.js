@@ -28,8 +28,11 @@ export async function runExtensionMigrationUiTests() {
   const journalStore = { async read() { return journal; }, async write(value) { journal = value; } };
   let applied;
   const router = { link: path => `#${path}`, navigate: async () => {} };
+  const pins = { miniJoomla: { rootId: candidate.sourceRootId, inventoryHash: 'a'.repeat(64), fingerprint: 'b'.repeat(64) } };
   const page = await loadExtensionMigrationPage({ adminService: admin, repositories: repository,
-    discoveryService: { roots: [{ id: 'root', baseUrl: candidate.baseUrl }], async scanReport() { return { complete: true, entries: [candidate] }; }, async readManifest() { return xml; } },
+    discoveryService: { roots: [{ id: 'root', baseUrl: candidate.baseUrl }], async scanReport() { return { complete: true, entries: [candidate] }; },
+      async verify() { return { manifestJson: JSON.stringify({ ...JSON.parse(candidate.manifestJson ?? '{}'), ...pins }) }; },
+      async readManifest() { return xml; } },
     journalFactory: () => journalStore, documentRef: {}, router, shell: ({ bodyHtml }) => bodyHtml });
   assert.match(page.html, /0\.1\.0 → 0\.2\.0/);
   assert.match(page.html, /Disabled\/trash/);

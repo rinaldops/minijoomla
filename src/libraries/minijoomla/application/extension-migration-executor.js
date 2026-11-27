@@ -146,7 +146,10 @@ export function createExtensionMigrationExecutor({ admin, repositories, journalS
     }
   }
 
-  async function apply({ planInput, confirm, isCurrent } = {}) {
+  async function apply({ planInput, confirm, isCurrent, onProgress } = {}) {
+    // Progress is best-effort reporting: a throwing observer must never
+    // change the primary result of an apply that already reached the journal.
+    const reportProgress = progress => { try { onProgress?.(progress); } catch { /* reporting only */ } };
     if (!available) return result('unavailable', 'dependencies-unavailable', 'Executor de migração indisponível: forneça admin.extensions/moduleInstances e um journal durável.');
     if (busy) return result('partial', 'busy', 'Uma migração já está em andamento.', { busy: true });
     if (confirm !== true) return result('blocked', 'confirmation-required', 'Confirmação explícita obrigatória. Nenhuma alteração foi feita.', { cancelled: true });
@@ -176,17 +179,18 @@ export function createExtensionMigrationExecutor({ admin, repositories, journalS
         await persist({ schemaVersion: 1, extensionId: plan.changes.extension.id, instanceIds: plan.changes.instances.map((item) => item.id),
           signature, stage: 'extension', extensionReceipt: null, instanceReceipts: [], pending: null,
           rollback: { extension: { etag: plan.changes.extension.etag, entryPointUrl: plan.changes.extension.entryPointUrl.before, metadataBefore: plan.changes.extension.metadataBefore },
-            instances: plan.changes.instances.map((item) => ({ id: item.id, etag: item.etag, before: item.before })) } }, 'journal-write-failed');
+            instances: plan.changes.instances.map((item) => ({ id: item.id, etag: item.etag, before: item.before })) }, approvedPlanInput: planInput }, 'journal-write-failed');
       }
       if (journal.stage === 'extension' && !journal.extensionReceipt) {
         const fresh = await ctx.call(() => admin.extensions.get(plan.changes.extension.id));
         if (!fresh || fresh.etag !== plan.changes.extension.etag) fail('blocked', 'extension-changed', 'A extensão foi alterada por outra pessoa desde a prévia. Repita a prévia antes de continuar.');
         await persist({ ...journal, pending: { kind: 'extension', id: plan.changes.extension.id } }, 'pending-write-failed');
+        reportProgress({ stage: 'extension', completed: 0, total: plan.changes.instances.length + 1, label: 'Atualizando registro da extensão' });
         let updated;
         try {
           remoteStarted = true;
           updated = await ctx.call(() => repositories.extensions.update(plan.changes.extension.id,
-            { entryPointUrl: plan.changes.extension.entryPointUrl.after, manifestJson: JSON.stringify(plan.target.metadata) }, { etag: plan.changes.extension.etag }));
+            { entryPointUrl: plan.changes.extension.entryPointUrl.after, manifestJson: plan.target.metadata }, { etag: plan.changes.extension.etag, writeGuard: ctx.guard }));
           if (!updated) updated = await ctx.call(() => admin.extensions.get(plan.changes.extension.id));
         } catch (error) {
           if (error?.code === 'concurrency-conflict') fail('blocked', 'extension-changed', 'A extensão foi alterada por outra pessoa durante a aplicação. Nenhuma instância foi tocada.');
@@ -201,10 +205,11 @@ export function createExtensionMigrationExecutor({ admin, repositories, journalS
         const fresh = await ctx.call(() => admin.moduleInstances.get(item.id));
         if (!fresh || fresh.etag !== item.etag) fail('blocked', 'instance-changed', 'Uma instância foi alterada por outra pessoa desde a prévia. Repita a prévia antes de continuar.', { completedInstances: index });
         await persist({ ...journal, pending: { kind: 'instance', id: item.id, index } }, 'pending-write-failed');
+        reportProgress({ stage: 'instance', completed: index + 1, total: plan.changes.instances.length + 1, instanceId: item.id, label: `Atualizando instância ${index + 1} de ${plan.changes.instances.length}` });
         let updated;
         try {
           remoteStarted = true;
-          updated = await ctx.call(() => admin.moduleInstances.update(item.id, { settings: item.after }, { etag: item.etag }));
+          updated = await ctx.call(() => admin.moduleInstances.update(item.id, { settings: item.after }, { etag: item.etag, writeGuard: ctx.guard }));
           if (!updated) updated = await ctx.call(() => admin.moduleInstances.get(item.id));
         } catch (error) {
           if (error?.code === 'concurrency-conflict') fail('blocked', 'instance-changed', 'Uma instância foi alterada por outra pessoa durante a aplicação.', { completedInstances: index });
@@ -215,6 +220,7 @@ export function createExtensionMigrationExecutor({ admin, repositories, journalS
         await persist({ ...journal, instanceReceipts: [...journal.instanceReceipts, { id: item.id, etag: updated.etag }], pending: null }, 'receipt-write-failed');
       }
       await persist({ ...journal, stage: 'done', pending: null }, 'receipt-write-failed');
+      reportProgress({ stage: 'done', completed: plan.changes.instances.length + 1, total: plan.changes.instances.length + 1, label: 'Migração concluída' });
       return result('done', 'done', 'Migração aplicada e verificada: extensão e todas as instâncias atualizadas.', { plan, completedInstances: plan.changes.instances.length });
     }
     try { ctx.guard(); return await withJournalLock(journalStore, execute); }
@@ -249,12 +255,12 @@ export function createExtensionMigrationExecutor({ admin, repositories, journalS
         if (!before) fail('blocked', 'no-rollback-data', 'Instância sem dados de reversão capturados; revisão manual necessária.', { instanceId: receipt.id });
         const fresh = await ctx.call(() => admin.moduleInstances.get(receipt.id));
         if (!fresh || fresh.etag !== receipt.etag) fail('blocked', 'instance-changed', 'Uma instância foi alterada por outra pessoa desde a migração; reversão interrompida sem apagar edições concorrentes.', { instanceId: receipt.id });
-        await ctx.call(() => admin.moduleInstances.update(receipt.id, { settings: before.before }, { etag: receipt.etag }));
+        await ctx.call(() => admin.moduleInstances.update(receipt.id, { settings: before.before }, { etag: receipt.etag, writeGuard: ctx.guard }));
       }
       if (raw.extensionReceipt) {
         const fresh = await ctx.call(() => admin.extensions.get(raw.extensionId));
         if (!fresh || fresh.etag !== raw.extensionReceipt.etag) fail('blocked', 'extension-changed', 'A extensão foi alterada por outra pessoa desde a migração; reversão interrompida sem apagar edições concorrentes.');
-        await ctx.call(() => repositories.extensions.update(raw.extensionId, { entryPointUrl: extensionBefore.entryPointUrl, manifestJson: JSON.stringify(extensionBefore.metadataBefore) }, { etag: raw.extensionReceipt.etag }));
+        await ctx.call(() => repositories.extensions.update(raw.extensionId, { entryPointUrl: extensionBefore.entryPointUrl, manifestJson: JSON.stringify(extensionBefore.metadataBefore) }, { etag: raw.extensionReceipt.etag, writeGuard: ctx.guard }));
       }
       await ctx.call(() => journalStore.write(null));
       return result('rolled-back', 'rolled-back', 'Reversão concluída: extensão e instâncias restauradas aos valores anteriores à migração.');

@@ -231,7 +231,7 @@ function extensionStorageMapper(mapper) {
  * resultado (o chamador decide se isso é aceitável — por exemplo, o adapter
  * trata `tagRepository`/`menuRepository` ausentes como opcionais).
  */
-export function createMiniJoomlaSPMiddleRepositories(dataSources) {
+export function createMiniJoomlaSPMiddleRepositories(dataSources, { mutationTransportFactory } = {}) {
   if (!dataSources || typeof dataSources.getListClient !== 'function') {
     throw new TypeError('dataSources deve ser o resultado de createMiniJoomlaDataSources.');
   }
@@ -242,9 +242,15 @@ export function createMiniJoomlaSPMiddleRepositories(dataSources) {
     const baseMapper = createMapper({ mapping: MAPPINGS[domain] });
     const mapper = domain === 'extensions' ? extensionStorageMapper(baseMapper) : baseMapper;
     const repository = createRepository({ source: domain, schema: MINIJOOMLA_SCHEMAS[domain], mapper, client });
-    repositories[domain] = domain !== 'extensions' ? repository : Object.freeze({
+    repositories[domain] = ['extensions', 'moduleInstances'].includes(domain) ? Object.freeze({
       ...repository,
       async update(id, input, options = {}) {
+        if (options.writeGuard) {
+          if (typeof mutationTransportFactory !== 'function') throw new ValidationError('Transporte de migração com guarda de despacho indisponível.');
+          const guardedClient = dataSources.getListClient(domain, mutationTransportFactory(options.writeGuard));
+          const guardedRepository = createRepository({ source: domain, schema: MINIJOOMLA_SCHEMAS[domain], mapper, client: guardedClient });
+          return guardedRepository.update(id, input, options);
+        }
         if (Object.hasOwn(input, 'folder') && input.folder !== undefined) {
           // Valide o patch antes de qualquer I/O. A releitura só verifica a
           // precedência legada; o ETag original nunca é trocado pelo atual.
@@ -255,7 +261,7 @@ export function createMiniJoomlaSPMiddleRepositories(dataSources) {
         }
         return repository.update(id, input, options);
       }
-    });
+    }) : repository;
   }
   return Object.freeze(repositories);
 }

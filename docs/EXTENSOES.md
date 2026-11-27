@@ -121,11 +121,18 @@ escopo da previa); a UI usa o executor com journal duravel no SharePoint, mas na
 oferece janela de manutencao/guarda multi-sessao real.
 
 O journal fica em `<libraryPath>/extension-migrations/<key>.json`, um arquivo
-privado por chave de modulo, escrito pelo painel com criacao exclusiva ou PUT/
-DELETE com `If-Match` forte e leitura posterior do arquivo/ETag. O formato e o
-schema v1 do executor, sem nome de usuario ou outro dado pessoal. A raiz de
-SiteAssets da biblioteca deve permitir gravacao do painel e nao deve ser servida
-como conteudo publico.
+por chave de modulo, no mesmo local e modelo de permissao da configuracao do
+painel que ja existe (`extensions-host.json` e o servico de raizes, em
+`SiteAssets/minijoomla/...`): quem pode editar os arquivos da biblioteca pode
+editar o journal, exatamente como ja acontece com a configuracao do painel. O
+journal nao cria ACL, grupo ou quebra de heranca, e nao promete segregacao
+alem da que a biblioteca ja aplica. O conteudo sao snapshots de conteudo dos
+registros do MiniJoomla necessarios a reversao (settings e manifests sao
+preservados, nao filtrados) — sem nome de usuario ou credencial, mas sem
+garantia universal de ausencia de dados autorais que o proprio site ja
+armazena nesses campos. A integridade vem do ETag/If-Match forte (criacao exclusiva ou
+PUT/DELETE com If-Match), da validacao de forma e do comportamento fail-closed
+para journal corrompido, ausente ou ilegivel.
 
 
 ## Administracao extensoes/modulos/templates
@@ -246,11 +253,20 @@ considerar a revisao geral de erros encerrada.
   atribuicoes. A confirmacao explicita chama `executor.apply({planInput,
   confirm:true, isCurrent})`; progresso sequencial, done/partial, releitura e
   Retomar ficam visiveis. **Reverter migracao** fica disponivel enquanto houver
-  journal; bloqueios por edicao concorrente sao explicitos e nunca ha reversao
-  forcada. Sair da tela interrompe antes de iniciar outra escrita.
-  Settings persistidos mantem somente parametros explicitamente salvos; defaults
-  novos aparecem na previa como valor efetivo e o runtime os aplica sem gravar
-  dados em massa nas instancias durante a migracao.
+  journal valido e independe de descoberta/verificacao do pacote alvo: com o
+  JS/CSS adulterado, removido, raiz oculta, descoberta incompleta ou a propria
+  descoberta falhando (timeout/erro de raiz), a reversao continua acessivel com
+  aviso explicito (previa/apply/retomada exigem a verificacao real). Na
+reversao bloqueada (`blocked`/`instance-changed`), o motivo permanece na tela
+com `role="alert"` — nenhuma re-renderizacao o apaga. Bloqueios por edicao
+  concorrente sao explicitos e nunca ha reversao forcada. Sair da tela
+  interrompe antes de iniciar outra escrita.
+  A previa mostra exatamente o que sera gravado: parametros novos com default
+  sao materializados e gravados nas instancias migradas (o default passa a
+  ficar explicitamente salvo no `settingsJson`, continuando editavel no
+  painel); o texto da previa declara isso, e a tabela persistido/efetivo
+  acompanha o que o executor escreve em cada item, com progresso por item
+  durante a aplicacao.
 
 Chave, tipo e entrypoint sao identidade do manifesto: exibidos sem edicao.
 Remover registro de modulo exige antes remover/reatribuir instancias — nao apaga
@@ -552,15 +568,21 @@ imutavel). ID proposto: `camap-<mod>-<versao>`.
 `scripts/publish-xml-module-package.mjs` publica somente uma pasta gerada pelo
 preparador XML (`<output>/<module>`) com inventario SHA-256 e `host-config.json`.
 O destino server-relative vem do host-config/inventario; `--web` apenas precisa
-ser ancestral coerente do caminho em SiteAssets. A pasta-base e arquivos sao
-criados sem overwrite. Uma base ja existente exige `--verify-existing`, que
+ser ancestral coerente do caminho em SiteAssets. A pasta-base e criada com
+reserva exclusiva (`createBaseExclusive`) e os arquivos sem overwrite; base ja
+existente, inclusive vazia, e recusada sem `--verify-existing`. Uma base ja
+existente exige `--verify-existing`, que
 confere o conjunto fechado de arquivos, bytes, SHA-256 e MIME por GET no-store;
 XML e revalidado com `parseJoomlaManifest` real. Uma falha parcial nao gera recibo
 de release verificada nem autoriza ativacao; preservar a pasta parcial e nao
-repetir sobre ela.
+repetir sobre ela. A preparacao exige `--deps` com a closure offline aprovada de
+parsers reais em `tmp/step2/camap-source` (es-module-lexer@1.7.0, css-tree@3.1.0,
+mdn-data@2.12.2, source-map-js@1.2.2; 175 arquivos validados por
+`loadXmlGroupParserPorts`); fallback de `var(--token,fallback)` no CSS e aceito —
+`url()`, `@import` e conteudo nao parseavel continuam recusados.
 
 ```powershell
-node scripts/prepare-xml-module-package.js --plan tmp/hero-plan.json --source-root C:/source/xml-packages --output tmp/xml-module-packages-hero-020
+node scripts/prepare-xml-module-package.js --plan tmp/hero-plan.json --source-root C:/source/xml-packages --output tmp/xml-module-packages-hero-020 --deps tmp/step2/camap-source
 node scripts/publish-xml-module-package.mjs --package tmp/xml-module-packages-hero-020/mod_camap_v3_hero --web /sites/example --dry-run
 node scripts/publish-xml-module-package.mjs --package tmp/xml-module-packages-hero-020/mod_camap_v3_hero --web /sites/example --session SESSION --rpc 47173
 ```

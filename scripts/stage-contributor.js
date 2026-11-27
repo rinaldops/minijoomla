@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+﻿import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -358,6 +358,8 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'tests/extension-migration-plan.test.js',
   'tests/extension-migration-executor.test.js',
   'tests/extension-migration-journal.test.js',
+  'tests/extension-migration-composition.test.js',
+  'tests/xml-module-css-fallback.test.js',
   'tests/extension-migration-ui.test.js',
   'tests/xml-module-publisher.test.js',
   'tests/featured-schedule.test.js',

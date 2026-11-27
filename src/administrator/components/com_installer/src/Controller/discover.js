@@ -65,18 +65,7 @@ export async function loadExtensionDiscoveryPage({ adminService, discoveryServic
         button.addEventListener?.('click', async () => {
           if (!isCurrent() || button.dataset?.adminMigrate !== key) return;
           button.disabled = true;
-          try {
-            const { loadExtensionMigrationPage } = await import('./migration.js');
-            const rootRef = documentRef.body;
-            const migrationCurrent = () => isCurrent() && documentRef.body === rootRef && rootRef.contains?.(button) !== false && button.isConnected !== false;
-            const migration = await loadExtensionMigrationPage({ adminService, repositories: discoveryService.repositories, discoveryService,
-              journalFactory: discoveryService.migrationJournalFactory, documentRef, router, shell, isCurrent: migrationCurrent, keyFilter: key });
-            if (!migrationCurrent()) return;
-            documentRef.body.innerHTML = migration.html;
-            migration.bind?.();
-          } catch {
-            if (isCurrent() && status) status.textContent = 'Não foi possível abrir a migração; nenhuma alteração foi aplicada.';
-          } finally { if (isCurrent()) button.disabled = false; }
+          if (isCurrent()) router.navigate(router.link('/installer/migrate', { key }));
         });
       });
     } };

@@ -7,6 +7,8 @@ import { pathToFileURL } from 'node:url';
 export const TEST_SUITES = Object.freeze([
   ['runner.test.js', 'runRunnerTests'],
   ['extension-migration-journal.test.js', 'runExtensionMigrationJournalTests'],
+  ['extension-migration-composition.test.js', 'runExtensionMigrationCompositionTests', true],
+  ['xml-module-css-fallback.test.js', 'runXmlModuleCssFallbackTests', true],
   ['extension-migration-ui.test.js', 'runExtensionMigrationUiTests'],
   ['xml-module-publisher.test.js', 'runXmlModulePublisherTests'],
   ['generic-installation-scope.test.js', 'runGenericInstallationScopeTests'],

@@ -235,10 +235,12 @@ export function createJoomlaDiscoveryService({ roots = [], legacy = null, maxFol
     });
   }
 
-  async function verify(candidate, { signal } = {}) {
+  async function verify(candidate, { signal, isCurrent } = {}) {
     const approval = approvals.get(candidate?.candidateId);
     if (!approval) throw failure('Candidato ausente ou obsoleto; execute nova descoberta.');
-    return verifyApproval(approval, signal);
+    const descriptor = await verifyApproval(approval, signal);
+    if (isCurrent && isCurrent() !== true) throw failure('Tela encerrada durante a verificação do pacote XML.', 'discovery-aborted');
+    return descriptor;
   }
 
   async function readManifest(candidate, { signal, isCurrent } = {}) {

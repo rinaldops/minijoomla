@@ -35,7 +35,8 @@ function memoryTransfer(packageFixture, { extra = [], mimeOverride, failAt } = {
   let uploads = 0;
   return {
     remote, dirs, writes,
-    async tree(base) { return { folders: [...dirs].filter(path => path.startsWith(base)), files: [...remote.keys()] }; },
+    async tree(base) { return { exists: dirs.has(base), folders: [...dirs].filter(path => path.startsWith(base)), files: [...remote.keys()] }; },
+    async createBaseExclusive(base) { if (dirs.has(base)) throw new Error('Base already exists'); dirs.add(base); },
     async ensureFolders(base, paths) { dirs.add(base); for (const name of paths) for (let count = 1; count < name.split('/').length; count++) dirs.add(`${base}/${name.split('/').slice(0, count).join('/')}`); },
     async upload(base, entries) { for (const file of entries) { if (failAt && ++uploads === failAt) throw new Error('simulated network interruption'); const path = `${base}/${file.name}`; if (remote.has(path)) throw new Error('exclusive file already exists'); remote.set(path, { bytes: Buffer.from(file.bytes), mime: mimeOverride?.[file.name] ?? file.contentType }); writes.push(path); } },
     async read(base, name) { const file = remote.get(`${base}/${name}`); return { base64: file.bytes.toString('base64'), contentType: file.mime }; },
@@ -65,6 +66,10 @@ export async function runXmlModulePublisherTests() {
     const interrupted = memoryTransfer(f, { failAt: 2 });
     await assert.rejects(publishXmlModulePackage({ args, transferFactory: async () => interrupted, writeReceipt: async () => {} }), /não verificada/);
     assert.equal(interrupted.remote.size, 1, 'failed partial release is not verified and no receipt is produced');
+    const emptyBase = memoryTransfer(f); emptyBase.dirs.add(f.base);
+    await assert.rejects(publishXmlModulePackage({ args, transferFactory: async () => emptyBase, writeReceipt: async () => {} }), /Base do pacote já existe/);
+    const racing = memoryTransfer(f); racing.createBaseExclusive = async base => { racing.dirs.add(base); throw new Error('exclusive collision'); };
+    await assert.rejects(publishXmlModulePackage({ args, transferFactory: async () => racing, writeReceipt: async () => {} }), /exclusive collision/);
     console.log('XML module publisher: dry-run, exclusive upload, verify equal/different, extra file, MIME and interruption cases passed');
   } finally { await rm(f.parent, { recursive: true, force: true }); }
 }

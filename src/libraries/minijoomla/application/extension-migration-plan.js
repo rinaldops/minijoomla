@@ -196,7 +196,7 @@ function instanceChanges(before, after, sourceEffective, targetEffective, rename
  */
 export function planExtensionMigration(input) {
   const report = { ready: false, convertible: false, reason: null, sourceKind: null, changes: { extension: null, instances: [] },
-    snapshots: null, target: null, packageVerified: false, executionAvailable: false,
+    snapshots: null, target: null, pinsProvided: false, executionAvailable: false,
     completenessDeclared: false, remoteCompletenessProven: false, snapshotsAuthenticityProven: false,
     requiresExplicitReview: true, containsConversions: false, containsPrivateSnapshots: true };
   try {
@@ -226,7 +226,7 @@ export function planExtensionMigration(input) {
     const settings = instances.map((row) => persisted(row, 'settingsJson'));
     if (typeof targetXml !== 'string' || !target || typeof target !== 'object' || Array.isArray(target)) fail('Alvo requer texto XML local e caminhos próprios; descriptor não é verificação.');
     required(target, ['baseUrl', 'manifestPath'], 'Alvo');
-    if (Object.keys(target).some((key) => !['baseUrl', 'manifestPath'].includes(key))) fail('Alvo não aceita descriptor ou alegação de pacote verificado.');
+    if (Object.keys(target).some((key) => !['baseUrl', 'manifestPath', 'rootId', 'inventoryHash', 'fingerprint'].includes(key))) fail('Alvo contém metadados de aprovação não suportados.');
     const descriptor = parseJoomlaManifest(targetXml, { ...target, strictMetadata: true });
     const installedRuntime = own(metadata, 'miniJoomla') ? metadata.miniJoomla : null;
     if (own(metadata, 'miniJoomla') && (!installedRuntime || typeof installedRuntime !== 'object' || Array.isArray(installedRuntime))) fail('Identidade instalada corrompida.');
@@ -235,8 +235,18 @@ export function planExtensionMigration(input) {
       || installedRuntime && own(installedRuntime, 'identity') && installedRuntime.identity !== descriptor.identity
       || installedRuntime && own(installedRuntime, 'key') && installedRuntime.key !== extension.key) fail('Migração não pode mudar identidade, type ou key instalados.');
     report.sourceKind = installedRuntime && own(installedRuntime, 'profile') && installedRuntime.profile === JOOMLA_PROFILE ? 'joomla-xml' : 'legacy-json';
+    const pinsValid = typeof target.rootId === 'string' && target.rootId.length > 0
+      && typeof target.inventoryHash === 'string' && /^[a-f0-9]{64}$/.test(target.inventoryHash)
+      && typeof target.fingerprint === 'string' && /^[a-f0-9]{64}$/.test(target.fingerprint);
+    const targetMetadata = JSON.parse(descriptor.manifestJson);
+    if (pinsValid) targetMetadata.miniJoomla = { ...targetMetadata.miniJoomla, rootId: target.rootId,
+      inventoryHash: target.inventoryHash, fingerprint: target.fingerprint, manifestPath: target.manifestPath };
     report.target = { xml: targetXml, baseUrl: target.baseUrl, manifestPath: target.manifestPath, descriptor,
-      metadata: clone(descriptor.manifestJson), packageVerified: false };
+      metadata: JSON.stringify(targetMetadata), pinsProvided: pinsValid };
+    // Sintaxe dos pins apenas: a prova real (inventário/assets lidos e
+    // conferidos na origem aprovada) é responsabilidade da porta verificadora
+    // usada pela tela (discovery.verify); este plano puro não a executa.
+    report.pinsProvided = pinsValid;
     const sourceParams = definitions(own(metadata, 'params') ? metadata.params : []);
     const targetParams = definitions(descriptor.params);
     const map = own(options, 'parameterMap') ? options.parameterMap : {};

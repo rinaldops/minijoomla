@@ -48,6 +48,7 @@ import { createConfig } from '../core/config.js';
 export function createMiniJoomlaSharePointApp({
   webUrl,
   transportFactory,
+  repositoryMutationTransportFactory,
   lists = {},
   fields,
   pageSize,
@@ -56,7 +57,7 @@ export function createMiniJoomlaSharePointApp({
   config = {}
 } = {}) {
   const dataSources = createMiniJoomlaDataSources({ webUrl, transportFactory, lists });
-  const repositories = createMiniJoomlaSPMiddleRepositories(dataSources);
+  const repositories = createMiniJoomlaSPMiddleRepositories(dataSources, { mutationTransportFactory: repositoryMutationTransportFactory });
   if (!repositories.articles) throw new TypeError('lists.articles é obrigatório para montar o adapter SPMIDDLE do MINIJOOMLA.');
   if (!repositories.categories) throw new TypeError('lists.categories é obrigatório para montar o adapter SPMIDDLE do MINIJOOMLA.');
 

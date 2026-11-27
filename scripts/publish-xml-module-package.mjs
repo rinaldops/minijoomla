@@ -113,7 +113,7 @@ async function verifyRemote({ transfer, packageInfo, expectedAbsent, initialTree
   const extras = tree.files.filter(path => !wanted.has(path.toLowerCase()));
   const missing = packageInfo.files.filter(file => !tree.files.some(path => path.toLowerCase() === `${packageInfo.base}/${file.name}`.toLowerCase()));
   if (expectedAbsent) {
-    if (tree.files.length || tree.folders.length) throw new Error('Base parcial ou existente; publicação exclusiva recusada.');
+    if (tree.exists || tree.files.length || tree.folders.length) throw new Error('Base parcial ou existente; publicação exclusiva recusada.');
     return;
   }
   if (extras.length) throw new Error(`Release existente contém arquivo extra: ${extras[0]}`);
@@ -147,7 +147,9 @@ export async function publishXmlModulePackage({ args, transferFactory, now = Dat
   if (args['verify-existing']) {
     await verifyRemote({ transfer, packageInfo, expectedAbsent: false, initialTree: first });
   } else {
-    if (first.files.length || first.folders.length) throw new Error('Base do pacote já existe; use --verify-existing para somente conferir uma release completa.');
+    if (first.exists || first.files.length || first.folders.length) throw new Error('Base do pacote já existe; use --verify-existing para somente conferir uma release completa.');
+    if (typeof transfer.createBaseExclusive !== 'function') throw new Error('Transporte não oferece reserva exclusiva da pasta-base.');
+    await transfer.createBaseExclusive(packageInfo.base);
     await transfer.ensureFolders(packageInfo.base, packageInfo.files.map(file => file.name));
     let uploaded = 0;
     try {

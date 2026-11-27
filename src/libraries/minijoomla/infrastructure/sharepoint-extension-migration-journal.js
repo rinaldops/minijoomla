@@ -2,14 +2,15 @@ const MAX_BYTES = 256 * 1024;
 const strongETag = value => typeof value === 'string' && /^"[^"\u0000-\u001f\u007f]{1,200}"$/.test(value);
 const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(',')}]` : value && typeof value === 'object' ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}` : JSON.stringify(value);
 
-/** One private file per module key, using the extensions-host.json ETag/write protocol. */
+/** One file per module key, using the extensions-host.json ETag/write protocol. */
 export function createSharePointExtensionMigrationJournal({ transport, webUrl, libraryPath, key, mutationTransportFactory } = {}) {
   if (!transport || typeof transport.request !== 'function') throw new TypeError('transport.request indisponível.');
   if (typeof key !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(key)) throw new TypeError('Chave de módulo inválida.');
-  if (typeof webUrl !== 'string' || !webUrl.startsWith('/') || webUrl.endsWith('/') || typeof libraryPath !== 'string' || !libraryPath.startsWith(`${webUrl}/SiteAssets/`)) throw new TypeError('Contexto do journal inválido.');
+  const webPath = webUrl === '/' ? '' : webUrl;
+  if (typeof webUrl !== 'string' || !webUrl.startsWith('/') || webUrl !== '/' && webUrl.endsWith('/') || typeof libraryPath !== 'string' || !libraryPath.startsWith(`${webPath}/SiteAssets/`)) throw new TypeError('Contexto do journal inválido.');
   if (typeof mutationTransportFactory !== 'function') throw new TypeError('Transporte de escrita com guarda obrigatório.');
   const filePath = `${libraryPath}/extension-migrations/${key}.json`;
-  const api = `${webUrl}/_api/web`, q = value => encodeURIComponent(value.replaceAll("'", "''"));
+  const api = `${webPath}/_api/web`, q = value => encodeURIComponent(value.replaceAll("'", "''"));
   const file = `${api}/GetFileByServerRelativePath(decodedurl='${q(filePath)}')`;
   let activeCurrent = undefined;
   let knownETag = null;
