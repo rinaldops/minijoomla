@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { createSharePointPackageTransfer } from '../scripts/sharepoint-package-transport.mjs';
+import { acceptableRemoteMime } from '../scripts/publish-xml-module-package.mjs';
 
 /*
  * Executa o codigo REAL que tree() envia ao navegador, numa VM, com fetch/call
@@ -69,5 +70,15 @@ export async function runSharePointPackageTransportTests() {
   assert.ok(calls.every((target) => target === WEB || target.startsWith(`${WEB}/`)), 'nenhuma chamada acima do web');
   assert.ok(created.has(`${BASE}/media/mod_x/css`) && created.has(`${BASE}/modules/mod_x`), 'pastas internas criadas');
   console.log('ok - package transport ensureFolders(): percorre a base a partir do web e cria as pastas internas');
+  // MIME remoto: equivalentes do SharePoint aceitos; CSS e JS continuam estritos.
+  assert.equal(acceptableRemoteMime('application/xml', 'text/xml'), true);
+  assert.equal(acceptableRemoteMime('application/xml', 'application/xml'), true);
+  assert.equal(acceptableRemoteMime('application/javascript', 'text/javascript'), true);
+  assert.equal(acceptableRemoteMime('text/css', 'text/css'), true);
+  assert.equal(acceptableRemoteMime('text/css', 'text/plain'), false);
+  assert.equal(acceptableRemoteMime('application/javascript', 'text/html'), false);
+  assert.equal(acceptableRemoteMime('application/javascript', 'text/plain'), false);
+  assert.equal(acceptableRemoteMime('application/xml', 'text/html'), false);
+  console.log('ok - publisher MIME remoto: text/xml aceito para XML; CSS e JS estritos');
   console.log('ok - package transport tree(): base ausente com 200/Exists=false ou 404 e tratada como ausente; pasta interna ausente continua recusada');
 }

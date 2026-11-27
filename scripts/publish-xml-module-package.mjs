@@ -6,6 +6,19 @@ import { fileURLToPath } from 'node:url';
 import { parseJoomlaManifest } from '../src/libraries/minijoomla/application/joomla-manifest.js';
 import { createSharePointBrowserBridge, createSharePointPackageTransfer, mimeFor } from './sharepoint-package-transport.mjs';
 
+// Equivalentes que o SharePoint serve para o mesmo tipo (27/11/2026: .xml veio como text/xml).
+// CSS continua exigindo text/css; JS, somente tipos executaveis.
+const REMOTE_MIME_EQUIVALENTS = Object.freeze({
+  'application/xml': ['application/xml', 'text/xml'],
+  'application/javascript': ['application/javascript', 'text/javascript', 'application/x-javascript'],
+  'application/json': ['application/json', 'text/json'],
+  'application/octet-stream': ['application/octet-stream', 'text/markdown', 'text/x-markdown', 'text/plain']
+});
+export function acceptableRemoteMime(expected, actual) {
+  const wanted = String(expected).toLowerCase();
+  return (REMOTE_MIME_EQUIVALENTS[wanted] ?? [wanted]).includes(String(actual).toLowerCase());
+}
+
 const PROJECT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const HEX = /^[a-f0-9]{64}$/;
 const MAX_FILES = 500, MAX_BYTES = 10 * 1024 * 1024, MAX_CONTROL = 64 * 1024;
@@ -123,7 +136,7 @@ async function verifyRemote({ transfer, packageInfo, expectedAbsent, initialTree
     const actual = Buffer.from(result.base64, 'base64');
     const actualMime = String(result.contentType).split(';')[0].trim().toLowerCase();
     if (!equalBytes(actual, file.bytes) || digest(actual) !== file.sha256) throw new Error(`Readback diverge: ${file.name}`);
-    if (actualMime !== file.contentType.toLowerCase()) throw new Error(`MIME remoto divergente: ${file.name} (${actualMime || 'ausente'}; esperado ${file.contentType})`);
+    if (!acceptableRemoteMime(file.contentType, actualMime)) throw new Error(`MIME remoto divergente: ${file.name} (${actualMime || 'ausente'}; esperado ${file.contentType})`);
     if (file.name.endsWith('.xml')) parseJoomlaManifest(new TextDecoder('utf-8', { fatal: true }).decode(actual), { baseUrl: packageInfo.base, manifestPath: file.name, strictMetadata: true });
   }
   return tree;
