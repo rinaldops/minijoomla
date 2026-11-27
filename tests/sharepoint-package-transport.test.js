@@ -80,5 +80,30 @@ export async function runSharePointPackageTransportTests() {
   assert.equal(acceptableRemoteMime('application/javascript', 'text/plain'), false);
   assert.equal(acceptableRemoteMime('application/xml', 'text/html'), false);
   console.log('ok - publisher MIME remoto: text/xml aceito para XML; CSS e JS estritos');
+  // Base com resposta malformada ({}, null, string) nao e ausencia: recusa.
+  for (const bogus of [undefined, null, 'false', 0]) {
+    await assert.rejects(transferWith(() => bogus).tree(BASE), /Pasta do pacote inconsistente/, `Exists=${String(bogus)} recusado`);
+  }
+  // Web raiz ('/'): ensureFolders percorre a partir da raiz sem prefixo duplo.
+  const rootCalls = [];
+  const rootCreated = new Set(['/SiteAssets', '/SiteAssets/minijoomla', '/SiteAssets/minijoomla/extensions', '/SiteAssets/minijoomla/extensions/m', '/SiteAssets/minijoomla/extensions/m/1.0.0']);
+  const rootEnsurer = createSharePointPackageTransfer({ web: '/', browser: async (code) => {
+    const context = vm.createContext({
+      q: (s) => "'" + String(s).replace(/'/g, "''") + "'",
+      call: async (path, init = {}) => {
+        const target = decodeURIComponent(/decodedurl='([^']+)'/.exec(path)[1]).replace(/''/g, "'");
+        rootCalls.push(target);
+        if (target.startsWith('//')) throw new Error(path + ' -> 400');
+        if (path.includes('/Exists')) return { body: { value: rootCreated.has(target) } };
+        if (init.method === 'POST') { rootCreated.add(target); return { body: {} }; }
+        return { body: {} };
+      },
+      Error, JSON, Array, Set, Promise, String, encodeURIComponent, decodeURIComponent
+    });
+    return vm.runInContext(`(async()=>{${code}\n})()`, context);
+  } });
+  await rootEnsurer.ensureFolders('/SiteAssets/minijoomla/extensions/m/1.0.0', ['css/x.css']);
+  assert.ok(rootCreated.has('/SiteAssets/minijoomla/extensions/m/1.0.0/css') && rootCalls.every((c) => !c.startsWith('//')), 'web raiz sem prefixo duplo');
+  console.log('ok - package transport: web raiz aceito em ensureFolders; Exists malformado na base recusado');
   console.log('ok - package transport tree(): base ausente com 200/Exists=false ou 404 e tratada como ausente; pasta interna ausente continua recusada');
 }
