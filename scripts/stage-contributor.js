@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+﻿import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +57,9 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'scripts/prepare-highlights-adaptation.js',
   'scripts/prepare-topsections-adaptation.js',
   'scripts/prepare-xml-module-group.js',
+  'scripts/prepare-xml-module-package.js',
+  'scripts/publish-xml-module-package.mjs',
+  'scripts/sharepoint-package-transport.mjs',
   'scripts/prepare-hero-adaptation.js',
   'scripts/prepare-home-adaptation.js',
   'scripts/prepare-recursos-adaptation.js',
@@ -109,6 +112,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'src/administrator/components/com_config/tmpl/application/default.js',
   'src/administrator/components/com_config/tmpl/components/default.js',
   'src/administrator/components/com_installer/src/Controller/discover.js',
+  'src/administrator/components/com_installer/src/Controller/migration.js',
   'src/administrator/components/com_installer/src/Controller/roots.js',
   'src/administrator/components/com_installer/src/View/confirmation.js',
   'src/administrator/components/com_installer/tmpl/discover/default.js',
@@ -357,6 +361,11 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'tests/extension-discovery-service.test.js',
   'tests/extension-migration-plan.test.js',
   'tests/extension-migration-executor.test.js',
+  'tests/extension-migration-journal.test.js',
+  'tests/extension-migration-composition.test.js',
+  'tests/xml-module-css-fallback.test.js',
+  'tests/extension-migration-ui.test.js',
+  'tests/xml-module-publisher.test.js',
   'tests/featured-schedule.test.js',
   'tests/final-acceptance-dom.test.js',
   'tests/image-margins.test.js',
@@ -458,6 +467,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'src/libraries/minijoomla/infrastructure/sharepoint-media-folder.js',
   'src/libraries/minijoomla/application/extension-roots-service.js',
   'src/libraries/minijoomla/infrastructure/sharepoint-extension-roots.js',
+  'src/libraries/minijoomla/infrastructure/sharepoint-extension-migration-journal.js',
   'tests/extension-roots-service.test.js',
   'tests/sharepoint-extension-roots.test.js',
   'src/libraries/minijoomla/application/installation-service.js',

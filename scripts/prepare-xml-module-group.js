@@ -287,9 +287,35 @@ export async function loadXmlGroupParserPorts(deps) {
   const css = require(join(parserStage, 'node_modules/css-tree/cjs/index.cjs'));
   await lexer.init;
   await checkStage();
+  // css-tree models the contents of unknown functions like var() as Raw nodes;
+  // a fallback such as var(--token,#fff) is valid CSS, not unparsed content.
+  // Raw is therefore accepted only inside a var() call, and even then its text
+  // is rechecked: url(), @import, comments and escapes stay refused exactly
+  // like they would be outside the fallback. Url and @import remain refused
+  // everywhere, including nested fallback values. The open-function stack is
+  // local to each validateCss call, so a rejection in one sheet can never leak
+  // var-context into the next validation.
+  const forbiddenFallback = /(?:\/\*|@(?:import|namespace)\b|url\s*\(|%|\\"|\\'|\\)/i;
+  const safeFallback = value => typeof value === 'string' && !forbiddenFallback.test(value);
+  const reject = name => { throw new Error(`CSS raw/url()/@import refused: ${name}`); };
   return { parseImports: (source, name) => lexer.parse(source, name)[0], validateCss: (source, name) => {
     const ast = css.parse(source, { filename: name, positions: true, onParseError(error) { throw error; } });
-    css.walk(ast, node => { if (node.type === 'Raw' || node.type === 'Url' || node.type === 'Atrule' && node.name.toLowerCase() === 'import') throw new Error(`CSS raw/url()/@import refused: ${name}`); });
+    const openFunctions = [];
+    try {
+      css.walk(ast, {
+        enter: node => {
+          if (node.type === 'Url' || node.type === 'Atrule' && node.name.toLowerCase() === 'import') reject(name);
+          if (node.type === 'Raw') {
+            const insideVar = openFunctions.some(fn => fn?.toLowerCase() === 'var');
+            if (!insideVar || !safeFallback(node.value)) reject(name);
+          }
+          if (node.type === 'Function') openFunctions.push(node.name);
+        },
+        leave: node => { if (node.type === 'Function' && openFunctions.at(-1) === node.name) openFunctions.pop(); }
+      });
+    } finally {
+      openFunctions.length = 0;
+    }
   }, parserStage, dependencyFiles: collected.files.size, check: async () => { await collected.check(); await approved.check(); await checkStage(); } };
 }
 async function snapshot(root) {

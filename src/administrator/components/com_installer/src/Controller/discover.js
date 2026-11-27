@@ -60,6 +60,14 @@ export async function loadExtensionDiscoveryPage({ adminService, discoveryServic
           } finally { inFlight = false; button.disabled = false; }
         });
       });
+      documentRef.body.querySelectorAll?.('[data-admin-migrate]')?.forEach?.((button) => {
+        const key = button.dataset?.adminMigrate;
+        button.addEventListener?.('click', async () => {
+          if (!isCurrent() || button.dataset?.adminMigrate !== key) return;
+          button.disabled = true;
+          if (isCurrent()) router.navigate(router.link('/installer/migrate', { key }));
+        });
+      });
     } };
   } catch {
     return fallback('<p role="alert">Não foi possível consultar a pasta de extensões ou o catálogo. Verifique o caminho e as permissões e tente novamente. Nenhum registro foi alterado.</p>');

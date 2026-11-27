@@ -6,6 +6,12 @@ import { pathToFileURL } from 'node:url';
 // Adapter-contract and error-translation tests use local implementations only.
 export const TEST_SUITES = Object.freeze([
   ['runner.test.js', 'runRunnerTests'],
+  ['extension-migration-journal.test.js', 'runExtensionMigrationJournalTests'],
+  ['extension-migration-composition.test.js', 'runExtensionMigrationCompositionTests', true],
+  // Real parser closure (tmp/step2/camap-source, docs/INSTALACAO.md --deps), not SPMIDDLE.
+  ['xml-module-css-fallback.test.js', 'runXmlModuleCssFallbackTests', false, true],
+  ['extension-migration-ui.test.js', 'runExtensionMigrationUiTests'],
+  ['xml-module-publisher.test.js', 'runXmlModulePublisherTests'],
   ['generic-installation-scope.test.js', 'runGenericInstallationScopeTests'],
   ['installation-view.test.js', 'runInstallationViewTests'],
   ['installation-preflight.test.js', 'runInstallationPreflightTests'],
@@ -142,7 +148,21 @@ export const TEST_SUITES = Object.freeze([
   ['hybrid-pages.test.js', 'runHybridPagesTests'],
   ['generic-installation-host-assertions.test.js', 'runGenericInstallationHostAssertionsTests'],
   ['update-hybrid-pages-cli.test.js', 'runUpdateHybridPagesCliTests']
-].map(([file, entryPoint, requiresSPMiddle = false]) => Object.freeze({ file, entryPoint, requiresSPMiddle })));
+].map(([file, entryPoint, requiresSPMiddle = false, requiresParserClosure = false]) =>
+  Object.freeze({ file, entryPoint, requiresSPMiddle, requiresParserClosure })));
+
+async function hasParserClosure(testsDirectory) {
+  // Same strictness as SPMIDDLE: only an absent closure is optional.
+  const closure = new URL('../tmp/step2/camap-source', testsDirectory);
+  try {
+    await lstat(closure);
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+  if (!(await stat(closure)).isDirectory()) throw new Error('tmp/step2/camap-source exists but is not a directory');
+  return true;
+}
 
 async function hasSPMiddle(testsDirectory) {
   // Only an absent sibling is optional. A partial checkout, permission failure,
@@ -168,6 +188,8 @@ export async function runTestSuites({
 } = {}) {
   const spmiddlePresent = suites.some((suite) => suite.requiresSPMiddle)
     ? await hasSPMiddle(testsDirectory) : false;
+  const closurePresent = suites.some((suite) => suite.requiresParserClosure)
+    ? await hasParserClosure(testsDirectory) : false;
   const summary = { passed: 0, skipped: 0, failed: 0 };
   const failures = [];
 
@@ -175,6 +197,11 @@ export async function runTestSuites({
     if (suite.requiresSPMiddle && !spmiddlePresent) {
       summary.skipped += 1;
       report(`SKIP - ${suite.file}: optional SPMIDDLE integration; ../SPMIDDLE is absent`);
+      continue;
+    }
+    if (suite.requiresParserClosure && !closurePresent) {
+      summary.skipped += 1;
+      report(`SKIP - ${suite.file}: optional real-parser proof; tmp/step2/camap-source is absent (see docs/INSTALACAO.md)`);
       continue;
     }
     try {

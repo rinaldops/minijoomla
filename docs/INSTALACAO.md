@@ -192,6 +192,58 @@ foram alterados; capturas ficaram em `tmp/`, mas não puderam ser revisadas por
 este modelo. Esta conferência funcional não equivale a aceite visual integral
 nem a novo aceite de instalação inicial.
 
+## Pacotes XML de extensões — preparar, publicar, registrar, migrar/instalar, atualizar
+
+O ciclo de um módulo XML é separado da release do MiniJoomla: preparar o pacote
+em `tmp/` com `prepare-xml-module-package.js`, conferir o plano/hash, publicar a
+árvore imutável com `publish-xml-module-package.mjs`, registrar o
+`host-config.json` em `Administrator.aspx#/installer/roots` e então descobrir e
+instalar um módulo novo ou migrar o registro JSON legado em
+`Administrator.aspx#/installer/migrate`. Uma revisão XML posterior usa o fluxo
+de atualização por ETag em Extensões; a mesma chave/ID e as instâncias existentes
+são preservadas. Para migrar, a prévia deve incluir todas as instâncias,
+inclusive desabilitadas e na lixeira, e exige confirmação explícita. Parâmetros
+novos com default são materializados e gravados nas instâncias migradas — a
+prévia declara exatamente isso antes da confirmação.
+
+Preparação aceita `--source-root` absoluto fora do repositório; plano e saída
+continuam sob `MINIJOOMLA/tmp`. A closure offline de parsers reais é obrigatória
+(`--deps`), montada em `tmp/step2/camap-source` a partir do feed npm corporativo
+(`https://jfrog.petrobras.dev.br/artifactory/api/npm/npm-group-all`) com as
+versões aprovadas es-module-lexer@1.7.0, css-tree@3.1.0, mdn-data@2.12.2 e
+source-map-js@1.2.2 (`node_modules/<pacote>` extraído de cada tarball oficial,
+175 arquivos validados por `loadXmlGroupParserPorts`). Exemplo com placeholders:
+
+```powershell
+node scripts/prepare-xml-module-package.js --plan tmp/module-plan.json --source-root C:/source/xml-packages --output tmp/xml-module-packages-example --deps tmp/step2/camap-source
+node scripts/publish-xml-module-package.mjs --package tmp/xml-module-packages-example/mod_example --web /sites/example --dry-run
+node scripts/publish-xml-module-package.mjs --package tmp/xml-module-packages-example/mod_example --web /sites/example --session SESSION --rpc 47171
+```
+
+O `--web` tem de ser o web ancestral do destino calculado pelo plano e pelo
+`host-config.json`; não seleciona uma base concorrente. Publicação usa criação
+exclusiva. Para uma base que já exista, use somente `--verify-existing`; qualquer
+arquivo faltante, extra, byte/hash ou MIME divergente recusa a conferência sem
+sobrescrever. O recibo só é gravado após readback no-store de todos os assets.
+Cole o `host-config.json` na tela de raízes e aprove com confirmação; reabra a
+descoberta depois da releitura. Para uma revisão registrada, faça a atualização
+separada por ETag depois de verificar o pacote imutável e todas as instâncias.
+
+**Rollback por etapa:** pacote publicado permanece imutável e não é apagado;
+retire somente sua raiz da descoberta preservando pin e mapas. Migração usa
+**Reverter migração** enquanto o journal existir — o Reverter independe da
+descoberta/verificação do pacote alvo (asset adulterado/removido, raiz oculta,
+descoberta incompleta ou até a descoberta falhando por timeout não o escondem),
+restaura snapshot com ETags
+do executor e recusa `blocked`, `instance-changed`, `extension-changed` ou
+operação pendente — nunca force; o motivo do bloqueio permanece na tela com
+`role="alert"`. Atualização XML usa sua ação de revisão/
+reversão com snapshot e ETag próprios. Se a raiz já estiver registrada, preserve-a
+para rollback; não substitua `extensions-host.json` inteiro por cópia antiga.
+Journal por chave fica em
+`<libraryPath>/extension-migrations/<key>.json`, com ETag forte, If-Match e
+readback. Uma escrita parcial exige inspeção do journal/registro antes de retomar.
+
 ## Engine e plano de instalação
 
 A engine pura é

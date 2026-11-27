@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import * as migration from '../src/libraries/minijoomla/application/extension-migration-plan.js';
 import { parseJoomlaManifest } from '../src/libraries/minijoomla/application/joomla-manifest.js';
 
@@ -18,7 +18,7 @@ function refused(value, pattern) {
   assert.equal(plan.ready, false);
   assert.equal(plan.convertible, false);
   assert.equal(plan.executionAvailable, false);
-  assert.equal(plan.packageVerified, false);
+  assert.equal(plan.pinsProvided, false);
   assert.match(plan.reason, pattern);
   assert.ok(Object.isFrozen(plan));
   return plan;
@@ -46,8 +46,8 @@ export async function runExtensionMigrationPlanTests() {
   assert.equal(plan.reason, null);
   assert.equal(plan.sourceKind, 'legacy-json');
   assert.equal(plan.executionAvailable, false);
-  assert.equal(plan.packageVerified, false);
-  assert.equal(plan.target.packageVerified, false);
+  assert.equal(plan.pinsProvided, false);
+  assert.equal(plan.target.pinsProvided, false);
   assert.equal(plan.remoteCompletenessProven, false);
   assert.equal(plan.snapshotsAuthenticityProven, false);
   assert.equal(plan.completenessDeclared, true);
@@ -97,6 +97,21 @@ export async function runExtensionMigrationPlanTests() {
   assert.equal(defaultPlan.changes.instances[0].after.message, 'new');
   assert.ok(defaultPlan.changes.instances[0].changes.some((change) => change.kind === 'effective-default' && change.name === 'message' && change.before.value === 'old' && change.after.value === 'new'));
   assert.ok(defaultPlan.changes.instances[0].changes.some((change) => change.kind === 'default-added' && change.name === 'headerTag'));
+
+  // c4: pins sinteticamente bem formatados marcam apenas pinsProvided — o
+  // plano puro nao le pacote, nao executa verify e nunca declara "verificado".
+  const synth = input({ target: { ...target, rootId: 'fake', inventoryHash: 'a'.repeat(64), fingerprint: 'b'.repeat(64) } });
+  const synthPlan = planExtensionMigration(synth);
+  assert.equal(synthPlan.ready, true);
+  assert.equal(synthPlan.pinsProvided, true, 'pins no formato correto sao declarados presentes');
+  assert.equal(synthPlan.target.pinsProvided, true);
+  const synthMetadata = JSON.parse(synthPlan.target.metadata);
+  assert.equal(synthMetadata.miniJoomla.rootId, 'fake');
+  assert.equal(synthMetadata.miniJoomla.inventoryHash, 'a'.repeat(64));
+  assert.equal(synthMetadata.miniJoomla.fingerprint, 'b'.repeat(64));
+  // o nome do campo e explicito: nenhuma chave alegando verificacao restou.
+  assert.equal('packageVerified' in synthPlan, false, 'o plano puro nao alega mais verificacao de pacote');
+  assert.equal('packageVerified' in synthPlan.target, false);
 
   const renaming = input({ parameterMap: { message: 'body' }, targetXml: xml('<field name="body" type="text" default="new" /><field name="extra" type="text" default="added" /><field name="optional" type="text" />') });
   const renamed = planExtensionMigration(renaming);
@@ -276,7 +291,7 @@ export async function runExtensionMigrationPlanTests() {
   const cycle = input(); cycle.extension.self = cycle.extension; refused(cycle, /objeto JSON válido/);
   assert.equal(calls, 0, 'no getters, toJSON or mappings executed');
   refused(input({ targetXml: { key: 'example.module', packageVerified: true } }), /texto XML/);
-  refused(input({ target: { ...target, packageVerified: true } }), /alegação/);
+  refused(input({ target: { ...target, packageVerified: true } }), /não suportados/);
   refused(input({ targetDescriptor: { verified: true } }), /Opção não suportada/);
   refused(input({ parameterEdits: { 10: { message: 'fixed' } } }), /Opção não suportada/);
   refused(input({ target: { baseUrl: 'https://example.invalid/pkg', manifestPath: target.manifestPath } }), /server-relative/);

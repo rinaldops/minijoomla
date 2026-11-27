@@ -1201,7 +1201,7 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
       // removido/desativado. Criar/duplicar ou mover exige uma declaração atual.
       if (patch.position !== undefined && patch.position !== record.position) await validatePosition(patch.position);
       const normalized = dropUnprovisionedDefaults(patch, record, MODULE_V2_DEFAULTS);
-      return requireRepository(repositories, 'moduleInstances').update(id, normalized, { etag: options.etag });
+      return requireRepository(repositories, 'moduleInstances').update(id, normalized, { etag: options.etag, ...(typeof options.writeGuard === 'function' ? { writeGuard: options.writeGuard } : {}) });
     }
   };
 

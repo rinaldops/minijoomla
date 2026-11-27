@@ -8,9 +8,11 @@ import { CONTRIBUTOR_FILES } from '../scripts/stage-contributor.js';
 import { copyTestTree, removeTestDirectory } from './tooling-validation.test.js';
 
 const PROJECT = fileURLToPath(new URL('../', import.meta.url));
+// Suites that need the real parser closure (tmp/step2/camap-source), absent from standalone copies.
+const CLOSURE_FILES = ['xml-module-css-fallback.test.js'];
 const OPTIONAL_FILES = [
   'admin-joomla-forms.test.js', 'admin-integrity.test.js', 'admin-extensions-service.test.js',
-  'admin-extensions-app.test.js', 'spmiddle-integration.test.js', 'template-revision-integration.test.js',
+  'admin-extensions-app.test.js', 'spmiddle-integration.test.js', 'template-revision-integration.test.js', 'extension-migration-composition.test.js',
   'site-runtime.test.js', 'component-options-runtime.test.js',
   'schema-migration.test.js', 'entity-contracts-final.test.js', 'plugin-group-storage.test.js', 'joomla-pilot-lifecycle.test.js',
   'admin-plugins-runtime.test.js', 'provisioning-model.test.js', 'query-options-main-spmiddle.test.js',
@@ -65,6 +67,7 @@ function runIsolated(project, files) {
 // can be run while core integration is underway without claiming a full pass.
 export async function runRunnerTests({ completeStandalone = true } = {}) {
   assert.deepEqual(TEST_SUITES.filter((suite) => suite.requiresSPMiddle).map((suite) => suite.file).sort(), [...OPTIONAL_FILES].sort());
+  assert.deepEqual(TEST_SUITES.filter((suite) => suite.requiresParserClosure).map((suite) => suite.file).sort(), [...CLOSURE_FILES].sort());
   assert.equal(new Set(TEST_SUITES.map((suite) => suite.file)).size, TEST_SUITES.length);
   // These DOM helpers are exercised by registered suites/browser fixtures, not
   // independent Node suites. Everything else must be registered explicitly.
@@ -95,18 +98,19 @@ export async function runRunnerTests({ completeStandalone = true } = {}) {
     // discovery, suspended fixtures, tmp, siblings or omissions of script deps.
     for (const file of CONTRIBUTOR_FILES) copyTestTree(join(PROJECT, file), join(project, file));
     for (const suite of TEST_SUITES) assert.ok(CONTRIBUTOR_FILES.includes(`tests/${suite.file}`), `Standalone selection must include ${suite.file}`);
-    const coreCount = TEST_SUITES.length - OPTIONAL_FILES.length - 1;
+    const coreCount = TEST_SUITES.length - OPTIONAL_FILES.length - CLOSURE_FILES.length - 1;
+    const standaloneSkips = OPTIONAL_FILES.length + CLOSURE_FILES.length;
     if (completeStandalone) {
       const absent = runIsolated(project);
       assert.ifError(absent.error);
       assert.equal(absent.status, 0, absent.stdout + absent.stderr);
-      assert.equal((absent.stdout.match(/^SKIP - /gm) ?? []).length, OPTIONAL_FILES.length);
-      assert.ok(absent.stdout.includes(`Suites: ${coreCount} passed, ${OPTIONAL_FILES.length} skipped, 0 failed`), absent.stdout);
-      for (const file of OPTIONAL_FILES) assert.ok(absent.stdout.includes(`SKIP - ${file}:`));
+      assert.equal((absent.stdout.match(/^SKIP - /gm) ?? []).length, standaloneSkips);
+      assert.ok(absent.stdout.includes(`Suites: ${coreCount} passed, ${standaloneSkips} skipped, 0 failed`), absent.stdout);
+      for (const file of [...OPTIONAL_FILES, ...CLOSURE_FILES]) assert.ok(absent.stdout.includes(`SKIP - ${file}:`));
       assert.ok(absent.stdout.includes('ok - suite spmiddle-adapter.test.js (core/local)'));
       assert.ok(absent.stdout.includes('ok - suite spmiddle-error-translation.test.js (core/local)'));
       assert.ok(absent.stdout.includes('ok - suite standalone-examples.test.js (core/local)'));
-      console.log(`ok - actual standalone checkout: ${coreCount} core/local suites pass (including actual examples); ${OPTIONAL_FILES.length} visible integration skips`);
+      console.log(`ok - actual standalone checkout: ${coreCount} core/local suites pass (including actual examples); ${standaloneSkips} visible integration/closure skips`);
     }
 
     // Break a core import only in our copy and check the real process exit.

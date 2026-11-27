@@ -43,7 +43,7 @@ import { assertJoomlaPackageAssets } from '../application/joomla-package-assets.
  * imagem na origem (ver src/administrator/components/com_minijoomla/editor.js), nunca insere um
  * `data:` URI inline.
  */
-export function createMiniJoomlaAdminApp({ extensionsFileClientFactory, mediaFileClientFactory, templateRevisionFileClientFactory, pluginManager, importModule, sampleDataPackageLoader, sampleDataJournalStore,
+export function createMiniJoomlaAdminApp({ extensionsFileClientFactory, mediaFileClientFactory, templateRevisionFileClientFactory, extensionMigrationJournalFactory, pluginManager, importModule, sampleDataPackageLoader, sampleDataJournalStore,
   joomlaDiscoveryRoots = [], joomlaFileClientFactory, assertAtomicExtensionKey, approvedPackageAssets, ...appOptions } = {}) {
   const app = createMiniJoomlaSharePointApp(appOptions);
   // An explicitly injected manager (including null to opt out) has precedence;
@@ -75,5 +75,6 @@ export function createMiniJoomlaAdminApp({ extensionsFileClientFactory, mediaFil
     ? createMediaUploadService(mediaFileClientFactory({ webUrl: appOptions.webUrl }))
     : null;
   const sampleData = createSampleDataService({ adminService: admin, loadPackage: sampleDataPackageLoader, journalStore: sampleDataJournalStore });
-  return Object.freeze({ ...app, admin, adminPlugins, discovery: discoveryWithTemplates, templates, templateRevision, media, sampleData });
+  return Object.freeze({ ...app, admin, adminPlugins, discovery: discoveryWithTemplates, templates, templateRevision, media, sampleData,
+    repositories: app.repositories, extensionMigrationJournalFactory: extensionMigrationJournalFactory ?? null });
 }

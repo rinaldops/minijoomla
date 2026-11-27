@@ -168,6 +168,7 @@ function paths({ plan, sourceRoot, output, deps }) {
   if (!plan.endsWith('.json') || !/^tmp\/xml-module-packages-[A-Za-z0-9_-]+$/.test(output) || overlap(planPath, destination)) throw new Error('Plan must be tmp/*.json and output a separate new tmp/xml-module-packages-* directory.');
   if (!isAbsolute(sourceRoot)) throw new Error('--source-root must be an explicit absolute path.');
   const source = resolve(sourceRoot);
+  if (!within(join(PROJECT, 'tmp'), sourceRoot) && !isAbsolute(sourceRoot)) throw new Error('--source-root must be an absolute path.');
   if (overlap(source, destination) || overlap(source, planPath)) throw new Error('Source, plan and output must be separate.');
   const dependencies = deps ? tmpPath(deps) : null;
   if (dependencies && (overlap(dependencies, destination) || overlap(dependencies, planPath) || overlap(dependencies, source))) throw new Error('Dependency, source, plan and output paths must be separate.');

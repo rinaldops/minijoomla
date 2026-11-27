@@ -113,6 +113,7 @@ const SIDEBAR_GROUPS = [
     { key: 'plugins', label: 'Plugins', icon: pluginIcon() },
     { key: 'installer', label: 'Gerenciar extensões', icon: pluginIcon() },
     { key: 'extensionRoots', label: 'Raízes de extensões', icon: configIcon() },
+    { key: 'extensionMigration', label: 'Migrar módulos para XML', icon: pluginIcon() },
     { key: 'discoverExtensions', label: 'Descobrir extensões', icon: searchIcon() },
     { key: 'discoverTemplates', label: 'Descobrir templates', icon: searchIcon() },
     { key: 'templateRevision', label: 'Revisão de template', icon: desktopIcon() }
@@ -142,6 +143,7 @@ function sidebarHref(key, link) {
   if (key === 'templateStyles') return link('/templates/styles');
   if (key === 'installer') return link('/installer');
   if (key === 'extensionRoots') return link('/installer/roots');
+  if (key === 'extensionMigration') return link('/installer/migrate');
   if (key === 'componentOptions') return link('/options');
   if (key === 'discoverExtensions') return link('/extensions/discover');
   if (key === 'discoverTemplates') return link('/templates/discover');
@@ -557,7 +559,7 @@ function renderNotFoundPage(link) {
  * Omitido, os campos `data-admin-richtext` continuam só `<textarea>`
  * sem editor rico — nunca lança, nunca bloqueia a tela.
  */
-export function createAdminApplication({ adminService, discoveryService, mediaService, pluginRuntime, sampleDataService, extensionRootsService, templateRevisionService, documentRef = globalThis.document, basePath = '', autoStart = true, richTextEditorFactory, clock = () => new Date() } = {}) {
+export function createAdminApplication({ adminService, discoveryService, mediaService, pluginRuntime, sampleDataService, extensionRootsService, extensionMigrationJournalFactory, repositories, templateRevisionService, documentRef = globalThis.document, basePath = '', autoStart = true, richTextEditorFactory, clock = () => new Date() } = {}) {
   let latestNavigation = 0;
   let stopped = false;
   let started = false;
@@ -572,6 +574,10 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
     const isCurrent = () => navigationId === latestNavigation;
     if (location.path === '/sampledata') return loadSampleDataPage({ sampleDataService, documentRef, router, shell, isCurrent });
     if (location.path === '/installer/roots') return loadExtensionRootsPage({ service: extensionRootsService, documentRef, router, shell, isCurrent });
+    if (location.path === '/installer/migrate') {
+      const { loadExtensionMigrationPage } = await import('../com_installer/src/Controller/migration.js');
+      return loadExtensionMigrationPage({ adminService, repositories, discoveryService, journalFactory: extensionMigrationJournalFactory, documentRef, router, shell, isCurrent, keyFilter: location.params?.key });
+    }
     if (location.path === '/templates/revision') return loadTemplateRevisionPage({ templateRevisionService, adminService, documentRef, router, shell, isCurrent });
     // Toda listagem de conteúdo/extensão passa por aqui: a query efetiva é a
     // URL quando ela vem com parâmetros, ou a memória da última visita quando

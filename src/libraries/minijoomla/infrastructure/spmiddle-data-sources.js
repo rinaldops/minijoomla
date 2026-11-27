@@ -9,7 +9,7 @@
  * registro não faz nenhuma requisição — o transporte só é instanciado sob
  * demanda, via `getTransport`/`getListClient`.
  */
-import { createDataSourceRegistry } from '../../../../../SPMIDDLE/packages/sharepoint-rest-browser/src/index.js';
+import { createDataSourceRegistry, createSharePointListClient } from '../../../../../SPMIDDLE/packages/sharepoint-rest-browser/src/index.js';
 import { MINIJOOMLA_SCHEMAS } from './spmiddle-schemas.js';
 
 function object(value, name) {
@@ -54,7 +54,12 @@ export function createMiniJoomlaDataSources({ webUrl, transportFactory, lists = 
     registry,
     domains: Object.freeze(domains),
     schemaFor(domain) { return MINIJOOMLA_SCHEMAS[domain]; },
-    getListClient(domain) { return registry.getListClient(domain); },
+    getListClient(domain, transportOverride) {
+      if (!transportOverride) return registry.getListClient(domain);
+      const source = registry.get(domain);
+      if (!source) return undefined;
+      return createSharePointListClient({ transport: transportOverride, listId: source.listId, listPath: source.listPath });
+    },
     getTransport(domain) { return registry.getTransport(domain); }
   });
 }

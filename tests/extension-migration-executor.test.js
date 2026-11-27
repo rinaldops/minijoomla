@@ -237,5 +237,16 @@ export async function runExtensionMigrationExecutorTests() {
     assert.equal(result.reason, 'dependencies-unavailable');
   });
 
+  await test('a throwing progress observer never changes the primary apply result (journal reaches done)', async () => {
+    const h = harness({ extension: baseExtension(), instances: [baseInstance()] });
+    const plan = await approvedPlan(h);
+    const executor = createExtensionMigrationExecutor({ admin: h.admin, repositories: h.repositories, journalStore: h.journalStore });
+    const result = await executor.apply({ planInput: planInputFrom(plan), confirm: true, onProgress() { throw new Error('observer exploded'); } });
+    assert.equal(result.status, 'done', 'observer que lança não altera o resultado primário');
+    assert.equal(h.journal.stage, 'done', 'journal persiste done mesmo com observer com defeito');
+    const instanceRow = await h.admin.moduleInstances.get(10);
+    assert.equal(JSON.parse(instanceRow.settingsJson).message, 'saved');
+  });
+
   console.log(`migration executor: ${passed} cenários aprovados`);
 }

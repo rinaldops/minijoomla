@@ -227,6 +227,14 @@ export async function runXmlGroupRealParserProof({ deps = 'tmp/step2/camap-sourc
   const fixture = createXmlGroupProofPackages(); const grouped = buildXmlModuleGroup({ ...fixture, ...ports, licenseBytes });
   assert.equal(grouped.descriptors.length, 2);
   for (const source of ['.proof { background: url("/unsafe"); }', '@import "unsafe.css";', '.proof { color: red; invalid }']) assert.throws(() => ports.validateCss(source, 'bad.css'));
+  // c3: uma rejeicao dentro de var() nao pode vazar contexto para a proxima
+  // validacao — mesma instancia de ports, folha seguinte com Raw fora de var
+  // continua recusada, e fallbacks var() legitimos continuam aceitos.
+  assert.throws(() => ports.validateCss('.x{color:var(--x,url(https://example.invalid))}', 'rejected-in-var.css'));
+  assert.throws(() => ports.validateCss('.x{--foo:???}', 'raw-after-rejection.css'), /CSS raw\/url\(\)\/@import refused/, 'Raw fora de var e recusado apos uma rejeicao dentro de var');
+  assert.throws(() => ports.validateCss('.x{--foo:"arbitrary raw"}', 'raw-literal.css'), /CSS raw\/url\(\)\/@import refused/, 'declaracao de custom property com Raw fora de var e recusada');
+  ports.validateCss('.x{color:var(--x,#fff);font-family:var(--f,Arial,sans-serif)}', 'legit-fallback.css');
+  assert.throws(() => ports.validateCss('.x{color:var(--x,url(https://example.invalid))}', 'rejected-in-var-again.css'), /CSS raw\/url\(\)\/@import refused/, 'rejeicao dentro de var continua determinica na mesma instancia');
   const root = await mkdtemp(join(PROJECT, 'tmp/xml-group-agent-real-')), relativeRoot = `tmp/${root.split(/[\\/]/).at(-1)}`;
   const before = [];
   for (let i = 0; i < fixture.plan.packages.length; i++) {

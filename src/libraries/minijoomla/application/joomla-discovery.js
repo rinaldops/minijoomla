@@ -117,7 +117,7 @@ export function createJoomlaDiscoveryService({ roots = [], legacy = null, maxFol
             if (isReservedKey(descriptor.key)) throw failure('Alias reservado para extensao nativa.', 'unsupported-extension');
             const fingerprint = await sha256(bytes);
             const candidateId = await sha256(`${root.configuration}\n${manifestPath}\n${fingerprint}`);
-            const entry = { ...descriptor, sourceRootId: root.id, fingerprint, candidateId,
+            const entry = { ...descriptor, sourceRootId: root.id, baseUrl: root.baseUrl, manifestPath, fingerprint, candidateId,
               discoveredFrom: packageAsset(root.baseUrl, manifestPath), status: 'ready', error: null };
             if (!root.immutable || !root.inventoryHash) {
               entry.status = 'unapproved';
@@ -160,18 +160,24 @@ export function createJoomlaDiscoveryService({ roots = [], legacy = null, maxFol
           issues.push({ rootId: root.id, error: error.message });
         }
       }
-      const keys = new Map();
-      const identities = new Map();
+      const byIdentity = new Map();
       for (const entry of entries) {
-        const prior = keys.get(entry.key) ?? (entry.identity ? identities.get(entry.identity) : null);
-        if (prior) {
-          for (const item of [prior, entry]) {
-            if (item.candidateId) approvals.delete(item.candidateId);
-            item.status = 'conflict'; item.error = 'Identidade/chave encontrada em mais de um manifesto; selecione uma unica origem aprovada.';
-          }
+        const token = entry.key;
+        if (!byIdentity.has(token)) byIdentity.set(token, []);
+        byIdentity.get(token).push(entry);
+      }
+      for (const group of byIdentity.values()) if (group.length > 1) {
+        // Exactly one legacy JSON and one XML module candidate are a supported
+        // migration pair. Multiple XML roots or duplicate legacy records stay
+        // conflicts and remove every candidate approval.
+        const migrationPair = group.length === 2 && group.every(entry => entry.type === 'Module')
+          && group.filter(entry => entry.candidateId).length === 1
+          && group.filter(entry => !entry.candidateId).length === 1;
+        if (migrationPair) continue;
+        for (const item of group) {
+          if (item.candidateId) approvals.delete(item.candidateId);
+          item.status = 'conflict'; item.error = 'Identidade/chave encontrada em mais de um manifesto; selecione uma unica origem aprovada.';
         }
-        keys.set(entry.key, entry);
-        if (entry.identity) identities.set(entry.identity, entry);
       }
       if (issues.length) for (const entry of entries) {
         if (entry.candidateId) approvals.delete(entry.candidateId);
@@ -229,10 +235,25 @@ export function createJoomlaDiscoveryService({ roots = [], legacy = null, maxFol
     });
   }
 
-  async function verify(candidate, { signal } = {}) {
+  async function verify(candidate, { signal, isCurrent } = {}) {
     const approval = approvals.get(candidate?.candidateId);
     if (!approval) throw failure('Candidato ausente ou obsoleto; execute nova descoberta.');
-    return verifyApproval(approval, signal);
+    const descriptor = await verifyApproval(approval, signal);
+    if (isCurrent && isCurrent() !== true) throw failure('Tela encerrada durante a verificação do pacote XML.', 'discovery-aborted');
+    return descriptor;
+  }
+
+  async function readManifest(candidate, { signal, isCurrent } = {}) {
+    const approval = approvals.get(candidate?.candidateId);
+    if (!approval) throw failure('Candidato ausente ou obsoleto; execute nova descoberta.');
+    const root = rootsById.get(approval.rootId);
+    return operation(signal, async (activeSignal, check) => {
+      const bytes = await read(root, approval.manifestPath, activeSignal);
+      check();
+      if (isCurrent && isCurrent() !== true) throw failure('Tela encerrada durante a leitura da prévia.', 'discovery-aborted');
+      if (await sha256(bytes) !== approval.fingerprint) throw failure('Manifesto alterado desde a descoberta; execute nova busca.');
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    });
   }
 
   async function verifyRevision(metadata, { signal } = {}) {
@@ -247,5 +268,5 @@ export function createJoomlaDiscoveryService({ roots = [], legacy = null, maxFol
     const keys = new Set((registered ?? []).map((row) => row.key));
     return (await scan(options)).filter((entry) => !keys.has(entry.key));
   }
-  return Object.freeze({ scanReport, scan, scanUnregistered, verify, verifyRevision });
+  return Object.freeze({ roots: sources, scanReport, scan, scanUnregistered, verify, verifyRevision, readManifest });
 }

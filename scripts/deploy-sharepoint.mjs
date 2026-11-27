@@ -55,6 +55,7 @@ import { packageAsset } from '../src/libraries/minijoomla/application/package-pa
 import { createSharePointFileClient } from '../../SPMIDDLE/packages/sharepoint-files/src/files.js';
 import { createAtomicExtensionKeyGuard } from '../src/libraries/minijoomla/infrastructure/spmiddle-extension-guard.js';
 import { assertJoomlaPackageAssets } from '../src/libraries/minijoomla/application/joomla-package-assets.js';
+import { createSharePointBrowserBridge } from './sharepoint-package-transport.mjs';
 
 const PROJECT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const MODERN_SCRIPT_EDITOR = '3a328f0a-99c4-4b28-95ab-fe0847f657a3';
@@ -112,57 +113,9 @@ const release = `${assets}/releases/${version}`;
 const output = join(PROJECT, 'tmp', 'deploy', version);
 mkdirSync(output, { recursive: true });
 
-async function rpc(method, params) {
-  const response = await fetch(`http://127.0.0.1:${rpcPort}/rpc`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: method, method, params }) });
-  const { result, error } = await response.json();
-  if (error || !result?.ok) throw new Error(`${method}: ${error?.message ?? result?.message}`);
-  return result.data;
-}
-const evaluate = (expression) => rpc('browser.evaluate', { sessionId: session, expression });
-
-// Funções disponíveis em toda chamada ao navegador.
-const PRELUDE = `
-if (${JSON.stringify(expectedOrigin ?? null)} && (location.origin !== ${JSON.stringify(expectedOrigin ?? null)} || !location.pathname.startsWith(${JSON.stringify(web + '/')}))) throw new Error('Sessao fora do destino de producao esperado.');
-const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
-const digest = async () => (await (await fetch(${JSON.stringify(web)} + '/_api/contextinfo', { method: 'POST', headers: { accept: 'application/json;odata=nometadata' } })).json()).FormDigestValue;
-const restUrl = (path) => {
-  if (path.startsWith('web/')) return ${JSON.stringify(web)} + '/_api/' + path;
-  let url;
-  try { url = new URL(path, location.origin); } catch { throw new Error('nextLink inválido: ' + path); }
-  // Origem divergente e inaceitável de forma incondicional: o REST serve apenas
-  // o web atual, com protocolo autorizado e sem credenciais embutidas.
-  if (url.origin !== location.origin) throw new Error('nextLink de origem divergente: ' + url.origin);
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('nextLink com protocolo nao autorizado: ' + url.protocol);
-  if (url.username !== '' || url.password !== '') throw new Error('nextLink com credenciais embutidas.');
-  const prefix = ${JSON.stringify(web)} + '/_api/';
-  const decodedPath = decodeURIComponent(url.pathname);
-  if (!decodedPath.startsWith(prefix)) throw new Error('nextLink fora do web: ' + path);
-  return url.origin + decodedPath + url.search;
-};
-const call = async (path, init = {}) => {
-  const response = await fetch(restUrl(path), { ...init, cache: 'no-store', headers: { accept: 'application/json;odata=nometadata', ...(init.method ? { 'X-RequestDigest': await digest() } : {}), ...init.headers } });
-  if (!response.ok) throw new Error(path + ' -> ' + response.status + ' ' + (await response.text()).slice(0, 300));
-  const text = await response.text();
-  return { etag: response.headers.get('etag'), body: text ? JSON.parse(text) : null };
-};`;
-// browser.evaluate devolve ok:true/data:{} quando a promessa rejeita: o erro precisa voltar como dado.
-async function browser(code) {
-  const outcome = await evaluate(`(async()=>{try { ${PRELUDE}\nreturn { value: await (async()=>{${code}\n})() }; } catch (error) { return { failure: String(error?.message ?? error) }; }\n})()`);
-  if (outcome?.failure !== undefined) throw new Error(outcome.failure);
-  if (outcome && 'value' in outcome) return outcome.value;
-  if (outcome && !Object.keys(outcome).length) return null;
-  throw new Error('Resposta inválida do navegador.');
-}
-
-function bridgeFetch(url, init = {}) {
-  return evaluate(`(async()=>{const r=await fetch(${JSON.stringify(url)},{method:${JSON.stringify(init.method ?? 'GET')},headers:${JSON.stringify(init.headers ?? {})},body:${init.body === undefined ? 'undefined' : JSON.stringify(init.body)},cache:'no-store'});const h={};for(const[k,v]of r.headers.entries())h[k]=v;return{status:r.status,headers:h,text:await r.text()}})()`).then((data) => ({
-    ok: data.status >= 200 && data.status < 300,
-    status: data.status,
-    headers: { get: (name) => data.headers[String(name).toLowerCase()] ?? null },
-    text: async () => data.text,
-    json: async () => (data.text ? JSON.parse(data.text) : null)
-  }));
-}
+const bridge = createSharePointBrowserBridge({ web, session, rpcPort, expectedOrigin });
+const browser = bridge.callInBrowser;
+const bridgeFetch = bridge.bridgeFetch;
 
 async function provision() {
   const transport = createSharePointRestClient({ webUrl: web, fetchImpl: bridgeFetch });
