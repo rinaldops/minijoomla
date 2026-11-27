@@ -12,6 +12,7 @@ export const TEST_SUITES = Object.freeze([
   ['xml-module-css-fallback.test.js', 'runXmlModuleCssFallbackTests', false, true],
   ['extension-migration-ui.test.js', 'runExtensionMigrationUiTests'],
   ['xml-module-publisher.test.js', 'runXmlModulePublisherTests'],
+  ['sharepoint-package-transport.test.js', 'runSharePointPackageTransportTests'],
   ['generic-installation-scope.test.js', 'runGenericInstallationScopeTests'],
   ['installation-view.test.js', 'runInstallationViewTests'],
   ['installation-preflight.test.js', 'runInstallationPreflightTests'],

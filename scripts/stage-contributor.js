@@ -366,6 +366,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'tests/xml-module-css-fallback.test.js',
   'tests/extension-migration-ui.test.js',
   'tests/xml-module-publisher.test.js',
+  'tests/sharepoint-package-transport.test.js',
   'tests/featured-schedule.test.js',
   'tests/final-acceptance-dom.test.js',
   'tests/image-margins.test.js',

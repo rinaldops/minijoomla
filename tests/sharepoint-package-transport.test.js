@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { createSharePointPackageTransfer } from '../scripts/sharepoint-package-transport.mjs';
+
+/*
+ * Executa o codigo REAL que tree() envia ao navegador, numa VM, com fetch/call
+ * em memoria. Em producao (27/11/2026) o SharePoint respondeu HTTP 200 com
+ * Exists=false para a base ainda inexistente, e tree() recusava a publicacao
+ * com 'Pasta do pacote inconsistente.'. So a base pode estar ausente; uma pasta
+ * interna ausente continua sendo erro.
+ */
+const WEB = '/sites/example';
+const BASE = `${WEB}/SiteAssets/minijoomla/extensions/example-module/0.2.0`;
+
+// Resultados vem de outro realm (VM): normalizar antes de comparar.
+const plain = async (promise) => JSON.parse(JSON.stringify(await promise));
+
+function transferWith(existsFor, folders = {}) {
+  return createSharePointPackageTransfer({ web: WEB, browser: async (code) => {
+    const context = vm.createContext({
+      q: (s) => "'" + String(s).replace(/'/g, "''") + "'",
+      fetch: async (url) => {
+        const path = decodeURIComponent(/decodedurl='([^']+)'/.exec(url)[1]).replace(/''/g, "'");
+        const value = existsFor(path);
+        if (value === 404) return { status: 404, ok: false, json: async () => ({}) };
+        return { status: 200, ok: true, json: async () => ({ value }) };
+      },
+      call: async (path) => {
+        const folder = decodeURIComponent(/decodedurl='([^']+)'/.exec(path)[1]).replace(/''/g, "'");
+        const kind = path.includes(')/Folders?') ? 'folders' : 'files';
+        return { body: { value: (folders[folder]?.[kind] ?? []) } };
+      },
+      Error, JSON, Array, Set, Promise, encodeURIComponent, decodeURIComponent
+    });
+    return vm.runInContext(`(async()=>{${code}\n})()`, context);
+  } });
+}
+
+export async function runSharePointPackageTransportTests() {
+  // Base inexistente respondida como 200/Exists=false: ausente, sem erro.
+  assert.deepEqual(await plain(transferWith(() => false).tree(BASE)), { exists: false, folders: [], files: [] });
+  // Base inexistente respondida como 404: tambem ausente.
+  assert.deepEqual(await plain(transferWith(() => 404).tree(BASE)), { exists: false, folders: [], files: [] });
+  // Base existente e vazia: exists true (o publicador recusa base vazia existente).
+  assert.deepEqual(await plain(transferWith(() => true).tree(BASE)), { exists: true, folders: [], files: [] });
+  // Pasta interna listada mas com Exists=false: inconsistencia, recusa.
+  const inner = `${BASE}/media`;
+  await assert.rejects(transferWith((path) => path === BASE ? true : false, { [BASE]: { folders: [{ Name: 'media', ServerRelativeUrl: inner }] } }).tree(BASE),
+    /Pasta do pacote inconsistente/);
+  console.log('ok - package transport tree(): base ausente com 200/Exists=false ou 404 e tratada como ausente; pasta interna ausente continua recusada');
+}
