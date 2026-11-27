@@ -102,7 +102,8 @@ function metadata(record) {
   if (typeof wire === 'string' && /^[\[{]/.test(wire.trim())) wire = json(wire, 'Styles');
   const envelope = wire && typeof wire === 'object' && !Array.isArray(wire) ? wire : null;
   const defs = envelope ? definitions(envelope.paramDefinitions) : definitions(record.paramDefinitionsJson);
-  if (envelope && Object.hasOwn(record, 'paramDefinitionsJson')) {
+  // Coluna legada vazia (null/''), como a ativação pela 0.17.18 deixou no tenant, não diverge: o envelope é a fonte.
+  if (envelope && record.paramDefinitionsJson !== undefined && record.paramDefinitionsJson !== null && record.paramDefinitionsJson !== '') {
     requireValue(equal(defs, definitions(record.paramDefinitionsJson)), 'Definições do registro e envelope divergem.');
   }
   return { styles: validated.styles, definitions: defs, envelope };

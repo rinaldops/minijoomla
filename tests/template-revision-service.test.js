@@ -214,6 +214,18 @@ export async function runTemplateRevisionServiceTests() {
       status(await prepare(g), 'validation-failed'); assert.equal(g.state.writes.length, 0);
     }
   });
+  await check('empty legacy ParamDefinitionsJson (null or "") defers to the envelope; a filled divergent column still fails', async () => {
+    // Estado real do registro camap-v3 no tenant (27/11/2026): envelope com paramDefinitions e coluna legada null.
+    for (const empty of [null, '']) {
+      const f = fixture(); f.state.template.paramDefinitionsJson = empty;
+      const ready = await prepare(f); status(ready, 'ready');
+      const receipt = await commit(f, ready); status(receipt, 'committed');
+      assert.equal(f.state.template.paramDefinitionsJson, empty);
+      assert.ok(!Object.hasOwn(f.state.writes[0].patch, 'paramDefinitionsJson'));
+    }
+    const g = fixture(); g.state.template.paramDefinitionsJson = '[]';
+    status(await prepare(g), 'validation-failed'); assert.equal(g.state.writes.length, 0);
+  });
   await check('foreign plans and receipts fail before I/O across service instances sharing the same ports', async () => {
     const { f, ready } = await readyFixture();
     const other = createTemplateRevisionService({
