@@ -34,6 +34,7 @@ export const TEST_SUITES = Object.freeze([
   ['template-revision-service.test.js', 'runTemplateRevisionServiceTests'],
   ['template-revision-app.test.js', 'runTemplateRevisionAppTests'],
   ['template-revision-integration.test.js', 'runTemplateRevisionIntegrationTests', true],
+  ['template-revision-composition.test.js', 'runTemplateRevisionCompositionTests', true],
   ['installed-template-params.test.js', 'runInstalledTemplateParamsTests'],
   ['installed-template-params-admin.test.js', 'runInstalledTemplateParamsAdminTests'],
   ['installed-template-params-spmiddle.test.js', 'runInstalledTemplateParamsSPMiddleTests', true],

@@ -129,6 +129,13 @@ function immutableBase(value, webUrl, revision) {
 function failure(error) {
   const reason = error instanceof RevisionError ? error.reason
     : error instanceof ValidationError || error instanceof TypeError ? 'validation-failed' : 'unavailable';
+  // A mensagem exibida permanece genérica para erros que não são de revisão
+  // (falha transitória de transporte, etc.), mas o erro original precisa ser
+  // visível para diagnóstico: sem isto, a próxima falha desse tipo é invisível.
+  // Não registra dados de registros, ETags ou URLs — só nome, mensagem e stack.
+  if (!(error instanceof RevisionError)) {
+    try { console.error(`Revisão de template falhou (${reason}): ${error?.constructor?.name ?? typeof error}`, error); } catch { /* logging never replaces the failure path */ }
+  }
   return { status: reason, reason, message: error instanceof RevisionError ? error.message : 'Falha ao verificar os dados ou dependências da revisão.' };
 }
 
