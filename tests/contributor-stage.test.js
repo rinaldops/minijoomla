@@ -30,10 +30,14 @@ async function workflow(root) {
   assert.ok(existsSync(npm), 'npm CLI must be available for the contributor command check');
   const tests = command(root, process.execPath, [npm, 'test']);
   const optional = TEST_SUITES.filter(suite => suite.requiresSPMiddle);
-  const expectedSummary = `Suites: ${TEST_SUITES.length - optional.length} passed, ${optional.length} skipped, 0 failed`;
-  assert.equal((tests.stdout.match(/^SKIP - /gm) ?? []).length, optional.length);
+  // The staged contributor tree has no tmp/, so real-parser-closure suites skip too.
+  const closure = TEST_SUITES.filter(suite => suite.requiresParserClosure);
+  const skipped = optional.length + closure.length;
+  const expectedSummary = `Suites: ${TEST_SUITES.length - skipped} passed, ${skipped} skipped, 0 failed`;
+  assert.equal((tests.stdout.match(/^SKIP - /gm) ?? []).length, skipped);
   assert.ok(tests.stdout.includes(expectedSummary), tests.stdout);
   for (const suite of optional) assert.ok(tests.stdout.includes(`SKIP - ${suite.file}: optional SPMIDDLE integration; ../SPMIDDLE is absent`));
+  for (const suite of closure) assert.ok(tests.stdout.includes(`SKIP - ${suite.file}: optional real-parser proof; tmp/step2/camap-source is absent`));
   assert.match(tests.stdout, /ok - suite runner\.test\.js/);
   console.log(`ok - selected npm test: ${expectedSummary}; real runner child also passed`);
   const syntax = command(root, process.execPath, [npm, 'run', 'check']);
