@@ -47,5 +47,27 @@ export async function runSharePointPackageTransportTests() {
   const inner = `${BASE}/media`;
   await assert.rejects(transferWith((path) => path === BASE ? true : false, { [BASE]: { folders: [{ Name: 'media', ServerRelativeUrl: inner }] } }).tree(BASE),
     /Pasta do pacote inconsistente/);
+  // ensureFolders() nunca consulta caminhos acima do web (o SharePoint responde 400).
+  const calls = [];
+  const created = new Set([WEB, `${WEB}/SiteAssets`, `${WEB}/SiteAssets/minijoomla`, `${WEB}/SiteAssets/minijoomla/extensions`, `${WEB}/SiteAssets/minijoomla/extensions/example-module`, BASE]);
+  const ensurer = createSharePointPackageTransfer({ web: WEB, browser: async (code) => {
+    const context = vm.createContext({
+      q: (s) => "'" + String(s).replace(/'/g, "''") + "'",
+      call: async (path, init = {}) => {
+        const target = decodeURIComponent(/decodedurl='([^']+)'/.exec(path)[1]).replace(/''/g, "'");
+        calls.push(target);
+        if (!target.startsWith(`${WEB}/`) && target !== WEB) throw new Error(path + ' -> 400 Server relative urls must start with SPWeb.ServerRelativeUrl');
+        if (path.includes('/Exists')) return { body: { value: created.has(target) } };
+        if (init.method === 'POST') { created.add(target); return { body: {} }; }
+        return { body: {} };
+      },
+      Error, JSON, Array, Set, Promise, String, encodeURIComponent, decodeURIComponent
+    });
+    return vm.runInContext(`(async()=>{${code}\n})()`, context);
+  } });
+  await ensurer.ensureFolders(BASE, ['media/mod_x/css/x.css', 'modules/mod_x/module.js']);
+  assert.ok(calls.every((target) => target === WEB || target.startsWith(`${WEB}/`)), 'nenhuma chamada acima do web');
+  assert.ok(created.has(`${BASE}/media/mod_x/css`) && created.has(`${BASE}/modules/mod_x`), 'pastas internas criadas');
+  console.log('ok - package transport ensureFolders(): percorre a base a partir do web e cria as pastas internas');
   console.log('ok - package transport tree(): base ausente com 200/Exists=false ou 404 e tratada como ausente; pasta interna ausente continua recusada');
 }
