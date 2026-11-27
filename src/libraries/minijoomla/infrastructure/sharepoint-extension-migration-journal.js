@@ -57,7 +57,8 @@ export function createSharePointExtensionMigrationJournal({ transport, webUrl, l
       if (current.value === null && encoded === null) { knownETag = null; return; }
       if (current.value === null) {
         const folder = `${api}/GetFolderByServerRelativePath(decodedurl='${q(`${libraryPath}/extension-migrations`)}')`;
-        try { await request(`${api}/folders/addusingpath(decodedurl='${q(`${libraryPath}/extension-migrations`)}')`, { method: 'POST', body: { __metadata: { type: 'SP.Folder' }, ServerRelativeUrl: `${libraryPath}/extension-migrations` }, headers: { 'Content-Type': 'application/json;odata=verbose' } }, op); }
+        // AddUsingPath recebe o caminho na URL e nenhum corpo: o SharePoint recusa __metadata com 400 (producao, 27/11/2026).
+        try { await request(`${api}/folders/addusingpath(decodedurl='${q(`${libraryPath}/extension-migrations`)}')`, { method: 'POST' }, op); }
         catch (error) { if (error.status !== 409) throw error; }
         op.guard();
         await request(`${folder}/Files/AddUsingPath(decodedurl='${q(`${key}.json`)}',overwrite=false)`, { method: 'POST', body: new TextEncoder().encode(encoded), headers: { 'Content-Type': 'application/json' } }, op);

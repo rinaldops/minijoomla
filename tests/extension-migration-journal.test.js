@@ -8,7 +8,8 @@ export async function runExtensionMigrationJournalTests() {
   const response = (data, status = 200) => ({ data, status, etag: value === null ? null : `"journal-${revision}"` });
   const request = async (url, options = {}) => {
     calls.push({ url, ...options });
-    if (url.includes('/folders/addusingpath')) { folder = true; return response(null, 201); }
+    // Como o SharePoint real: AddUsingPath nao aceita corpo (400 "The parameter __metadata does not exist").
+    if (url.includes('/folders/addusingpath')) { if (options.body !== undefined) throw Object.assign(new Error('The parameter __metadata does not exist in method AddUsingPath.'), { status: 400 }); folder = true; return response(null, 200); }
     if (url.includes('/GetFolderByServerRelativePath')) {
       if (options.method === 'GET' && url.endsWith('/Exists')) return response({ value: folder });
       if (options.method === 'GET' && url.includes('/Files?')) return response({ value: [] });
