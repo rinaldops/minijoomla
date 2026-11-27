@@ -70,8 +70,10 @@ function json(value, name) {
   if (typeof value !== 'string') return clone(value);
   try { return clone(JSON.parse(value)); } catch { fail('validation-failed', `${name}: JSON inválido.`); }
 }
+// Mesma definição de ETag forte do restante do host. O SharePoint devolve no cabeçalho de items(id) uma ETag opaca com
+// vírgula ("<guid>,51"), válida pela RFC 9110; listas de ETags ("a","b") já são recusadas pelas aspas internas.
 function etag(value) {
-  requireValue(typeof value === 'string' && /^"[^"\u0000-\u001f\u007f]+"$/.test(value) && !value.includes(','), 'ETag específico e forte obrigatório.');
+  requireValue(typeof value === 'string' && /^"[^"\u0000-\u001f\u007f]{1,200}"$/.test(value), 'ETag específico e forte obrigatório.');
   return value;
 }
 function tags(value) {

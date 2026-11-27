@@ -195,6 +195,25 @@ export async function runTemplateRevisionServiceTests() {
     assert.deepEqual(f.state.config, config);
     assert.equal(f.state.configWrites, 0);
   });
+  await check('SharePoint item header ETags ("<guid>,<version>") prepare, commit and roll back; ETag lists stay refused', async () => {
+    // Formato real do tenant (27/11/2026): items(id) devolve no cabeçalho "<guid>,51" e a coleção devolve "17".
+    const spTag = n => `"139996d1-2048-40ff-9ffd-5282a625dbfb,${n}"`;
+    const f = fixture(), before = copy(f.state.template);
+    f.state.templateETag = spTag(51); f.state.configETag = '"17"';
+    f.state.afterUpdate = () => { f.state.templateETag = spTag(51 + f.state.writes.length); };
+    const ready = await prepare(f); status(ready, 'ready');
+    assert.deepEqual(ready.expectedETag, { template: spTag(51), config: '"17"' });
+    const receipt = await commit(f, ready); status(receipt, 'committed');
+    assert.deepEqual(f.state.writes[0].options, { etag: spTag(51) });
+    assert.equal(receipt.rollback.postTemplate.etag, spTag(52));
+    status(await rollback(f, receipt), 'rolled-back');
+    assert.deepEqual(f.state.writes[1].options, { etag: spTag(52) });
+    assert.deepEqual(f.state.template, before);
+    for (const bad of ['"a","b"', '"a", "b"', `W/${spTag(51)}`, '""', `"${'x'.repeat(201)}"`]) {
+      const g = fixture(); g.state.templateETag = bad;
+      status(await prepare(g), 'validation-failed'); assert.equal(g.state.writes.length, 0);
+    }
+  });
   await check('foreign plans and receipts fail before I/O across service instances sharing the same ports', async () => {
     const { f, ready } = await readyFixture();
     const other = createTemplateRevisionService({
