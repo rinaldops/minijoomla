@@ -90,12 +90,15 @@ function persisted(object, field) {
   return clone(object[field], field);
 }
 
-function definitions(params) {
+// `lengths`: só o esquema de DESTINO (o XML que será gravado) exige rótulo e descrição dentro do limite. Os rótulos da
+// ORIGEM nunca são gravados — servem só ao relatório —, e um manifesto JSON antigo com rótulo longo (produção, 28/11/2026:
+// sideMargin com 218 caracteres) não tem caminho suportado de correção no painel. Nomes inseguros seguem recusados nos dois.
+function definitions(params, { lengths = true } = {}) {
   const result = normalizeParamDefinitions(params);
   const original = typeof params === 'string' && params !== '' ? JSON.parse(params) : params;
   if (Array.isArray(original)) for (const definition of original) {
     if (typeof definition.name !== 'string' || !NAME.test(definition.name)) fail('Schema contém nome inseguro; normalização silenciosa de nomes não é permitida.');
-    for (const [field, max] of [['label', 200], ['description', 500]]) {
+    if (lengths) for (const [field, max] of [['label', 200], ['description', 500]]) {
       const value = own(definition, field) ? definition[field] : null;
       if (typeof value === 'string' && value.length > max) fail('Schema contém metadados que exigiriam truncamento; corrija explicitamente.');
     }
@@ -247,7 +250,7 @@ export function planExtensionMigration(input) {
     // conferidos na origem aprovada) é responsabilidade da porta verificadora
     // usada pela tela (discovery.verify); este plano puro não a executa.
     report.pinsProvided = pinsValid;
-    const sourceParams = definitions(own(metadata, 'params') ? metadata.params : []);
+    const sourceParams = definitions(own(metadata, 'params') ? metadata.params : [], { lengths: false });
     const targetParams = definitions(descriptor.params);
     const map = own(options, 'parameterMap') ? options.parameterMap : {};
     const renames = parameterMappings(map, sourceParams, targetParams, settings);

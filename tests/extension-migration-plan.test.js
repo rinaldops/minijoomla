@@ -254,7 +254,10 @@ export async function runExtensionMigrationPlanTests() {
   const sourceBadParams = input(); sourceBadParams.extension.manifestJson = '{"params":"not a JSON list"}'; refused(sourceBadParams, /lista JSON/);
   const sourceObjectParams = input(); sourceObjectParams.extension.manifestJson = '{"params":{}}'; refused(sourceObjectParams, /lista/);
   const sourceWhitespace = input(); sourceWhitespace.extension.manifestJson = '{"params":[{"name":" message"}]}'; refused(sourceWhitespace, /nome inseguro/);
-  const sourceLongLabel = input(); sourceLongLabel.extension.manifestJson = JSON.stringify({ params: [{ name: 'message', label: 'x'.repeat(201) }] }); refused(sourceLongLabel, /truncamento/);
+  // Rótulo/descrição longos só na ORIGEM não bloqueiam (nunca são gravados; produção 28/11: sideMargin com 218); no destino seguem recusados.
+  const sourceLongLabel = input(); sourceLongLabel.extension.manifestJson = JSON.stringify({ params: [{ name: 'message', label: 'x'.repeat(201), description: 'y'.repeat(501) }] });
+  assert.equal(planExtensionMigration(sourceLongLabel).ready, true, 'source-only long metadata does not block the migration');
+  const sourceLongBadName = input(); sourceLongBadName.extension.manifestJson = JSON.stringify({ params: [{ name: ' message', label: 'x'.repeat(201) }] }); refused(sourceLongBadName, /nome inseguro/);
 
   for (const map of [[], null, { message: 1 }, { '*': 'message' }, { message: '*' }, { message: 'constructor' }, { message: 'moduleClass' }, { missing: 'message' }, { message: 'absent' }, { ' message': 'message' }]) refused(input({ parameterMap: map }), /Mapeamento|parameterMap/);
   const collisions = input({ targetXml: xml('<field name="body" />'), parameterMap: { message: 'body' } });
