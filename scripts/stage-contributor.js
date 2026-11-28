@@ -445,6 +445,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'tests/template-metadata.test.js',
   'tests/template-revision-service.test.js',
   'tests/template-revision-integration.test.js',
+  'tests/template-revision-composition.test.js',
   'src/administrator/components/com_templates/template-revision-page.js',
   'tests/template-revision-app.test.js',
   'tests/installed-template-params.test.js',

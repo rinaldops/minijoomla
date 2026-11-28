@@ -12,7 +12,7 @@ const PROJECT = fileURLToPath(new URL('../', import.meta.url));
 const CLOSURE_FILES = ['xml-module-css-fallback.test.js'];
 const OPTIONAL_FILES = [
   'admin-joomla-forms.test.js', 'admin-integrity.test.js', 'admin-extensions-service.test.js',
-  'admin-extensions-app.test.js', 'spmiddle-integration.test.js', 'template-revision-integration.test.js', 'extension-migration-composition.test.js',
+  'admin-extensions-app.test.js', 'spmiddle-integration.test.js', 'template-revision-integration.test.js', 'template-revision-composition.test.js', 'extension-migration-composition.test.js',
   'site-runtime.test.js', 'component-options-runtime.test.js',
   'schema-migration.test.js', 'entity-contracts-final.test.js', 'plugin-group-storage.test.js', 'joomla-pilot-lifecycle.test.js',
   'admin-plugins-runtime.test.js', 'provisioning-model.test.js', 'query-options-main-spmiddle.test.js',
