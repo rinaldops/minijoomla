@@ -90,9 +90,11 @@ function persisted(object, field) {
   return clone(object[field], field);
 }
 
-// `lengths`: só o esquema de DESTINO (o XML que será gravado) exige rótulo e descrição dentro do limite. Os rótulos da
-// ORIGEM nunca são gravados — servem só ao relatório —, e um manifesto JSON antigo com rótulo longo (produção, 28/11/2026:
-// sideMargin com 218 caracteres) não tem caminho suportado de correção no painel. Nomes inseguros seguem recusados nos dois.
+// `lengths`: só o esquema de DESTINO (o XML que será gravado) exige rótulo e descrição dentro do limite. As definições
+// NORMALIZADAS da origem só alimentam comparação, validação e relatório; nunca viram registro nem valor de instância. O
+// manifesto bruto da origem segue preservado sem alteração no journal e no rollback. Um manifesto JSON antigo com rótulo
+// longo (produção, 28/11/2026: sideMargin com 218 caracteres) não tem caminho suportado de correção no painel. Nomes
+// inseguros seguem recusados nos dois lados.
 function definitions(params, { lengths = true } = {}) {
   const result = normalizeParamDefinitions(params);
   const original = typeof params === 'string' && params !== '' ? JSON.parse(params) : params;

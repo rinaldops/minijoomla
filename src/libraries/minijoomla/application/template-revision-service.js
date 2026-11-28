@@ -1,4 +1,4 @@
-import { ValidationError, ownDataValue, ownEnumerableData } from '../core/contracts.js';
+import { ValidationError, ownDataValue } from '../core/contracts.js';
 import { extensionKey, sameSiteModuleUrl, templatePositions } from './extension-input.js';
 import { normalizeParamDefinitions, parseJsonObject } from './declared-params.js';
 import { readTemplateMetadata } from './template-metadata.js';
@@ -339,8 +339,13 @@ export function createTemplateRevisionService({ admin, repositories, files, webU
       // 204): null do SPMIDDLE ou envelope próprio cujo único dado é status 204.
       // Qualquer outro formato não representa o registro pós-escrita e, lido
       // aqui dentro, falha indeterminado — inclusive accessors e status textual.
+      // Envelope estrito (revisão 0.17.26): protótipo simples e exatamente UMA chave própria — `status`, dado
+      // enumerável — contando Symbols e não enumeráveis; dado oculto ou Symbol extra torna o ack indeterminado.
       const bodyless = response === null || response !== undefined && typeof response === 'object' && !Array.isArray(response)
-        && field(response, 'status') === 204 && equal(ownEnumerableData(response), { status: 204 });
+        && [Object.prototype, null].includes(Object.getPrototypeOf(response))
+        && Reflect.ownKeys(response).length === 1 && Reflect.ownKeys(response)[0] === 'status'
+        && Object.getOwnPropertyDescriptor(response, 'status').enumerable === true
+        && field(response, 'status') === 204;
       requireValue(!thrown && (bodyless || response && typeof response === 'object' && !Array.isArray(response)
         && field(response, 'status') !== 204), 'Resposta de escrita indeterminada.');
       requireValue(fresh && fresh.id === id && etag(fresh.etag) !== before.etag, 'Readback exige novo ETag.');

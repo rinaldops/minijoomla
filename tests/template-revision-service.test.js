@@ -101,6 +101,10 @@ function fixture({ legacy = false } = {}) {
         if (state.ack === 'status204') return { status: 204 };
         if (state.ack === 'throw') throw new Error('lost response');
         if (state.ack === 'getter') return Object.defineProperty({}, 'status', { get() { throw new Error('must not execute'); } });
+        // Revisão 0.17.26: envelope 204 com dado oculto ou Symbol não é bodyless.
+        if (state.ack === 'status204-hidden') return Object.defineProperty({ status: 204 }, 'error', { value: 'lost', enumerable: false });
+        if (state.ack === 'status204-symbol') return { status: 204, [Symbol('error')]: 'lost' };
+        if (state.ack === 'status204-symbol-getter') return Object.defineProperty({ status: 204 }, Symbol('error'), { get() { throw new Error('must not execute'); }, enumerable: true });
         if (state.ack === 'wrong-id') return { id: 999 };
         if (state.ack === 'partial') return { id: 7 };
         return transport(state.template, state.templateETag);
@@ -357,7 +361,7 @@ export async function runTemplateRevisionServiceTests() {
       assert.equal(f.state.writes.length, 1);
     });
   }
-  for (const ack of ['204', 'throw', 'getter', 'wrong-id']) {
+  for (const ack of ['204', 'throw', 'getter', 'wrong-id', 'status204-hidden', 'status204-symbol', 'status204-symbol-getter']) {
     await check(`postdispatch ${ack} is uncertain even with favorable GET; no replay`, async () => {
       const { f, ready } = await readyFixture(); f.state.ack = ack;
       status(await commit(f, ready), 'uncertain');
