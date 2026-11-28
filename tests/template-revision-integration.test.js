@@ -169,12 +169,17 @@ export async function runTemplateRevisionIntegrationTests() {
     assert.deepEqual(f.config(), config);
     assertTransport(await f.app.admin.templates.get(7), '"template-3"');
   });
-  for (const ack of ['null', 'throw']) await check(`rollback ${ack} after dispatch is uncertain without replay`, async () => {
+  for (const ack of ['null', 'throw']) await check(`rollback ${ack} after dispatch ${ack === 'null' ? 'is proven by the independent readback' : 'is uncertain without replay'}`, async () => {
     const f = fixture(), ready = await prepare(f); status(ready, 'ready');
     const original = structuredClone(f.template()), config = structuredClone(f.config());
     const receipt = await commit(f, ready); status(receipt, 'committed');
     f.state.ack = ack;
-    status(await rollback(f, receipt), 'uncertain');
+    // O MERGE 204 sem corpo é o formato real do tenant: o repository entrega
+    // null e quem certifica é o GET independente (rolled-back). Uma resposta
+    // perdida (throw) continua indeterminada, e em ambos o receipt não repete.
+    const undone = await rollback(f, receipt);
+    status(undone, ack === 'null' ? 'rolled-back' : 'uncertain');
+    assert.equal(undone.rollbackETag, ack === 'null' ? '"template-3"' : undefined);
     assert.equal(f.state.writes.length, 2);
     assert.deepEqual(f.state.writes[1].patch, { Version: original.Version, EntryPointUrl: original.EntryPointUrl, Styles: original.Styles });
     assert.deepEqual(f.template(), { ...original, __etag: '"template-3"' });
@@ -197,11 +202,13 @@ export async function runTemplateRevisionIntegrationTests() {
     status(await commit(f, ready), 'concurrency-conflict');
     assert.equal(f.state.requests.length, before);
   });
-  for (const ack of ['null', 'throw']) await check(`${ack} after dispatch is uncertain, no replay despite changed row`, async () => {
+  for (const ack of ['null', 'throw']) await check(`${ack} after dispatch ${ack === 'null' ? 'commits via proven readback; no replay' : 'is uncertain, no replay despite changed row'}`, async () => {
     const f = fixture(), ready = await prepare(f); status(ready, 'ready');
     const config = structuredClone(f.config()); f.state.ack = ack;
-    const result = await commit(f, ready); status(result, 'uncertain');
-    assert.equal(result.rollback, undefined);
+    const result = await commit(f, ready);
+    status(result, ack === 'null' ? 'committed' : 'uncertain');
+    if (ack === 'null') assert.equal(result.postUpdateETag, '"template-2"'); // ETag do GET independente
+    else assert.equal(result.rollback, undefined);
     assert.equal(f.template().Version, '1.0.1');
     assert.equal(f.state.writes.length, 1);
     assert.deepEqual(f.config(), config);

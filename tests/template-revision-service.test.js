@@ -214,6 +214,52 @@ export async function runTemplateRevisionServiceTests() {
       status(await prepare(g), 'validation-failed'); assert.equal(g.state.writes.length, 0);
     }
   });
+  await check('SharePoint MERGE real: ack 204 sem corpo com ETag de cabecalho com virgula e readback independente aplicam a revisao', async () => {
+    // Formato real do tenant (28/11/2026): o MERGE de item responde 204 sem corpo
+    // (a ETag nova so existe no cabecalho), items(id) devolve a ETag com virgula
+    // ("<guid>,52") e o data-core do SPMIDDLE entrega esse ack como null
+    // (result(null, response) descarta o envelope com status/ETag). Sem a
+    // correcao este caminho terminava "Escrita/readback indeterminado" nas duas
+    // trocas reais (0.20.38->39 e 0.20.39->40) apesar do readback provar o plano.
+    const spTag = n => `"139996d1-2048-40ff-9ffd-5282a625dbfb,${n}"`;
+    const configTag = '"97d45324-1234-4000-8000-000000000000,17"';
+    const f = fixture(), before = copy(f.state.template), config = copy(f.state.config);
+    f.state.templateETag = spTag(51);
+    f.state.configETag = configTag;
+    f.state.ack = 'null'; // 204 sem corpo: o repository entrega null, sem status/ETag do cabecalho
+    f.state.afterUpdate = () => { f.state.templateETag = spTag(51 + f.state.writes.length); };
+    const ready = await prepare(f); status(ready, 'ready');
+    assert.deepEqual(ready.expectedETag, { template: spTag(51), config: configTag });
+    const receipt = await commit(f, ready); status(receipt, 'committed');
+    assert.deepEqual(f.state.writes[0].options, { etag: spTag(51) });
+    assert.equal(receipt.postUpdateETag, spTag(52)); // a ETag do GET seguinte, nao do ack
+    assert.equal(receipt.rollback.postUpdateETag, spTag(52));
+    assert.deepEqual(receipt.rollback.postTemplate, { ...before, ...ready.plan.after, etag: spTag(52) });
+    assert.deepEqual(f.state.template, { ...before, ...ready.plan.after });
+    assert.deepEqual(f.state.config, config);
+    assert.equal(f.state.configWrites, 0);
+    const undone = await rollback(f, receipt); status(undone, 'rolled-back');
+    assert.equal(undone.rollbackETag, spTag(53));
+    assert.deepEqual(f.state.template, before);
+    assert.equal(f.state.configWrites, 0);
+  });
+  await check('ack 204 sem corpo permanece indeterminado quando a releitura diverge, quando o GET falha e quando a ETag nao muda', async () => {
+    // A garantia nao afrouxa: o ack bodyless so abre caminho para o readback;
+    // quem certifica e sempre a releitura independente provando o plano.
+    const spTag = n => `"139996d1-2048-40ff-9ffd-5282a625dbfb,${n}"`;
+    for (const scenario of ['readback-diverge', 'get-failure', 'etag-unchanged']) {
+      const f = fixture();
+      f.state.templateETag = spTag(51);
+      f.state.ack = 'null';
+      if (scenario === 'readback-diverge') f.state.afterUpdate = () => { f.state.template.enabled = true; f.state.templateETag = spTag(51 + f.state.writes.length); };
+      if (scenario === 'get-failure') f.state.afterUpdate = () => { f.state.beforeTemplateRead = () => { throw new Error('GET unavailable'); }; f.state.templateETag = spTag(51 + f.state.writes.length); };
+      if (scenario === 'etag-unchanged') f.state.afterUpdate = () => { f.state.templateETag = spTag(51); };
+      const ready = await prepare(f); status(ready, 'ready');
+      status(await commit(f, ready), 'uncertain');
+      status(await commit(f, ready), 'concurrency-conflict');
+      assert.equal(f.state.writes.length, 1);
+    }
+  });
   await check('empty legacy ParamDefinitionsJson (null or "") defers to the envelope; a filled divergent column still fails', async () => {
     // Estado real do registro camap-v3 no tenant (27/11/2026): envelope com paramDefinitions e coluna legada null.
     for (const empty of [null, '']) {
@@ -299,7 +345,19 @@ export async function runTemplateRevisionServiceTests() {
       assert.equal(f.state.writes.length, 0);
     });
   }
-  for (const ack of ['null', '204', 'status204', 'throw', 'getter', 'wrong-id']) {
+  for (const ack of ['null', 'status204']) {
+    await check(`postdispatch bodyless ack ${ack} (formato real do MERGE 204) commits via readback provado`, async () => {
+      const { f, ready } = await readyFixture(); f.state.ack = ack;
+      const receipt = await commit(f, ready);
+      status(receipt, 'committed');
+      assert.equal(f.state.template.version, '1.0.1');
+      assert.equal(f.state.writes.length, 1);
+      assert.equal(receipt.postUpdateETag, '"template-2"');
+      status(await commit(f, ready), 'concurrency-conflict');
+      assert.equal(f.state.writes.length, 1);
+    });
+  }
+  for (const ack of ['204', 'throw', 'getter', 'wrong-id']) {
     await check(`postdispatch ${ack} is uncertain even with favorable GET; no replay`, async () => {
       const { f, ready } = await readyFixture(); f.state.ack = ack;
       status(await commit(f, ready), 'uncertain');
@@ -342,13 +400,26 @@ export async function runTemplateRevisionServiceTests() {
       assert.equal(f.state.writes.length, 1);
     });
   }
-  await check('uncertain rollback is consumed; favorable readback does not permit replay', async () => {
-    const { f, ready } = await readyFixture(); const receipt = await commit(f, ready);
-    f.state.ack = 'null';
-    status(await rollback(f, receipt), 'uncertain');
-    assert.equal(f.state.template.version, '1.0.0');
-    status(await rollback(f, receipt), 'concurrency-conflict');
-    assert.equal(f.state.writes.length, 2);
+  await check('rollback with bodyless ack commits via proven readback; uncertain rollback still consumed without replay', async () => {
+    // O rollback real no tenant sofre do mesmo formato: MERGE 204 sem corpo.
+    // Com o readback provando o snapshot original, o rollback conclui.
+    { const { f, ready } = await readyFixture(); const receipt = await commit(f, ready);
+      f.state.ack = 'null';
+      const undone = await rollback(f, receipt); status(undone, 'rolled-back');
+      assert.equal(undone.rollbackETag, '"template-3"');
+      assert.equal(f.state.template.version, '1.0.0');
+      assert.equal(f.state.writes.length, 2);
+      status(await rollback(f, receipt), 'concurrency-conflict');
+      assert.equal(f.state.writes.length, 2);
+    }
+    // Resposta perdida (throw) apos dispatch continua indeterminada.
+    { const { f, ready } = await readyFixture(); const receipt = await commit(f, ready);
+      f.state.ack = 'throw';
+      status(await rollback(f, receipt), 'uncertain');
+      assert.equal(f.state.template.version, '1.0.0');
+      status(await rollback(f, receipt), 'concurrency-conflict');
+      assert.equal(f.state.writes.length, 2);
+    }
   });
   const invalidCandidates = [
     ['missing-pin', f => { delete f.candidate.inventoryHash; }],
@@ -545,7 +616,7 @@ export async function runTemplateRevisionServiceTests() {
     for (let n = 0; n < 16; n++) { const ready = await prepare(f); status(ready, 'ready'); pending.push(ready); }
     const receipt = await commit(f, pending[0]); status(receipt, 'committed');
     status(await prepare(f), 'unavailable');
-    f.state.ack = 'null';
+    f.state.ack = 'throw'; // resposta perdida: indeterminado mesmo com readback favorável
     status(await rollback(f, receipt), 'uncertain');
     status(await rollback(f, receipt), 'concurrency-conflict');
     status(await prepare(f), 'ready');

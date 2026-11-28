@@ -1,4 +1,4 @@
-import { ValidationError, ownDataValue } from '../core/contracts.js';
+import { ValidationError, ownDataValue, ownEnumerableData } from '../core/contracts.js';
 import { extensionKey, sameSiteModuleUrl, templatePositions } from './extension-input.js';
 import { normalizeParamDefinitions, parseJsonObject } from './declared-params.js';
 import { readTemplateMetadata } from './template-metadata.js';
@@ -315,8 +315,16 @@ export function createTemplateRevisionService({ admin, repositories, files, webU
     finally { if (reserved) preparing--; }
   }
 
-  // Once dispatch starts, ALL failures (including null/204 or lost responses)
-  // are indeterminate, regardless of a favorable readback. No automatic replay.
+  // Correção do readback indeterminado (defeito real de 27–28/11/2026): o MERGE
+  // de item do SharePoint responde 204 SEM corpo — a ETag nova só existe no
+  // cabeçalho — e o data-core do SPMIDDLE entrega esse ack como null
+  // (result(null, response) descarta o envelope com status/ETag). Tratar o ack
+  // bodyless como resposta perdida condenava TODO commit real do tenant a
+  // "Escrita/readback indeterminado". O ack bodyless é apenas inconclusivo: quem
+  // certifica é sempre a releitura independente, que precisa provar que o
+  // registro é o plano (ETag nova + campos exatos do patch + SiteConfig intacto).
+  // Resposta perdida (throw), ack fora de formato ou apontando para outro
+  // registro continuam indeterminados, sem replay automático.
   async function write(id, patch, before, expected, isCurrent, onDispatch) {
     await freshRows(id, { template: before, siteConfig: expected.siteConfig }, isCurrent);
     checkCurrent(isCurrent);
@@ -327,11 +335,17 @@ export function createTemplateRevisionService({ admin, repositories, files, webU
     catch (error) { thrown = error; }
     try { fresh = recordSnapshot(await admin.templates.get(id)); } catch (error) { thrown = error; }
     try {
-      requireValue(!thrown && response && typeof response === 'object' && !Array.isArray(response)
-        && field(response, 'status') !== 204, 'Resposta de escrita indeterminada.');
+      // Ack conclusivo: registro devolvido (200 com corpo). Ack bodyless (MERGE
+      // 204): null do SPMIDDLE ou envelope próprio cujo único dado é status 204.
+      // Qualquer outro formato não representa o registro pós-escrita e, lido
+      // aqui dentro, falha indeterminado — inclusive accessors e status textual.
+      const bodyless = response === null || response !== undefined && typeof response === 'object' && !Array.isArray(response)
+        && field(response, 'status') === 204 && equal(ownEnumerableData(response), { status: 204 });
+      requireValue(!thrown && (bodyless || response && typeof response === 'object' && !Array.isArray(response)
+        && field(response, 'status') !== 204), 'Resposta de escrita indeterminada.');
       requireValue(fresh && fresh.id === id && etag(fresh.etag) !== before.etag, 'Readback exige novo ETag.');
       requireValue(equal(fresh, replaceRelease(before, patch, fresh.etag)), 'Readback alterou campos além do patch ou não confirma revisão.');
-      if (field(response, 'id') !== undefined) requireValue(field(response, 'id') === id, 'Resposta aponta para outro registro.');
+      if (response !== null && field(response, 'id') !== undefined) requireValue(field(response, 'id') === id, 'Resposta aponta para outro registro.');
       const config = recordSnapshot(await admin.siteConfig.get());
       requireValue(equal(config, expected.siteConfig), 'SiteConfig mudou após dispatch (sem transação cross-list).');
       checkCurrent(isCurrent);

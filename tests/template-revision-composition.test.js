@@ -39,7 +39,7 @@ function fixture({ failDownloadsAfter = Infinity } = {}) {
     Styles: JSON.stringify({
       format: 'minijoomla-template-metadata-v1', styles: [`${OLD}theme.css`],
       paramDefinitions: defs, future: { opaque: ['retain', 2] }
-    }), __etag: '"template-1"'
+    }), __etag: '"139996d1-2048-40ff-9ffd-5282a625dbfb,51"'
   });
   tables.get('siteConfig').set(1, {
     Id: 1, Title: 'config', TemplateKey: 'sample-template',
@@ -61,7 +61,7 @@ function fixture({ failDownloadsAfter = Infinity } = {}) {
   files.set(`${BASE}inventory.json`, encode(inventory));
   const candidate = { baseUrl: BASE, manifestPath: 'manifest.json', inventoryPath: 'inventory.json', inventoryHash: hash(files.get(`${BASE}inventory.json`)) };
 
-  const state = { requests: [], downloads: 0 };
+  const state = { requests: [], downloads: 0, writes: 0 };
   const response = (data, etag = null, code = 200) => ({ data: structuredClone(data), etag, status: code });
   const transport = { webUrl: WEB, async request(path, request = {}) {
     const method = request.method ?? 'GET';
@@ -84,7 +84,16 @@ function fixture({ failDownloadsAfter = Infinity } = {}) {
     assert.ok(table, `Unexpected memory list ${name}`);
     const id = Number(/\/items\((\d+)\)(?:\?|$)/.exec(path)?.[1]);
     if (method === 'GET') return id ? response(table.get(id), table.get(id)?.__etag) : response({ value: [...table.values()] });
-    throw new Error(`Unexpected ${method} ${path}: prepare is read-only`);
+    // MERGE real do tenant (28/11/2026): 204 SEM corpo; a ETag nova só no cabeçalho.
+    assert.equal(method, 'MERGE', 'prepare é read-only; só o commit envia MERGE');
+    assert.equal(name, 'templates'); assert.equal(id, 7);
+    const previous = table.get(id);
+    assert.equal(request.etag, previous.__etag);
+    assert.deepEqual(Object.keys(request.body).sort(), ['EntryPointUrl', 'Styles', 'Version']);
+    state.writes++;
+    const tag = `"139996d1-2048-40ff-9ffd-5282a625dbfb,${51 + state.writes}"`;
+    table.set(id, { ...previous, ...structuredClone(request.body), __etag: tag });
+    return response(null, tag, 204);
   } };
   const makePort = webUrl => createSharePointTemplateRevisionFiles({ webUrl,
     fileClient: createSharePointFileClient({ transport: toSharePointFileTransport(transport), libraryPath: webUrl }) });
@@ -139,11 +148,41 @@ export async function runTemplateRevisionCompositionTests() {
     assert.ok(String(errorArg.stack).includes('network dropped mid-prepare'), 'stack do erro original deve estar presente');
     // Nesta fixture o erro não carrega as ETags do registro; o log não as acrescenta.
     const logged = `${firstArg} ${errorArg.message} ${errorArg.stack ?? ''}`;
-    assert.equal(logged.includes('"template-1"'), false);
+    assert.equal(logged.includes('139996d1-2048-40ff-9ffd-5282a625dbfb'), false);
     assert.equal(logged.includes('"config-1"'), false);
     // Nenhuma escrita aconteceu: prepare é somente leitura mesmo com falha.
     assert.equal(f.state.requests.some(r => r.method !== 'GET'), false);
   });
 
-  console.log(`ok - template revision composition: composicao real do painel, falha transitória de transporte visível no diagnóstico sem alterar a mensagem do usuário (${checks} checks)`);
+  await check('composicao real do painel: MERGE 204 sem corpo + GET independente com ETag com virgula aplicam a revisao (defeito 0.20.38-40)', async () => {
+    // Reproducao integral do caminho real do "Aplicar revisao" no painel: o
+    // transporte responde ao MERGE com 204 sem corpo (a ETag nova so no
+    // cabeçalho), o data-core entrega null ao servico e o proximo
+    // GET items(7) devolve o registro com a ETag do cabeçalho "<guid>,52".
+    // Sem a correcao, este exato caminho terminava "Escrita/readback
+    // indeterminado" nas duas trocas reais de 27-28/11 mesmo gravando o plano.
+    const spTag = n => `"139996d1-2048-40ff-9ffd-5282a625dbfb,${n}"`;
+    const f = fixture();
+    const ready = await f.app.templateRevision.prepare({ templateId: 7, candidate: f.candidate });
+    status(ready, 'ready');
+    assert.equal(ready.expectedETag.template, spTag(51), 'ETag do registro no formato real do tenant');
+    assert.equal(ready.expectedETag.config, '"config-1"');
+    const receipt = await f.app.templateRevision.commit({ plan: ready.plan, expectedETag: ready.expectedETag, confirm: true });
+    status(receipt, 'committed');
+    assert.equal(f.state.writes, 1, 'exatamente um MERGE no item 7');
+    assert.equal(receipt.postUpdateETag, spTag(52), 'a ETag confirmada vem do GET independente, nao do ack 204');
+    assert.equal(receipt.rollback.postUpdateETag, spTag(52));
+    assert.equal(receipt.rollback.expectedETag.template, spTag(52));
+    // Replay do plano consumido segue proibido.
+    status(await f.app.templateRevision.commit({ plan: ready.plan, expectedETag: ready.expectedETag, confirm: true }), 'concurrency-conflict');
+    assert.equal(f.state.writes, 1);
+    // Readback final do registro: o plano gravado exatamente (os tres campos do patch).
+    const after = await f.app.admin.templates.get(7);
+    assert.equal(after.version, '1.0.1');
+    assert.equal(after.entryPointUrl, `${BASE}index.js`);
+    assert.equal(JSON.parse(after.styles).styles[0], `${BASE}theme.css`);
+    assert.equal(after.etag, spTag(52));
+  });
+
+  console.log(`ok - template revision composition: composicao real do painel, falha transitória de transporte visível no diagnóstico, MERGE 204 real aplicado pela releitura (${checks} checks)`);
 }

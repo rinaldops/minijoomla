@@ -213,9 +213,13 @@ faz **uma** escrita de
 Não altera `MiniJoomlaSiteConfig`, posições, parâmetros, enabled, key ou outras
 listas. O patch preserva o metadata do envelope `Styles`; não reconstrói nem
 descarta chaves futuras. Após a escrita, o readback do registro e de seu novo
-ETag é obrigatório, mas `null`, `204`, timeout ou erro depois do dispatch da
-escrita permanece `uncertain` e não pode ser repetido automaticamente, mesmo
-que um readback pareça favorável. O retorno confirmado é
+ETag é obrigatório. O MERGE real do SharePoint responde 204 sem corpo e o
+data-core do SPMIDDLE entrega esse ack como `null`: nesse formato o resultado só é
+`committed` quando a releitura independente provar o registro é o plano (ETag
+nova, campos exatos do patch, SiteConfig intacto). Timeout, erro, resposta
+perdida ou ack fora de formato depois do dispatch permanece `uncertain` e não
+pode ser repetido automaticamente, mesmo que um readback pareça favorável. O
+retorno confirmado é
 `{ status: 'committed', plan, committedAt, postUpdateETag, rollback }`.
 
 `rollback({ rollback, confirm: true, expectedETag: { template, config }, isCurrent })`
@@ -223,10 +227,12 @@ somente pode restaurar o snapshot de uma revisão própria. Deve reler o registr
 comparar o ETag do commit (`template`), id/key e os bytes/URLs atuais; divergência
 bloqueia a operação. O rollback também é um PATCH seletivo exclusivo do
 registro, restaurando o wire bruto legacy de `Styles` e sem escrita de SiteConfig.
-Nunca usar ETag `*`. Como não existe transação cross-list, `null`, `204`, timeout
-ou erro depois do dispatch permanece `uncertain`, sem retry automático, ainda que
-um readback posterior pareça favorável; exige leitura/decisão explícita antes de
-qualquer ação.
+Nunca usar ETag `*`. Como não existe transação cross-list, o rollback segue a
+mesma regra do commit: o ack bodyless (`null`, MERGE 204 real) só vira
+`rolled-back` quando a releitura provar o snapshot restaurado; timeout, erro ou
+resposta perdida depois do dispatch permanece `uncertain`, sem retry automático,
+ainda que um readback posterior pareça favorável; exige leitura/decisão explícita
+antes de qualquer ação.
 
 Operações retornam resultados estruturados, sem transformar falhas em sucesso:
 

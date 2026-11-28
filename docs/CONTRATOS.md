@@ -210,9 +210,13 @@ faz exatamente uma chamada
 `repositories.templates.update(id, { version, entryPointUrl, styles }, { etag: template })`.
 O PATCH mantém `id`, `key`, `enabled`, `positions` e metadata; preserva o
 envelope `Styles` e suas chaves futuras, não altera SiteConfig nem outras listas.
-O serviço deve fazer readback obrigatório. Porém `null`, `204`, timeout ou erro
-após dispatch é sempre `uncertain`, sem retry, mesmo se o readback posterior
-parecer favorável. O retorno confirmado é
+O serviço deve fazer readback obrigatório. O MERGE real do SharePoint responde
+204 sem corpo (a ETag nova só no cabeçalho) e o data-core do SPMIDDLE entrega
+esse ack como `null`: nesse formato, quem certifica é a releitura independente —
+ela precisa provar ETag nova, os campos exatos do patch e SiteConfig intacto para
+retornar `committed`. Timeout, resposta perdida (erro), ack fora de formato ou
+apontando para outro registro após dispatch é sempre `uncertain`, sem retry, mesmo
+se o readback posterior parecer favorável. O retorno confirmado é
 `{ status: 'committed', plan, committedAt, postUpdateETag, rollback }`.
 
 **Rollback (snapshot próprio).**
@@ -222,13 +226,15 @@ somente restaura a revisão registrada no snapshot do próprio commit. Revalida
 ETag fresco do template, id/key e bytes/URLs atuais; um concorrente, asset
 substituído ou URL divergente bloqueia. Usa PATCH seletivo exclusivo do template,
 restaura o wire bruto legacy de `Styles`, não escreve SiteConfig e não usa ETag
-wildcard. `null`, `204`, timeout ou erro após dispatch é sempre `uncertain`, sem
-retry mesmo com readback favorável. O sucesso é `status: 'rolled-back'`.
+wildcard. O mesmo ack bodyless do commit (`null` do MERGE 204 real) é certificado
+pela releitura; timeout, erro ou perda de resposta após dispatch é sempre
+`uncertain`, sem retry. O sucesso é `status: 'rolled-back'`.
 
-Não há transação cross-list. Resultado 204 sem readback, timeout ou perda da
-resposta após a escrita é `status: 'uncertain'`; não se faz retry automático nem
-se presume se a escrita ocorreu. É necessária leitura/decisão explícita antes de
-qualquer nova mutação. `isCurrent` interrompe antes da próxima escrita.
+Não há transação cross-list. Timeout, erro ou perda da resposta após a escrita é
+`status: 'uncertain'`; não se faz retry automático nem se presume se a escrita
+ocorreu. Ack 204 sem corpo não presume nada sozinho: só a releitura que prova o
+registro converte o resultado em sucesso. É necessária leitura/decisão explícita
+antes de qualquer nova mutação. `isCurrent` interrompe antes da próxima escrita.
 
 #### Retenção operacional da sessão
 
