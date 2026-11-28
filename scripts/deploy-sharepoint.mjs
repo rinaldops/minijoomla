@@ -296,7 +296,12 @@ async function upload(files) {
       const node = 'web/GetFolderByServerRelativePath(decodedurl=' + q(folder) + ')/Exists';
       if (!(await call(node)).body.value) await call('web/folders/addusingpath(decodedurl=' + q(folder) + ')', { method: 'POST' });
     }
-    for (const folder of ${JSON.stringify([release, ...folders.map((folder) => `${release}/${folder}`)])}) await call('web/folders/addusingpath(decodedurl=' + q(folder) + ')', { method: 'POST' });
+    // Idempotente: o FIORI repete a expressão por CDP quando o evaluate do Playwright lança, e a 2ª execução achava as
+    // pastas já criadas (400 "already exists"). A imutabilidade continua garantida pela recusa de release existente
+    // antes de qualquer escrita e pelos uploads com overwrite=false.
+    for (const folder of ${JSON.stringify([release, ...folders.map((folder) => `${release}/${folder}`)])}) {
+      if (!(await call('web/GetFolderByServerRelativePath(decodedurl=' + q(folder) + ')/Exists')).body.value) await call('web/folders/addusingpath(decodedurl=' + q(folder) + ')', { method: 'POST' });
+    }
     return true;`);
   for (let i = 0; i < files.length; i += 8) {
     const chunk = files.slice(i, i + 8).map(({ path, name }) => {
