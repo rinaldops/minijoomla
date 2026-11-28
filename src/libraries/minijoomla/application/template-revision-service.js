@@ -132,7 +132,8 @@ function failure(error) {
   // A mensagem exibida permanece genérica para erros que não são de revisão
   // (falha transitória de transporte, etc.), mas o erro original precisa ser
   // visível para diagnóstico: sem isto, a próxima falha desse tipo é invisível.
-  // Não registra dados de registros, ETags ou URLs — só nome, mensagem e stack.
+  // Registra o erro original completo só no console local do administrador
+  // (pode conter caminho REST); nada é enviado a servidor nem à tela.
   if (!(error instanceof RevisionError)) {
     try { console.error(`Revisão de template falhou (${reason}): ${error?.constructor?.name ?? typeof error}`, error); } catch { /* logging never replaces the failure path */ }
   }

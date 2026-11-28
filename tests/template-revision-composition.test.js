@@ -14,8 +14,8 @@ import { createSharePointFileClient } from '../../SPMIDDLE/packages/sharepoint-f
  * (createMiniJoomlaAdminApp + port do host: createSharePointTemplateRevisionFiles)
  * sobre transporte em memoria fiel ao SharePoint REST e injeta exatamente essa
  * falha transitória durante o prepare. Sem o diagnostico no failure(), o erro
- * original é invisível (o teste falha); com ele, console.error registra nome,
- * mensagem e stack do erro original sem dados de registros/ETags/URLs, e a
+ * original é invisível (o teste falha); com ele, console.error registra o erro
+ * original completo no console local (sem sanitização garantida), e a
  * mensagem exibida ao usuario permanece inalterada.
  */
 const WEB = '/teams/revision-composition';
@@ -137,7 +137,7 @@ export async function runTemplateRevisionCompositionTests() {
     assert.equal(errorArg.message, 'network dropped mid-prepare');
     assert.equal(errorArg.constructor.name, 'Error');
     assert.ok(String(errorArg.stack).includes('network dropped mid-prepare'), 'stack do erro original deve estar presente');
-    // Sem dados sensíveis: nada de ETag, caminhos de registro ou URLs de registro.
+    // Nesta fixture o erro não carrega as ETags do registro; o log não as acrescenta.
     const logged = `${firstArg} ${errorArg.message} ${errorArg.stack ?? ''}`;
     assert.equal(logged.includes('"template-1"'), false);
     assert.equal(logged.includes('"config-1"'), false);
