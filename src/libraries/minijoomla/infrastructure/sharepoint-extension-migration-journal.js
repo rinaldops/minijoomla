@@ -57,9 +57,16 @@ export function createSharePointExtensionMigrationJournal({ transport, webUrl, l
       if (current.value === null && encoded === null) { knownETag = null; return; }
       if (current.value === null) {
         const folder = `${api}/GetFolderByServerRelativePath(decodedurl='${q(`${libraryPath}/extension-migrations`)}')`;
+        // Pasta existente (a partir do 2o modulo migrado): o SharePoint responde 400 "already exists" ao AddUsingPath
+        // (producao, 28/11/2026), entao a pasta so e criada quando falta.
+        let folderExists = false;
+        try { const probe = await request(`${folder}/Exists`, { method: 'GET' }, op); const found = probe.data?.d ?? probe.data; folderExists = found?.Exists === true || found?.value === true; }
+        catch (error) { if (error.status !== 404) throw error; }
         // AddUsingPath recebe o caminho na URL e nenhum corpo: o SharePoint recusa __metadata com 400 (producao, 27/11/2026).
-        try { await request(`${api}/folders/addusingpath(decodedurl='${q(`${libraryPath}/extension-migrations`)}')`, { method: 'POST' }, op); }
-        catch (error) { if (error.status !== 409) throw error; }
+        if (!folderExists) {
+          try { await request(`${api}/folders/addusingpath(decodedurl='${q(`${libraryPath}/extension-migrations`)}')`, { method: 'POST' }, op); }
+          catch (error) { if (error.status !== 409) throw error; }
+        }
         op.guard();
         await request(`${folder}/Files/AddUsingPath(decodedurl='${q(`${key}.json`)}',overwrite=false)`, { method: 'POST', body: new TextEncoder().encode(encoded), headers: { 'Content-Type': 'application/json' } }, op);
       } else {

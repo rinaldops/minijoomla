@@ -9,7 +9,7 @@ export async function runExtensionMigrationJournalTests() {
   const request = async (url, options = {}) => {
     calls.push({ url, ...options });
     // Como o SharePoint real: AddUsingPath nao aceita corpo (400 "The parameter __metadata does not exist").
-    if (url.includes('/folders/addusingpath')) { if (options.body !== undefined) throw Object.assign(new Error('The parameter __metadata does not exist in method AddUsingPath.'), { status: 400 }); folder = true; return response(null, 200); }
+    if (url.includes('/folders/addusingpath')) { if (options.body !== undefined) throw Object.assign(new Error('The parameter __metadata does not exist in method AddUsingPath.'), { status: 400 }); if (folder) throw Object.assign(new Error('A file or folder with the name extension-migrations already exists.'), { status: 400 }); folder = true; return response(null, 200); }
     if (url.includes('/GetFolderByServerRelativePath')) {
       if (options.method === 'GET' && url.endsWith('/Exists')) return response({ value: folder });
       if (options.method === 'GET' && url.includes('/Files?')) return response({ value: [] });
@@ -46,5 +46,12 @@ export async function runExtensionMigrationJournalTests() {
   await assert.rejects(cancelled.write({ schemaVersion: 1 }), /encerrada/);
   assert.equal(calls.length, callCount, 'isCurrent=false is checked before any transport request');
   assert.ok(calls.every(call => call.cache === 'no-store' || call.url.startsWith('/_api/web/')));
+  // 2o modulo migrado (producao, 28/11/2026): a pasta ja existe e o AddUsingPath responderia 400; so cria quando falta.
+  value = null; revision += 1;
+  const second = createSharePointExtensionMigrationJournal({ transport, webUrl: web, libraryPath, key: 'example.module', mutationTransportFactory: factory });
+  const before = calls.length;
+  await second.write({ schemaVersion: 1, status: 'partial' });
+  assert.deepEqual(await second.read(), { schemaVersion: 1, status: 'partial' });
+  assert.ok(!calls.slice(before).some(call => call.url.includes('/folders/addusingpath')), 'pasta existente nao e recriada');
   console.log('extension migration journal: ETag, readback, criação exclusiva e abandono aprovados');
 }
