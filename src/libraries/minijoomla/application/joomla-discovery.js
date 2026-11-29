@@ -16,12 +16,9 @@ const payload = (response) => response?.data ?? response;
 /* Comparacao numerica de versao semver-like (0.9.0 < 0.10.0 < 1.0.0); null
  * quando o texto nao tem a forma x.y.z de tres inteiros. */
 function semanticVersion(value) {
-  if (typeof value !== 'string') return null;
-  const parts = value.split('.');
-  if (parts.length !== 3) return null;
-  const numbers = parts.map(Number);
-  if (!numbers.every((part) => Number.isInteger(part) && part >= 0)) return null;
-  return numbers;
+  // Estrito: `1..0`, ` 1.0.0` ou `1.0.0-rc` nao sao x.y.z (Number('') seria 0).
+  if (typeof value !== 'string' || !/^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(value)) return null;
+  return value.split('.').map(Number);
 }
 
 function compareSemanticVersions(left, right) {

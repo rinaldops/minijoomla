@@ -447,7 +447,15 @@ export async function runJoomlaParamCompatTests() {
     const pair = await pairDiscovery.scanReport();
     assert.equal(pair.entries.filter((entry) => entry.status === 'conflict').length, 0, 'par legado + XML segue sem conflito');
     assert.equal(pair.superseded.length, 0);
-    console.log('ok - param compat: três versões elegem a maior (0.10.0 > 0.3.0 > 0.2.0); iguais, misto e par legado+XML mantêm o comportamento atual');
+    // Versão fora de x.y.z estrito (o manifesto aceita qualquer texto): conflito, nunca evolução.
+    // `0..3` passaria como 0.0.3 numa leitura frouxa (Number('') === 0).
+    for (const odd of ['0..3', '0.3.0-rc']) {
+      const oddPack = await missionPackage(`odd-${odd}`, MISSION_XML_020.replace('<version>0.2.0</version>', `<version>${odd}</version>`));
+      const oddScan = await createJoomlaDiscoveryService({ roots: [sameA.root, oddPack.root] }).scanReport();
+      assert.ok(oddScan.entries.length === 2 && oddScan.entries.every((entry) => entry.status === 'conflict'), `versão ${odd} não é evolução x.y.z`);
+      assert.equal(oddScan.superseded.length, 0);
+    }
+    console.log('ok - param compat: três versões elegem a maior (0.10.0 > 0.3.0 > 0.2.0); iguais, misto, par legado+XML e versão fora de x.y.z mantêm o comportamento atual');
   }
 
   console.log('ok - evolução compatível de parâmetros: Missão real 0.2.0 -> 0.3.0 -> rollback, bloqueios preservados, acréscimos/remoções/equivalência editor e evolução de versão entre raízes XML');
