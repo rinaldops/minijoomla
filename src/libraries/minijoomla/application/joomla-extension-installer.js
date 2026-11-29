@@ -21,18 +21,42 @@ function requireIdentity(row, descriptor) {
   if (row.type !== descriptor.type || row.key !== descriptor.key || (old?.identity && old.identity !== descriptor.identity)) throw new ValidationError('Atualizacao nao pode mudar a identidade instalada.');
 }
 
-function validationContract(params) {
+// `textarea` e `editor` persistem o mesmo dado: texto limitado por
+// maxLength (o HTML do editor e sanitizado na exibicao, nao no contrato).
+const INTERCHANGEABLE_TYPES = new Map([['textarea', 'editor'], ['editor', 'textarea']]);
+
+function comparableContract(definition) {
+  // Mesmo contrato de validacao de sempre: dados, sem metadados de
+  // exibicao (label/description), com as opcoes reduzidas aos valores.
+  const { label: _label, description: _description, options, ...rest } = definition;
   const canonical = (value) => Array.isArray(value) ? value.map(canonical)
     : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])])) : value;
-  return JSON.stringify(normalizeParamDefinitions(params).map(({ label: _label, description: _description, options, ...definition }) =>
-    canonical({ ...definition, ...(options ? { options: options.map((option) => option.value) } : {}) }))
-    .sort((left, right) => left.name.localeCompare(right.name)));
+  return JSON.stringify(canonical({ ...rest, ...(options ? { options: options.map((option) => option.value) } : {}) }));
 }
 
 function requireCompatibleParams(row, descriptor) {
   // SharePoint has no transaction spanning extensions and their instances.
-  // Identical validation contracts keep in-flight old-schema saves valid too.
-  if (validationContract(metadata(row).params ?? []) !== validationContract(descriptor.params)) throw new ValidationError('Mudanca no contrato de parametros requer migracao assistida; atualizacao automatica bloqueada.');
+  // Compatible (not identical) validation contracts keep in-flight
+  // old-schema saves valid too: params present in both versions keep the
+  // exact same contract, additions render/save with their defaults and
+  // removals are preserved as undeclared (keepUndeclared in validate
+  // Instances), so rollback() still validates every saved value. The only
+  // equivalence is textarea <-> editor (same text, same maxLength); any
+  // other difference (type, maxLength, min/max, options, valueType,
+  // default) still requires assisted migration.
+  const oldParams = new Map(normalizeParamDefinitions(metadata(row).params ?? []).map((definition) => [definition.name, definition]));
+  const newParams = normalizeParamDefinitions(descriptor.params);
+  for (const next of newParams) {
+    const previous = oldParams.get(next.name);
+    if (!previous) continue; // Parametro novo: instancias usam o default ao renderizar/salvar.
+    const nextContract = comparableContract(next);
+    if (comparableContract(previous) === nextContract) continue;
+    const equivalent = INTERCHANGEABLE_TYPES.get(previous.type) === next.type
+      && comparableContract({ ...previous, type: next.type }) === nextContract;
+    if (!equivalent) throw new ValidationError('Mudanca no contrato de parametros requer migracao assistida; atualizacao automatica bloqueada.');
+  }
+  // Parametros so na versao antiga sao permitidos: keepUndeclared preserva
+  // os valores salvos como nao declarados, garantindo o rollback().
 }
 
 /** The transport must enforce uniqueness atomically; client preflight is not a lock. */

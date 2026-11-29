@@ -380,6 +380,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'tests/joomla-host.test.js',
   'tests/joomla-package-assets.test.js',
   'tests/joomla-pilot-lifecycle.test.js',
+  'tests/joomla-param-compat.test.js',
   'tests/module-adoption.test.js',
   'tests/admin-installer-confirmation.test.js',
   'tests/camap-editorial-adoption.test.js',
