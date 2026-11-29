@@ -41,7 +41,7 @@ import { blogSettings } from '../../components/com_content/tmpl/category/blog.js
 import { renderSearch } from '../../components/com_finder/tmpl/search/default.js';
 import { renderArchive } from '../../components/com_content/tmpl/archive/default.js';
 import { renderShell } from '../../templates/cassiopeia/index.js';
-import { escapeHtml } from './security/sanitize.js';
+import { escapeHtml, sanitizeEditorHtml } from './security/sanitize.js';
 import { normalizePageSize, queryInteger } from './core/contracts.js';
 import { canonicalServerRelativeUrl } from './security/server-relative-url.js';
 
@@ -385,6 +385,10 @@ export function createApplication({
       activeExtensions = extensions;
       const moduleContext = {
         menus, activePath: menuActivePath,
+        // Extensão exibe valor de parâmetro `editor` SOMENTE por
+        // `sanitizeEditorHtml(valor)`; HTML cru de módulo nunca é
+        // sanitizado pelo host (o contrato é da própria extensão).
+        sanitizeEditorHtml,
         articles: await withCategoryAlias(await listAllModuleArticles()),
         featuredArticles: await listAllModuleArticles({ featured: true }),
         articleLink: (alias) => link(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,

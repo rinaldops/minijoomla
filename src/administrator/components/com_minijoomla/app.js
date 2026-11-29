@@ -587,7 +587,7 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
     // pelo branch de domínio abaixo, que resolve a memória por conta própria.
     const isListRoute = /^\/(articles|categories|tags|media|moduleInstances|plugins|installer|templates\/styles|options)$/.test(location.path);
     const pagesLocation = isListRoute ? { ...location, params: effectiveListParams(location.path, location.params) } : location;
-    const extensionPage = location.path === '/config' ? null : await createExtensionPages({ adminService, documentRef, router, shell, isCurrent }).render(pagesLocation);
+    const extensionPage = location.path === '/config' ? null : await createExtensionPages({ adminService, documentRef, router, shell, isCurrent, syncEditors: () => Promise.all(activeRichTextEditors.map((editor) => editor.sync?.())) }).render(pagesLocation);
     if (extensionPage) return extensionPage;
     const contentPage = await createContentPages({ adminService, documentRef, router, shell, mediaService, clock, isCurrent }).render(pagesLocation);
     if (contentPage) return contentPage;

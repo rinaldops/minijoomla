@@ -111,6 +111,11 @@ export function renderParamField(formId, definition, value) {
   const maxLength = Number.isSafeInteger(definition.maxLength) ? ` maxlength="${definition.maxLength}"` : '';
   if (definition.type === 'checkbox') return wrap(`<input type="checkbox" ${common}${value ? ' checked' : ''}>`, true);
   if (definition.type === 'select') return wrap(`<select ${common}>${options((definition.options ?? []).map((option) => [option.value, option.label]), value)}</select>`);
+  // `editor` (type="editor" do Joomla): o TinyMCE monta sozinho sobre
+  // qualquer `<textarea data-admin-richtext>` (app.js bindRichTextEditors),
+  // o mesmo editor dos artigos — com upload de imagem. Sem editor rico
+  // configurado, continua sendo um `<textarea>` simples funcional.
+  if (definition.type === 'editor') return wrap(`<textarea ${common}${maxLength} data-admin-richtext rows="12">${esc(value)}</textarea>`);
   if (['textarea', 'json'].includes(definition.type)) {
     const text = definition.type === 'json' && value !== undefined ? JSON.stringify(value, null, 2) : value;
     // JSON size is checked on its compact representation by the service;
@@ -222,7 +227,7 @@ export function assignmentSummary(row = {}) {
   return ASSIGNMENT_LABELS.all;
 }
 
-export function createExtensionPages({ adminService, documentRef, router, shell, isCurrent = () => true }) {
+export function createExtensionPages({ adminService, documentRef, router, shell, isCurrent = () => true, syncEditors }) {
   const link = (path, params) => router.link(path, params);
   /*
    * Link de VOLTA que preserva o recorte da listagem. As telas de edição
@@ -264,7 +269,15 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
       event?.preventDefault?.();
       if (saving || !isCurrent()) return;
       saving = true;
-      try { await save(); } finally { saving = false; }
+      try {
+        // O TinyMCE só replica o conteúdo no `<textarea>` no `sync()`.
+        // Sincronizar TODO editor ativo ANTES de ler os campos do
+        // formulário elimina a corrida de gravação (ver app.js, mesma
+        // correção do formulário de artigos): sem isso, a última digitação
+        // e imagens enviadas podiam não estar no textarea ainda.
+        await syncEditors?.();
+        await save();
+      } finally { saving = false; }
     });
   }
 

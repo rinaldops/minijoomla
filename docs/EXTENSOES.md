@@ -59,6 +59,7 @@ importa JS.
 | --- | --- |
 | XML UTF-8, comentarios, CDATA, escapes | Parser real compartilhado Node/browser |
 | Configuracao (text/textarea/number/list/radio) | Normalizados; radio 0/1 -> booleano |
+| Editor rico (`type="editor"`) | `<field type="editor">` vira parametro `editor`: `<textarea data-admin-richtext>` do painel com o mesmo TinyMCE dos artigos (upload de imagem incluido) |
 | JSON estruturado | `mj:type="json"` + `mj:valueType="array\|object"` |
 | Chave legada | `mj:key` preserva; sem alias usa `mod_nome` |
 | Descoberta JSON anterior | Preservada; conflito XML/JSON mostrado, sem escolha silenciosa |
@@ -141,6 +142,26 @@ O runtime publico consome estado/atribuicao/agenda de modulos, ordem/parametros/
 lifecycle de plugins e estilos/opcoes persistidos. Perfis XML (modulos/plugins/
 templates), executor e tela de migracao assistida estao integrados. Nao extrapolar
 contratos locais para aceite remoto.
+
+### Parametro `editor` (0.17.28)
+
+`<field name="quote" type="editor" label="Quote" default="" maxlength="50000" />`
+declara um campo de texto formatado. No painel, o parametro vira um
+`<textarea data-admin-richtext>` — o mesmo TinyMCE dos artigos (negrito,
+italico, tamanho, fonte, cor, alinhamento, listas, links e upload de imagem) —
+e o submit sincroniza todo editor ativo ANTES de ler os campos. O valor e
+persistido como texto (mesmo contrato/limite de `textarea`).
+
+**Regra de exibicao:** a extensao renderiza o valor de um parametro `editor`
+SOMENTE por `context.sanitizeEditorHtml(valor)`, nunca cru. E o unico caminho
+que preserva a formatacao com seguranca: o sanitizador do editor aceita, alem
+do contrato atual (`sanitizeHtml`), o estilo inline de formatacao de texto
+(alinhamento, `font-size`, `font-family`, `font-weight`, `font-style`,
+`text-decoration`, `color`/`background-color`, `line-height` e o recuo
+`padding-left`/`margin-left`) declaracao por declaracao. Valores perigosos
+(`url(`, `expression(`, `behavior`, `!important`, contrabarra, comentario CSS,
+propriedades fora da lista) sao descartados sozinhos na fonte; nada vaza.
+O host NAO sanitiza HTML cru devolvido por modulos — o contrato e da extensao.
 
 ### Capacidades integradas ao runtime publico
 

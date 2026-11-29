@@ -111,9 +111,8 @@ function sanitizeTag(whole, rawName, rawAttributes) {
   return `<${name}${attributes.length ? ` ${attributes.join(' ')}` : ''}>`;
 }
 
-// Só sanitizeTag emite marcação; todo o resto vira texto escapado, de modo que
-// remover uma tag nunca recompõe outra (`<<x>img onerror=...>`).
-export function sanitizeHtml(value = '') {
+// Sanitiza as tags/marcação (igual sanitizeHtml); zero-edit em style/atributos.
+function sanitizeMarkup(value) {
   const source = String(value)
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(script|style|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
@@ -135,4 +134,220 @@ export function sanitizeHtml(value = '') {
     output += tag;
   }
   return output + escapeText(source.slice(cursor)) + open.reverse().map((item) => `</${item}>`).join('');
+}
+
+// Só sanitizeTag emite marcação; todo o resto vira texto escapado, de modo que
+// remover uma tag nunca recompõe outra (`<<x>img onerror=...>`).
+export function sanitizeHtml(value = '') {
+  return sanitizeMarkup(value);
+}
+
+/*
+ * Contrato do parâmetro `editor` (type="editor" do Joomla, painel de módulos).
+ * Igual ao sanitizeHtml em tags, atributos e URLs; a única diferença é o
+ * `style` inline: em qualquer tag permitida EXCETO `img` (que mantém o
+ * contrato exclusivo de float/width/margens), aceita declaração por
+ * declaração da lista abaixo — tudo o mais (position, behavior,
+ * background-image, url(), expression(), !important…) é descartado.
+ * Declaração inválida cai sozinha; as válidas saem normalizadas
+ * (`propriedade: valor`, separadas por `; `) e escapadas por escapeHtml.
+ */
+const EDITOR_STYLE_PROPERTIES = {
+  'text-align': (value) => ['left', 'right', 'center', 'justify'].includes(value.toLowerCase()) ? value.toLowerCase() : null,
+  'font-size': cssLength({ px: [1, 400], pt: [1, 300], em: [0.1, 20], rem: [0.1, 20], '%': [10, 2000] }, 3),
+  'font-family': cssFontFamily,
+  'font-weight': (value) => ['normal', 'bold', 'bolder', 'lighter'].includes(value.toLowerCase()) || /^[1-9]00$/.test(value) ? value.toLowerCase() : null,
+  'font-style': (value) => ['normal', 'italic', 'oblique'].includes(value.toLowerCase()) ? value.toLowerCase() : null,
+  'text-decoration': cssTextDecoration,
+  'text-decoration-line': cssTextDecoration,
+  'color': cssColor,
+  'background-color': cssColor,
+  'line-height': cssLength({ px: [1, 400], pt: [1, 300], em: [0.1, 20], '%': [10, 500] }, 3, [0.5, 5]),
+  'padding-left': cssLength({ px: [0, 400] }, 3),
+  'margin-left': cssLength({ px: [0, 400] }, 3)
+};
+
+function cssLength(ranges, decimals, unitlessRange = null) {
+  return (value) => {
+    const match = value.match(/^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|pt|em|rem|%)$/i);
+    if (match) {
+      const [, amount, unit] = match;
+      if (!inRange(amount, ranges[unit.toLowerCase()])) return null;
+      return `${normalizeNumber(amount, decimals)}${unit.toLowerCase()}`;
+    }
+    if (!unitlessRange) return null;
+    if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) return null;
+    return inRange(value, unitlessRange) ? String(normalizeNumber(value, decimals)) : null;
+  };
+}
+
+function inRange(amount, [minimum, maximum]) {
+  const parsed = Number(amount);
+  return Number.isFinite(parsed) && parsed >= minimum && parsed <= maximum;
+}
+
+// Número com até `decimals` casas decimais, sem zeros à direita nem `+`.
+function normalizeNumber(amount, decimals) {
+  const normalized = String(Number(amount));
+  const match = normalized.match(/^(?:-)?(\d+)(?:\.(\d+))?$/);
+  if (!match) return String(Math.trunc(Number(amount)));
+  const integer = Number(amount) < 0 ? `-${match[1]}` : match[1];
+  const fractional = (match[2] ?? '').replace(/0+$/, '').slice(0, decimals);
+  return fractional ? `${integer}.${fractional}` : integer;
+}
+
+
+/*
+ * Lista de famílias separada por vírgulas. Cada nome aceita só [A-Za-z0-9 -],
+ * opcionalmente entre ' ou " (TinyMCE grava nomes com espaço assim, ex.:
+ * font-family: 'times new roman', times, serif). As entidades de aspas já
+ * foram decodificadas antes (ver sanitizeEditorStyle). Até 200 caracteres.
+ */
+function cssFontFamily(value) {
+  if (value.length > 200) return null;
+  const names = [];
+  for (const part of value.split(',')) {
+    const name = part.trim().replace(/^(["'])(.*)\1$/, '$2').trim();
+    if (!name || !/^[A-Za-z0-9 -]+$/.test(name)) return null;
+    // Nome com espaço/aspas sai sempre entre aspas simples, como o TinyMCE grava.
+    names.push(/^[A-Za-z0-9-]+$/.test(name) ? name : `'${name.replace(/'/g, '')}'`);
+  }
+  return names.join(', ');
+}
+
+/* 1 a 3 tokens distintos de none, underline, line-through, overline. */
+function cssTextDecoration(value) {
+  const tokens = value.trim().toLowerCase().split(/\s+/);
+  if (!tokens.length || tokens.length > 3 || new Set(tokens).size !== tokens.length) return null;
+  if (tokens.some((token) => !['none', 'underline', 'line-through', 'overline'].includes(token))) return null;
+  return tokens.join(' ');
+}
+
+/*
+ * #rgb, #rgba, #rrggbb, #rrggbbaa; rgb()/rgba() com 3 ou 4 argumentos
+ * numéricos (0-255 ou %, alfa 0-1); palavra-chave [a-z]{3,20}.
+ * Minúsculas; rgba sem 4º argumento vira rgb.
+ */
+function cssColor(value) {
+  const token = value.trim().toLowerCase();
+  if (/^#[0-9a-f]{3,4}$/.test(token) || /^#[0-9a-f]{6}$/.test(token) || /^#[0-9a-f]{8}$/.test(token)) return token;
+  if (/^[a-z]{3,20}$/.test(token)) return token;
+  const match = token.match(/^(rgba?)\(([^)]*)\)$/);
+  if (!match) return null;
+  const args = match[2].split(',').map((part) => part.trim());
+  if (args.length !== 3 && args.length !== 4) return null;
+  const channels = [];
+  for (const part of args.slice(0, 3)) {
+    const percent = part.match(/^(\d{1,3}(?:\.\d+)?)%$/);
+    if (percent) {
+      if (!inRange(percent[1], [0, 100])) return null;
+      channels.push(`${normalizeNumber(String(Number(percent[1]) * 2.55), 2)}`);
+      continue;
+    }
+    if (!/^\d{1,3}(?:\.\d+)?$/.test(part) || !inRange(part, [0, 255])) return null;
+    channels.push(String(Math.round(Number(part))));
+  }
+  if (args.length === 4) {
+    if (!/^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(args[3])) return null;
+    if (Number(args[3]) === 0) return `rgba(${channels.join(', ')}, 0)`;
+    return `rgba(${channels.join(', ')}, ${normalizeNumber(String(Number(args[3])), 3)})`;
+  }
+  return `rgb(${channels.join(', ')})`;
+}
+
+/*
+ * Rejeita caractere/sequência perigosa em QUALQUER lugar do valor da
+ * declaração: contrabarra, comentário CSS, <>, !important, url(, expression(.
+ * Parênteses só são aceitos na forma rgb(...)/rgba(...) fechada, validada
+ * adiante por cssColor; qualquer outro parêntese (sozinho, em url(x),
+ * expression(...) etc.) reprova a declaração inteira.
+ */
+function declarationIsSafe(value) {
+  if (value.includes('\\') || value.includes('<') || value.includes('>') || value.includes('/*') || /!important/i.test(value) || /url\s*\(/i.test(value) || /expression\s*\(/i.test(value)) return false;
+  const withoutFunctions = value.replace(/rgba?\([^()]*\)/gi, '');
+  return !withoutFunctions.includes('(') && !withoutFunctions.includes(')');
+}
+
+/*
+ * Limpa o `style` inline de uma tag permitida (exceto img) para o contrato do
+ * editor: uma declaração inválida é descartada sozinha; as válidas saem
+ * normalizadas (`propriedade: valor`, separadas por `; `) e escapadas.
+ * `&quot;`/`&#39;` são decodificados ANTES de dividir as declarações — o
+ * próprio `&quot;` contém `;` e quebraria o split no meio de um valor.
+ */
+function sanitizeEditorStyle(value) {
+  const decoded = String(value).replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const declarations = [];
+  const seen = new Set();
+  for (const declaration of decoded.split(';')) {
+    const match = declaration.match(/^\s*([a-z-]+)\s*:\s*(.*?)\s*$/i);
+    if (!match) continue;
+    const name = match[1].toLowerCase();
+    if (!Object.hasOwn(EDITOR_STYLE_PROPERTIES, name)) continue;
+    const safe = declarationIsSafe(match[2]);
+    const normalized = safe ? EDITOR_STYLE_PROPERTIES[name](match[2]) : null;
+    if (normalized === null) continue;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    declarations.push(`${name}: ${normalized}`);
+  }
+  return declarations.length ? declarations.join('; ') : null;
+}
+
+/*
+ * Mesmas tags, atributos e URLs do sanitizeHtml; a diferença é só o `style`:
+ * em qualquer tag permitida EXCETO img (que mantém o contrato de margens/
+ * float/width), aceita as propriedades de formatação de texto acima.
+ */
+function sanitizeEditorTag(whole, rawName, rawAttributes) {
+  const name = rawName.toLowerCase();
+  if (!ALLOWED_TAGS.has(name)) return '';
+  if (whole.startsWith('</')) return VOID_TAGS.has(name) ? '' : `</${name}>`;
+  const attributes = [];
+  for (const match of rawAttributes.matchAll(ATTRIBUTE)) {
+    const attribute = match[1].toLowerCase();
+    const raw = match[2] ?? match[3] ?? match[4] ?? '';
+    let value;
+    if (attribute === 'style') {
+      const styled = name === 'img' ? sanitizeImageMargins(raw) : sanitizeEditorStyle(raw);
+      value = styled ? escapeHtml(styled) : null;
+    } else value = sanitizeAttribute(name, attribute, raw);
+    if (value !== null) attributes.push(`${attribute}="${value}"`);
+  }
+  if (attributes.some((item) => item.startsWith('target='))) attributes.push('rel="noopener noreferrer"');
+  return `<${name}${attributes.length ? ` ${attributes.join(' ')}` : ''}>`;
+}
+
+function sanitizeEditorMarkup(value) {
+  const source = String(value)
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  let output = '';
+  let cursor = 0;
+  const open = [];
+  for (const match of source.matchAll(TAG)) {
+    output += escapeText(source.slice(cursor, match.index));
+    cursor = match.index + match[0].length;
+    const name = match[1].toLowerCase();
+    if (match[0].startsWith('</') && ALLOWED_TAGS.has(name) && !VOID_TAGS.has(name)) {
+      const index = open.lastIndexOf(name);
+      if (index >= 0) output += open.splice(index).reverse().map((item) => `</${item}>`).join('');
+      continue;
+    }
+    const tag = sanitizeEditorTag(match[0], match[1], match[2]);
+    if (tag && !VOID_TAGS.has(name)) open.push(name);
+    output += tag;
+  }
+  return output + escapeText(source.slice(cursor)) + open.reverse().map((item) => `</${item}>`).join('');
+}
+
+/*
+ * Sanitiza o valor de um parâmetro `editor` para EXIBIÇÃO pública.
+ * `sanitizeHtml` NÃO muda: artigos, categorias e mod_custom seguem
+ * exatamente como hoje. O sanitizeEditorHtml aceita, adicionalmente, o
+ * estilo de formatação do editor (tamanho, fonte, cor, recuo...) que o
+ * TinyMCE grava em <span style="...">; `img` mantém o contrato atual.
+ */
+export function sanitizeEditorHtml(value = '') {
+  return sanitizeEditorMarkup(value);
 }

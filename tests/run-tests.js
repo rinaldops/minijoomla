@@ -121,6 +121,7 @@ export const TEST_SUITES = Object.freeze([
   ['menu-tree.test.js', 'runMenuTreeTests'],
   ['core.test.js', 'runTests'],
   ['module-context-paging.test.js', 'runModuleContextPagingTests'],
+  ['module-editor-param.test.js', 'runModuleEditorParamTests'],
   ['static-ui.test.js', 'runStaticUiTests'],
   ['adapter-contract.test.js', 'runAdapterContractTests'],
   ['spmiddle-adapter.test.js', 'runSPMiddleAdapterTests'],

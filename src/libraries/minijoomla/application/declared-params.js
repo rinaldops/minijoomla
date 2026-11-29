@@ -5,7 +5,7 @@
  */
 import { ValidationError } from '../core/contracts.js';
 
-export const PARAM_TYPES = Object.freeze(['text', 'textarea', 'number', 'checkbox', 'select', 'color', 'url', 'json']);
+export const PARAM_TYPES = Object.freeze(['text', 'textarea', 'editor', 'number', 'checkbox', 'select', 'color', 'url', 'json']);
 const NAME = /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/;
 const UNSAFE_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 const MAX_LENGTH = 20000;
@@ -83,7 +83,7 @@ export function normalizeParamDefinitions(definitions) {
     if (!PARAM_TYPES.includes(type)) throw new ValidationError(`Parâmetro ${name}: tipo não suportado.`);
     const definition = { name, type, label: paramText(entry.label ?? name).slice(0, 200) };
     if (entry.description !== undefined) definition.description = paramText(entry.description).slice(0, 500);
-    if (['text', 'textarea', 'url', 'json'].includes(type)) {
+    if (['text', 'textarea', 'editor', 'url', 'json'].includes(type)) {
       const limit = entry.maxLength ?? MAX_LENGTH;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_LENGTH) throw new ValidationError(`Parâmetro ${name}: maxLength inválido.`);
       if (entry.maxLength !== undefined) definition.maxLength = limit;
@@ -140,6 +140,8 @@ export function coerceParam(definition, value) {
     return number;
   }
   const text = paramText(value);
+  // `editor` grava HTML formatado no TinyMCE: é texto como `textarea`
+  // (mesmo limite), sanitizado na EXIBIÇÃO por sanitizeEditorHtml.
   if (text.length > (definition.maxLength ?? MAX_LENGTH)) throw new ValidationError(`${name} excede o tamanho máximo.`);
   if (type === 'select') {
     if (text === '' && definition.default !== undefined) return definition.default;
