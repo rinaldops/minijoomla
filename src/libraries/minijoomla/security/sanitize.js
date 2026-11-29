@@ -111,8 +111,9 @@ function sanitizeTag(whole, rawName, rawAttributes) {
   return `<${name}${attributes.length ? ` ${attributes.join(' ')}` : ''}>`;
 }
 
-// Sanitiza as tags/marcação (igual sanitizeHtml); zero-edit em style/atributos.
-function sanitizeMarkup(value) {
+// Percorre a marcação; `sanitizeOne` decide cada tag (sanitizeTag no
+// sanitizeHtml, sanitizeEditorTag no sanitizeEditorHtml).
+function sanitizeMarkup(value, sanitizeOne = sanitizeTag) {
   const source = String(value)
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<(script|style|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
@@ -129,7 +130,7 @@ function sanitizeMarkup(value) {
       if (index >= 0) output += open.splice(index).reverse().map((item) => `</${item}>`).join('');
       continue;
     }
-    const tag = sanitizeTag(match[0], match[1], match[2]);
+    const tag = sanitizeOne(match[0], match[1], match[2]);
     if (tag && !VOID_TAGS.has(name)) open.push(name);
     output += tag;
   }
@@ -318,29 +319,6 @@ function sanitizeEditorTag(whole, rawName, rawAttributes) {
   return `<${name}${attributes.length ? ` ${attributes.join(' ')}` : ''}>`;
 }
 
-function sanitizeEditorMarkup(value) {
-  const source = String(value)
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(script|style|iframe|object|embed|form)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
-  let output = '';
-  let cursor = 0;
-  const open = [];
-  for (const match of source.matchAll(TAG)) {
-    output += escapeText(source.slice(cursor, match.index));
-    cursor = match.index + match[0].length;
-    const name = match[1].toLowerCase();
-    if (match[0].startsWith('</') && ALLOWED_TAGS.has(name) && !VOID_TAGS.has(name)) {
-      const index = open.lastIndexOf(name);
-      if (index >= 0) output += open.splice(index).reverse().map((item) => `</${item}>`).join('');
-      continue;
-    }
-    const tag = sanitizeEditorTag(match[0], match[1], match[2]);
-    if (tag && !VOID_TAGS.has(name)) open.push(name);
-    output += tag;
-  }
-  return output + escapeText(source.slice(cursor)) + open.reverse().map((item) => `</${item}>`).join('');
-}
-
 /*
  * Sanitiza o valor de um parâmetro `editor` para EXIBIÇÃO pública.
  * `sanitizeHtml` NÃO muda: artigos, categorias e mod_custom seguem
@@ -349,5 +327,5 @@ function sanitizeEditorMarkup(value) {
  * TinyMCE grava em <span style="...">; `img` mantém o contrato atual.
  */
 export function sanitizeEditorHtml(value = '') {
-  return sanitizeEditorMarkup(value);
+  return sanitizeMarkup(value, sanitizeEditorTag);
 }
