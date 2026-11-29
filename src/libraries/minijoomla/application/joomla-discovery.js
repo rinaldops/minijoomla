@@ -13,6 +13,23 @@ const HEX = /^[a-f0-9]{64}$/;
 const failure = (message, code = 'discovery-conflict') => Object.assign(new ValidationError(message), { code });
 const payload = (response) => response?.data ?? response;
 
+/* Comparacao numerica de versao semver-like (0.9.0 < 0.10.0 < 1.0.0); null
+ * quando o texto nao tem a forma x.y.z de tres inteiros. */
+function semanticVersion(value) {
+  if (typeof value !== 'string') return null;
+  const parts = value.split('.');
+  if (parts.length !== 3) return null;
+  const numbers = parts.map(Number);
+  if (!numbers.every((part) => Number.isInteger(part) && part >= 0)) return null;
+  return numbers;
+}
+
+function compareSemanticVersions(left, right) {
+  const [majorA, minorA, patchA] = left;
+  const [majorB, minorB, patchB] = right;
+  return majorA !== majorB ? Math.sign(majorA - majorB) : minorA !== minorB ? Math.sign(minorA - minorB) : Math.sign(patchA - patchB);
+}
+
 export async function sha256(input) {
   const hash = await globalThis.crypto.subtle.digest('SHA-256', manifestBytes(input));
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -166,6 +183,8 @@ export function createJoomlaDiscoveryService({ roots = [], legacy = null, maxFol
         if (!byIdentity.has(token)) byIdentity.set(token, []);
         byIdentity.get(token).push(entry);
       }
+      const superseded = [];
+      const removals = new Set();
       for (const group of byIdentity.values()) if (group.length > 1) {
         // Exactly one legacy JSON and one XML module candidate are a supported
         // migration pair. Multiple XML roots or duplicate legacy records stay
@@ -174,16 +193,36 @@ export function createJoomlaDiscoveryService({ roots = [], legacy = null, maxFol
           && group.filter(entry => entry.candidateId).length === 1
           && group.filter(entry => !entry.candidateId).length === 1;
         if (migrationPair) continue;
+        // XML version evolution across roots: every entry is an approved XML
+        // module candidate of one identity with distinct x.y.z versions. The
+        // newest stays the candidate; the others are reported superseded
+        // (approval revoked, entry hidden) so "Atualizar" has exactly one
+        // target, while rootsById keeps verifyRevision alive for the older
+        // registered root.
+        const versions = group.map((entry) => ({ entry, semantic: semanticVersion(entry.version) }));
+        const versionEvolution = group.every((entry) => entry.candidateId && entry.type === 'Module' && entry.status === 'ready')
+          && versions.every(({ entry, semantic }) => semantic !== null && entry.identity === group[0].identity)
+          && new Set(group.map((entry) => entry.version)).size === group.length;
+        if (versionEvolution) {
+          const winner = versions.reduce((best, item) => compareSemanticVersions(item.semantic, best.semantic) > 0 ? item : best).entry;
+          for (const { entry } of versions) if (entry !== winner) {
+            approvals.delete(entry.candidateId);
+            removals.add(entry);
+            superseded.push({ key: entry.key, version: entry.version, rootId: entry.sourceRootId });
+          }
+          continue;
+        }
         for (const item of group) {
           if (item.candidateId) approvals.delete(item.candidateId);
           item.status = 'conflict'; item.error = 'Identidade/chave encontrada em mais de um manifesto; selecione uma unica origem aprovada.';
         }
       }
-      if (issues.length) for (const entry of entries) {
+      const entriesResolved = removals.size ? entries.filter((entry) => !removals.has(entry)) : entries;
+      if (issues.length) for (const entry of entriesResolved) {
         if (entry.candidateId) approvals.delete(entry.candidateId);
         if (!entry.error) { entry.status = 'incomplete'; entry.error = 'Busca incompleta; resolva as falhas das raizes antes de instalar.'; }
       }
-      return { entries, issues, complete: issues.length === 0, roots: sources.map(({ id, baseUrl }) => ({ id, baseUrl })) };
+      return { entries: entriesResolved, issues, complete: issues.length === 0, roots: sources.map(({ id, baseUrl }) => ({ id, baseUrl })), superseded };
     });
   }
 

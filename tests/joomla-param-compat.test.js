@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createJoomlaDiscoveryService, sha256 } from '../src/libraries/minijoomla/application/joomla-discovery.js';
 import { createJoomlaExtensionInstaller } from '../src/libraries/minijoomla/application/joomla-extension-installer.js';
 import { createAdminService } from '../src/libraries/minijoomla/application/admin-service.js';
+import { prepareDiscoveryEntries } from '../src/administrator/components/com_installer/src/Model/discovery.js';
 
 /*
  * Evolução compatível de parâmetros no upgrade/rollback XML — 0.17.29.
@@ -259,7 +260,119 @@ export async function runJoomlaParamCompatTests() {
     console.log('ok - param compat: textarea -> editor isolado e remoção pura passam com valores preservados');
   }
 
-  console.log('ok - evolução compatível de parâmetros: Missão real 0.2.0 -> 0.3.0 -> rollback, bloqueios preservados e acréscimos/remoções/equivalência editor válidos');
+  /* 6. Descoberta com duas raízes XML da mesma extensão (0.17.29b):
+   * a maior versão fica candidata e as demais saem de entries como
+   * superseded, com a aprovação delas revogada. A raiz antiga
+   * permanece nos rootsById para o verifyRevision do upgrade/rollback. */
+  {
+    const pack020 = await missionPackage('mission-020', MISSION_XML_020);
+    const pack030 = await missionPackage('mission-030', MISSION_XML_030);
+    const discovery = createJoomlaDiscoveryService({ roots: [pack020.root, pack030.root] });
+    const report = await discovery.scanReport();
+    assert.equal(report.complete, true);
+    assert.equal(report.entries.length, 1, 'só a maior versão fica candidata');
+    const [candidate] = report.entries;
+    assert.equal(candidate.status, 'ready');
+    assert.equal(candidate.version, '0.3.0');
+    assert.equal(candidate.sourceRootId, 'mission-030');
+    assert.deepEqual(report.superseded, [{ key: KEY, version: '0.2.0', rootId: 'mission-020' }], 'a 0.2.0 sai de entries como superseded');
+    // A aprovação da versão antiga foi revogada: verify rejeita o candidato retirado.
+    const stale = { ...candidate, sourceRootId: 'mission-020', entryPointUrl: `${pack020.root.baseUrl}/${entryPath}` };
+    delete stale.candidateId;
+    await assert.rejects(() => discovery.verify(stale), /obsoleto|ausente/, 'candidato superseded não tem aprovação');
+    // A raiz antiga continua nos rootsById: verifyRevision funciona para o upgrade.
+    const descriptor020 = await discovery.verify(candidate); // aprovação da 0.3.0 intacta
+    assert.equal(descriptor020.version, '0.3.0');
+    console.log('ok - param compat: duas raízes da Missão devolvem uma entrada ready (0.3.0) e superseded da 0.2.0');
+  }
+
+  /* 7. Fluxo real com prepareDiscoveryEntries: upgrade pela tela e
+   * depois rollback, usando verifyRevision da raiz 0.2.0 registrada. */
+  {
+    const pack020 = await missionPackage('mission-020-installed', MISSION_XML_020);
+    const pack030 = await missionPackage('mission-030-target', MISSION_XML_030);
+    const repositories = { extensions: repository({ unique: true }), moduleInstances: repository() };
+    const admin = createAdminService(repositories);
+    // Instala a 0.2.0 pela descoberta de uma única raiz (estado inicial).
+    const installDiscovery = createJoomlaDiscoveryService({ roots: [pack020.root] });
+    const installInstaller = createJoomlaExtensionInstaller({ discovery: installDiscovery, admin, repositories, assertAtomicKey: async () => true });
+    const installedCandidate = (await installDiscovery.scan())[0];
+    const installed = await installInstaller.install(installedCandidate);
+    await admin.extensions.update(installed.id, { enabled: true }, { etag: installed.etag });
+    const enabled = await admin.extensions.get(installed.id);
+    await admin.moduleInstances.create({ title: 'Missão 15', extensionKey: KEY, position: 'main-top', scopeKind: 'All', enabled: true, settings: { label: 'Nossa missão', quote: 'Contribuir com a segurança energética do país.' } });
+    // Duas raízes registradas: a 0.2.0 continua registrada para o
+    // verifyRevision; a descoberta oferece "Atualizar" para a 0.3.0.
+    const discovery = createJoomlaDiscoveryService({ roots: [pack020.root, pack030.root] });
+    const installer = createJoomlaExtensionInstaller({ discovery, admin, repositories, assertAtomicKey: async () => true });
+    const report = await discovery.scanReport();
+    const registered = await admin.extensions.list();
+    const prepared = await prepareDiscoveryEntries(report.entries, registered, admin.extensions);
+    assert.equal(prepared.length, 1, 'apenas a 0.3.0 aparece na tela');
+    assert.equal(prepared[0].action, 'upgrade', 'a tela oferece Atualizar para a maior versão');
+    assert.equal(prepared[0].targetVersion, '0.3.0');
+    assert.equal(prepared[0].installedVersion, '0.2.0');
+    // O upgrade passa com o verifyRevision da raiz 0.2.0 registrada.
+    await installer.upgrade(prepared[0].installedId, prepared[0], { etag: prepared[0].installedEtag });
+    const upgraded = await admin.extensions.get(enabled.id);
+    assert.equal(upgraded.entryPointUrl, prepared[0].entryPointUrl);
+    assert.equal(JSON.parse(upgraded.manifestJson).version, '0.3.0');
+    // Nova descoberta com as duas raízes: agora o fingerprint instalado é
+    // o da 0.3.0 e o previousRevision existe, então a tela dá "Reverter".
+    const report2 = await discovery.scanReport();
+    const prepared2 = await prepareDiscoveryEntries(report2.entries, await admin.extensions.list(), admin.extensions);
+    assert.equal(prepared2.length, 1);
+    assert.equal(prepared2[0].action, 'rollback', 'depois do upgrade a mesma descoberta dá rollback para a 0.3.0');
+    assert.equal(prepared2[0].targetVersion, '0.2.0');
+    await installer.rollback(prepared2[0].installedId, { etag: prepared2[0].installedEtag });
+    const rolledBack = await admin.extensions.get(enabled.id);
+    assert.equal(JSON.parse(rolledBack.manifestJson).version, '0.2.0');
+    console.log('ok - param compat: prepareDiscoveryEntries dá Atualizar (0.3.0) e, depois do upgrade com verifyRevision da 0.2.0, Reverter');
+  }
+
+  /* 8. Três versões vence a maior; versões iguais e grupo misto
+   * continuam em conflito; o par legado JSON + XML continua migrate. */
+  {
+    // Três raízes: 0.2.0, 0.3.0 e 0.10.0 — a comparação é numérica, não
+    // lexical: 0.10.0 > 0.3.0 > 0.2.0.
+    const xml010 = MISSION_XML_020.replace('<version>0.2.0</version>', '<version>0.10.0</version>');
+    const packs = [
+      await missionPackage('mission-020', MISSION_XML_020),
+      await missionPackage('mission-030', MISSION_XML_030),
+      await missionPackage('mission-010', xml010)
+    ];
+    const three = await createJoomlaDiscoveryService({ roots: packs.map((pack) => pack.root) }).scanReport();
+    assert.equal(three.entries.length, 1, 'três versões deixam só a maior');
+    assert.equal(three.entries[0].version, '0.10.0');
+    assert.deepEqual(three.superseded.map(({ version }) => version).sort(), ['0.2.0', '0.3.0']);
+
+    // Versões iguais em duas raízes: conflito nas duas, como hoje.
+    const sameA = await missionPackage('same-a', MISSION_XML_020);
+    const sameB = await missionPackage('same-b', MISSION_XML_020);
+    const same = await createJoomlaDiscoveryService({ roots: [sameA.root, sameB.root] }).scan();
+    assert.equal(same.length, 2);
+    assert.ok(same.every((entry) => entry.status === 'conflict'), 'versões iguais continuam em conflito');
+    assert.equal((await createJoomlaDiscoveryService({ roots: [sameA.root, sameB.root] }).scanReport()).superseded.length, 0);
+
+    // Grupo misto: 1 legado JSON + 2 XML da mesma chave continuam em conflito.
+    const legacyScan = async () => [{ key: KEY, title: 'Missão legada', type: 'Module', version: '0.1.0', entryPointUrl: '/legacy/mission.js', manifestJson: '{"version":"0.1.0","params":[]}', candidateId: null, status: 'ready', error: null }];
+    const mixed = await createJoomlaDiscoveryService({ roots: [sameA.root, sameB.root], legacy: { scan: legacyScan } }).scanReport();
+    assert.equal(mixed.entries.length, 3, 'grupo misto expõe as três entradas');
+    assert.ok(mixed.entries.every((entry) => entry.status === 'conflict'), 'grupo misto (legado + 2 XML) continua em conflito');
+    assert.equal(mixed.superseded.length, 0);
+
+    // O par legado JSON + 1 XML continua aceito: sem conflito, sem superseded.
+    const pairDiscovery = createJoomlaDiscoveryService({
+      roots: [sameA.root],
+      legacy: { async scan() { return [{ key: KEY, title: 'Missão legada', type: 'Module', version: '0.1.0', entryPointUrl: '/legacy/mission.js', manifestJson: '{"version":"0.1.0","params":[]}', candidateId: null, status: 'ready', error: null }]; } }
+    });
+    const pair = await pairDiscovery.scanReport();
+    assert.equal(pair.entries.filter((entry) => entry.status === 'conflict').length, 0, 'par legado + XML segue sem conflito');
+    assert.equal(pair.superseded.length, 0);
+    console.log('ok - param compat: três versões elegem a maior (0.10.0 > 0.3.0 > 0.2.0); iguais, misto e par legado+XML mantêm o comportamento atual');
+  }
+
+  console.log('ok - evolução compatível de parâmetros: Missão real 0.2.0 -> 0.3.0 -> rollback, bloqueios preservados, acréscimos/remoções/equivalência editor e evolução de versão entre raízes XML');
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file:///${process.argv[1].replace(/\\/g, '/')}`).href) {

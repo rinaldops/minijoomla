@@ -398,6 +398,13 @@ inclusive em upgrade/rollback; troca exige reload explicito, nunca hot-swap.
   bases, hashes e mapas CSS anteriores.
 - Identidade/chave repetida em duas raizes descobertas gera **conflito**, sem
   prioridade automatica de latest; scan incompleto nao aprova instalacao.
+  Excecao (0.17.29b): quando **todas** as entradas do grupo sao candidatos XML
+  de modulo da mesma identidade com versoes `x.y.z` distintas (comparadas
+  numericamente), a de **maior versao** fica candidata (`Atualizar`) e as
+  demais saem de `entries` como `superseded`, com a aprovacao revogada; as
+  raizes antigas **permanecem registradas** para o `verifyRevision` do
+  `upgrade()`/`rollback()`. Versoes iguais, grupo misto (legado + 2 XML,
+  plugin com modulo etc.) e duplicatas seguem em conflito.
 - Relocar bytes iguais **nao transfere aprovacao**: `verifyRevision` exige
   `rootId`/`inventoryHash` persistidos, manifesto integro e a revisao anterior
   com vinculos JS/CSS.
@@ -468,6 +475,14 @@ isso o ciclo automatico exige o mesmo contrato normalizado de parametros
 (nomes/tipos/defaults/limites/opcoes); mudanca de schema exige migracao
 assistida, nunca reescrita automatica de JSON legado para XML sem revisao
 anterior verificavel.
+
+**Para atualizar um modulo XML (0.17.29b):** registre a raiz da versao nova
+**sem remover** a raiz da versao anterior e use a acao **Atualizar** na tela
+Descobrir extensoes. O `upgrade()` revalida o pacote instalado pela raiz
+antiga (`verifyRevision`, por `rootId`) antes de gravar o `previousRevision`,
+e o `rollback()` depende da mesma raiz; remover a raiz antiga quebra a
+reversao. A descoberta elege a maior versao `x.y.z` como candidata unica e
+reporta as demais em `superseded` (aprovacao revogada, raiz preservada).
 
 ## Articles-featured nativo
 

@@ -130,7 +130,18 @@ export async function runXmlModuleGroupTests() {
   assert.equal((await retained.scan()).length, 2);
   for (const d of verified) assert.equal((await retained.verifyRevision(JSON.parse(d.manifestJson).miniJoomla)).version, '0.1.0');
   const duplicates = createJoomlaDiscoveryService({ roots: [result, r2].map(group => ({ ...group.hostConfig.joomlaDiscoveryRoots[0], files: port(group.files) })) });
-  assert.ok((await duplicates.scan()).every(candidate => candidate.status === 'conflict'));
+  // 0.17.29b: duas raizes XML da mesma identidade com versoes x.y.z distintas
+  // deixam de ser conflito — e evolucao de versao. A maior (0.1.1, do r2) fica
+  // candidata ready e a menor (0.1.0, do result) sai de entries como superseded.
+  const duplicatesReport = await duplicates.scanReport();
+  assert.equal(duplicatesReport.entries.length, 2, 'alpha e beta cada um com um unico candidato');
+  assert.ok(duplicatesReport.entries.every(candidate => candidate.status === 'ready' && candidate.version === '0.1.1'));
+  assert.deepEqual(duplicatesReport.superseded.map(superseded => superseded.version).sort(), ['0.1.0', '0.1.0']);
+  assert.equal((await duplicates.scanReport()).superseded.length, 2, 'aprovacoes revogadas nao reaparecem em nova busca');
+  // Versoes IGUAIS em duas raizes seguem em conflito, como antes.
+  const identical = createJoomlaDiscoveryService({ roots: [1, 2].map(index => ({ ...result.hostConfig.joomlaDiscoveryRoots[index], id: `same-version-${index}`, baseUrl: `/sites/example/same/${index}`, files: port(result.files) })) });
+  assert.ok((await identical.scanReport()).entries.every(candidate => candidate.status === 'conflict'), 'mesma versao em duas raizes continua conflito');
+  assert.equal((await identical.scanReport()).superseded.length, 0);
   assert.throws(() => createJoomlaDiscoveryService({ roots: [1, 2].map(() => ({ ...result.hostConfig.joomlaDiscoveryRoots[0], files: port(result.files) })) }), /duplicadas/);
   const tampered = new Map(result.files); tampered.set('libraries/capacity/extensions/capacity/mod_capacity_beta/helper.js', data('tampered beta'));
   const blocked = createJoomlaDiscoveryService({ roots: [{ ...result.hostConfig.joomlaDiscoveryRoots[0], files: port(tampered) }] });

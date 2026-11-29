@@ -414,7 +414,14 @@ export async function runCamapEditorialAdoptionTests({ packageDirectories, impor
   await revisionDiscovery.verify(upgraded);
   assert.equal((await revisionDiscovery.verifyRevision(JSON.parse(original.manifestJson).miniJoomla)).version, '0.2.0');
   const conflicting = createJoomlaDiscoveryService({ roots: packages.map((pack) => pack.root) });
-  assert.ok((await conflicting.scan()).every((candidate) => candidate.status === 'conflict'));
+  // 0.17.29b: duas raizes XML da mesma extensao com versoes distintas deixam
+  // de ser conflito — a maior (0.2.1) fica candidata e a 0.2.0 sai como
+  // superseded. Versoes iguais em raizes distintas seguem em conflito.
+  const conflictingReport = await conflicting.scanReport();
+  assert.equal(conflictingReport.entries.length, 1, 'apenas a maior versao fica candidata');
+  assert.equal(conflictingReport.entries[0].status, 'ready');
+  assert.equal(conflictingReport.entries[0].version, '0.2.1');
+  assert.deepEqual(conflictingReport.superseded, [{ key: packages[0].descriptor.key, version: '0.2.0', rootId: packages[0].root.id }]);
   const importer = sourceImporter(packages, { importLocalPackages });
   for (const pack of packages) {
     const loaded = await importer.importModule(pack.entryUrl);
