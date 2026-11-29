@@ -120,6 +120,7 @@ export const TEST_SUITES = Object.freeze([
   ['cassiopeia-template.test.js', 'runCassiopeiaTemplateTests'],
   ['menu-tree.test.js', 'runMenuTreeTests'],
   ['core.test.js', 'runTests'],
+  ['module-context-paging.test.js', 'runModuleContextPagingTests'],
   ['static-ui.test.js', 'runStaticUiTests'],
   ['adapter-contract.test.js', 'runAdapterContractTests'],
   ['spmiddle-adapter.test.js', 'runSPMiddleAdapterTests'],

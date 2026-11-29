@@ -138,6 +138,25 @@ export function createApplication({
     return items.map((item) => (item.categoryAlias || item.categoryId == null ? item : { ...item, categoryAlias: aliases.get(String(item.categoryId)) }));
   }
 
+  // Contexto de módulos exige o site inteiro (filtros por categoria enxergam além
+  // dos 50 mais recentes), ao contrário das listagens públicas, que paginam.
+  // Varre páginas de 50 até vir incompleta (ou `pages` acabar); o limite é só
+  // rede de segurança contra adapters que sempre devolvem página cheia.
+  const MODULE_CONTEXT_PAGE_SIZE = 50;
+  const MODULE_CONTEXT_MAX_PAGES = 40;
+  async function listAllModuleArticles({ featured = false } = {}) {
+    const items = [];
+    for (let page = 1; page <= MODULE_CONTEXT_MAX_PAGES; page += 1) {
+      const result = await adapter.listArticles({ ...(featured ? { featured: true } : {}), pageSize: MODULE_CONTEXT_PAGE_SIZE, page });
+      const pageItems = Array.isArray(result?.items) ? result.items : [];
+      items.push(...pageItems);
+      const lastPage = Number(result?.pages) > 0 ? Number(result?.pages) : null;
+      if (pageItems.length < MODULE_CONTEXT_PAGE_SIZE) break;
+      if (lastPage !== null && page >= lastPage) break;
+    }
+    return items.slice(0, MODULE_CONTEXT_PAGE_SIZE * MODULE_CONTEXT_MAX_PAGES);
+  }
+
   // ponytail: varre no máximo 20 páginas de 50 (1000 artigos) da categoria; acima disso o artigo mais antigo perde anterior/próximo.
   async function categorySiblings(categoryAlias) {
     const items = [];
@@ -366,8 +385,8 @@ export function createApplication({
       activeExtensions = extensions;
       const moduleContext = {
         menus, activePath: menuActivePath,
-        articles: await withCategoryAlias((await adapter.listArticles({ pageSize: 50 })).items),
-        featuredArticles: (await adapter.listArticles({ featured: true, pageSize: 50 })).items,
+        articles: await withCategoryAlias(await listAllModuleArticles()),
+        featuredArticles: await listAllModuleArticles({ featured: true }),
         articleLink: (alias) => link(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
         similarArticles, tags: await adapter.listTags({ popular: true }), months: await content.archiveMonths(), link,
         // `articleLink`/`timezone`/`componentParams` (Iteração 5): mesmo
