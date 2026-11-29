@@ -173,7 +173,9 @@ function cssLength(ranges, decimals, unitlessRange = null) {
     const match = value.match(/^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|pt|em|rem|%)$/i);
     if (match) {
       const [, amount, unit] = match;
-      if (!inRange(amount, ranges[unit.toLowerCase()])) return null;
+      // Unidade valida em CSS, mas nao permitida para esta propriedade (ex.: line-height em rem): cai so esta declaracao.
+      const range = ranges[unit.toLowerCase()];
+      if (!range || !inRange(amount, range)) return null;
       return `${normalizeNumber(amount, decimals)}${unit.toLowerCase()}`;
     }
     if (!unitlessRange) return null;
@@ -281,7 +283,8 @@ function sanitizeEditorStyle(value) {
   const declarations = [];
   const seen = new Set();
   for (const declaration of decoded.split(';')) {
-    const match = declaration.match(/^\s*([a-z-]+)\s*:\s*(.*?)\s*$/i);
+    // `[\s\S]` aceita quebra de linha dentro do valor (ex.: argumentos de rgb() em varias linhas).
+    const match = declaration.match(/^\s*([a-z-]+)\s*:\s*([\s\S]*?)\s*$/i);
     if (!match) continue;
     const name = match[1].toLowerCase();
     if (!Object.hasOwn(EDITOR_STYLE_PROPERTIES, name)) continue;

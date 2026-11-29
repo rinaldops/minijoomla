@@ -145,7 +145,7 @@ contratos locais para aceite remoto.
 
 ### Parametro `editor` (0.17.28)
 
-`<field name="quote" type="editor" label="Quote" default="" maxlength="50000" />`
+`<field name="quote" type="editor" label="Quote" default="" maxlength="20000" />`
 declara um campo de texto formatado. No painel, o parametro vira um
 `<textarea data-admin-richtext>` — o mesmo TinyMCE dos artigos (negrito,
 italico, tamanho, fonte, cor, alinhamento, listas, links e upload de imagem) —

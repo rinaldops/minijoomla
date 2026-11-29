@@ -183,6 +183,13 @@ export async function runModuleEditorParamTests() {
   assert.equal(sanitizeEditorHtml('<span style="color: red; font-size: 18px; text-align: justify">x</span>'), '<span style="color: red; font-size: 18px; text-align: justify">x</span>');
   assert.equal(sanitizeEditorHtml('<td style="vertical-align: top; color: red">x</td>'), '<td style="color: red">x</td>', 'propriedade fora da lista cai sozinha');
   assert.equal(sanitizeEditorHtml('<p style="font-size: 18px; font-size: 20px">x</p>'), '<p style="font-size: 18px">x</p>', 'declaração repetida mantém a primeira');
+  // Revisão MISSAO-02, achado 1: unidade CSS válida, mas não permitida para a propriedade, lançava exceção.
+  assert.equal(sanitizeEditorHtml('<p style="line-height:1rem;color:red">x</p>'), '<p style="color: red">x</p>', 'line-height em rem cai sozinho');
+  assert.equal(sanitizeEditorHtml('<p style="padding-left:1em;color:red">x</p>'), '<p style="color: red">x</p>', 'padding-left em em cai sozinho');
+  assert.equal(sanitizeEditorHtml('<p style="margin-left:1pt;color:red">x</p>'), '<p style="color: red">x</p>', 'margin-left em pt cai sozinho');
+  assert.equal(sanitizeEditorHtml('<p style="padding-left:5%;font-size:2rem">x</p>'), '<p style="font-size: 2rem">x</p>', 'padding-left em % cai sozinho');
+  // Achado 2: quebra de linha dentro do valor não derruba a declaração válida.
+  assert.equal(sanitizeEditorHtml('<span style="color:rgb(1,\n2,3);font-size:24pt">x</span>'), '<span style="color: rgb(1, 2, 3); font-size: 24pt">x</span>', 'rgb em várias linhas');
 
   /* 8. img mantém o contrato atual de float/width/margens. */
   const image = '<img src="/a.png" alt="A" style="float: left; margin: 10px;" width="10">';
