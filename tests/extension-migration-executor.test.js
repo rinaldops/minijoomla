@@ -218,6 +218,57 @@ export async function runExtensionMigrationExecutorTests() {
     assert.ok(h.journal, 'journal preserved for manual review after a blocked rollback');
   });
 
+  await test('pre-check blocks an old done journal when the extension was upgraded later, with zero writes and journal intact (0.17.29c achado 1)', async () => {
+    // Cenário real da Missão: journal `done` da migração JSON -> XML (recibos
+    // ainda válidos para a extensão e as instâncias), depois um upgrade()
+    // 1.x -> 2.x do instalador XML troca o ETag da extensão sem tocar as
+    // instâncias. O Reverter precisa entra em blocked/extension-changed ANTES
+    // de restaurar qualquer instância.
+    const h = harness({ extension: baseExtension(), instances: [baseInstance()] });
+    const plan = await approvedPlan(h);
+    const executor = createExtensionMigrationExecutor({ admin: h.admin, repositories: h.repositories, journalStore: h.journalStore });
+    await executor.apply({ planInput: planInputFrom(plan), confirm: true });
+    assert.equal(h.journal.stage, 'done');
+    const journalSnapshot = JSON.parse(JSON.stringify(h.journal));
+    const instanceBefore = await h.admin.moduleInstances.get(10);
+    // O upgrade do instalador: grava direto no repositório com o ETag do
+    // recibo da extensão (o mesmo caminho do joomla-extension-installer.js).
+    const upgradedManifest = JSON.stringify({ version: '3.0.0', params: [{ name: 'message', type: 'text', default: 'new' }], miniJoomla: { profile: 'joomla-xml-v1', fingerprint: 'f'.repeat(64), inventoryHash: 'i'.repeat(64) } });
+    await h.repositories.extensions.update(1, { entryPointUrl: '/sites/example/SiteAssets/packages/3.0.0/modules/mod_example/mod_example.js', manifestJson: upgradedManifest }, { etag: h.journal.extensionReceipt.etag });
+    const writesBefore = h.events.filter((event) => event.kind === 'update').length;
+    const result = await executor.rollback({});
+    assert.equal(result.status, 'blocked');
+    assert.equal(result.reason, 'extension-changed');
+    // Zero escritas: nenhuma na extensão e nenhuma restauração de instância.
+    assert.equal(h.events.filter((event) => event.kind === 'update').length, writesBefore, 'pre-check não escreve nada');
+    const instanceAfter = await h.admin.moduleInstances.get(10);
+    assert.equal(instanceAfter.settingsJson, instanceBefore.settingsJson, 'settings da instância permanecem exatos');
+    assert.equal(instanceAfter.etag, instanceBefore.etag, 'ETag da instância inalterado');
+    // O journal fica preservado byte a byte para revisão manual.
+    assert.deepEqual(h.journal, journalSnapshot, 'journal intacto após o bloqueio');
+    const extensionRow = await h.admin.extensions.get(1);
+    assert.equal(JSON.parse(extensionRow.manifestJson).version, '3.0.0', 'extensão continua na versão do upgrade');
+  });
+
+  await test('pre-check blocks rollback when a receipted instance changed, also with zero writes', async () => {
+    const h = harness({ extension: baseExtension(), instances: [baseInstance(), baseInstance({ id: 11, etag: '"moduleInstances-11-1"' })] });
+    const plan = await approvedPlan(h);
+    const executor = createExtensionMigrationExecutor({ admin: h.admin, repositories: h.repositories, journalStore: h.journalStore });
+    await executor.apply({ planInput: planInputFrom(plan), confirm: true });
+    await h.admin.moduleInstances.update(11, { title: 'Edited meanwhile' }, { etag: h.journal.instanceReceipts.find((receipt) => Number(receipt.id) === 11).etag });
+    const writesBefore = h.events.filter((event) => event.kind === 'update').length;
+    const result = await executor.rollback({});
+    assert.equal(result.status, 'blocked');
+    assert.equal(result.reason, 'instance-changed');
+    if (result.instanceId !== undefined) assert.equal(Number(result.instanceId), 11);
+    assert.equal(h.events.filter((event) => event.kind === 'update').length, writesBefore, 'bloqueio de instância na pre-checagem não escreve');
+    const stillEdited = await h.admin.moduleInstances.get(11);
+    assert.equal(stillEdited.title, 'Edited meanwhile');
+    const untouched = await h.admin.moduleInstances.get(10);
+    assert.deepEqual(untouched.settingsJson, baseInstance().settingsJson, 'outra instância tampouco foi restaurada antes do bloqueio');
+    assert.ok(h.journal, 'journal preservado');
+  });
+
   await test('abandoned navigation (isCurrent false) stops before any write and after the in-flight call completes', async () => {
     const h = harness({ extension: baseExtension(), instances: [baseInstance()] });
     const plan = await approvedPlan(h);

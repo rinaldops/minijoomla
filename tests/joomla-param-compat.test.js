@@ -138,13 +138,30 @@ async function installedMission020({ xml = MISSION_XML_020, instances = [{ setti
   return { repositories, admin, installer, discovery, installed: enabled, instanceRows: rows };
 }
 
-/** Candidato 0.3.0 (ou variante) na mesma raiz de descoberta, com a 0.2.0 desligada. */
-async function missionCandidate(xml, baseRoot, { admin, repositories }) {
+/** Candidato 0.3.0 (ou variante) na mesma raiz de descoberta, com a 0.2.0 desligada.
+ * `onVerifyRevision` permite simular uma gravação concorrente exatamente
+ * durante a revalidação do pacote antigo (janela do achado 2). */
+async function missionCandidate(xml, baseRoot, { admin, repositories, onVerifyRevision }) {
   const pack = await missionPackage('mission-upgrade-target', xml);
   const discovery = createJoomlaDiscoveryService({ roots: [{ ...baseRoot, discover: false }, pack.root] });
   const candidate = (await discovery.scan())[0];
   assert.equal(candidate.status, 'ready');
-  const installer = createJoomlaExtensionInstaller({ discovery, admin, repositories, assertAtomicKey: async () => true });
+  if (!onVerifyRevision) {
+    const installer = createJoomlaExtensionInstaller({ discovery, admin, repositories, assertAtomicKey: async () => true });
+    return { installer, candidate };
+  }
+  // O serviço real é congelado; a corrida é injetada decorando o método
+  // numa subclasse que o instalador recebe como porta de descoberta.
+  const original = discovery.verifyRevision.bind(discovery);
+  const racing = Object.freeze({
+    ...discovery,
+    async verifyRevision(metadata, options) {
+      const descriptor = await original(metadata, options);
+      await onVerifyRevision(descriptor, metadata);
+      return descriptor;
+    }
+  });
+  const installer = createJoomlaExtensionInstaller({ discovery: racing, admin, repositories, assertAtomicKey: async () => true });
   return { installer, candidate };
 }
 
@@ -221,21 +238,82 @@ export async function runJoomlaParamCompatTests() {
     console.log('ok - param compat: tipo alterado, opção de select, maxLength e default diferentes continuam bloqueados');
   }
 
-  /* 4. Rede de segurança: valor inválido para a definição nova bloqueia. */
+  /* 4. Rede de segurança: valor inválido para a definição nova bloqueia.
+   * Prova isolada da instância desabilitada (0.17.29c, achado 3 do Revisor):
+   * a habilitada é corrigida antes da segunda tentativa, então só o valor
+   * da desabilitada pode bloquear — e nenhuma escrita acontece. */
   {
     const setup = await installedMission020();
     const { repositories, admin, discovery, installed } = setup;
     const instanceRow = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
     instanceRow.settingsJson = JSON.stringify({ ...JSON.parse(instanceRow.settingsJson), marginTop: 'abc' });
-    const writesBefore = repositories.extensions.writes.length;
+    let writesBefore = repositories.extensions.writes.length;
     const { installer, candidate } = await missionCandidate(MISSION_XML_030, discovery.roots[0], { admin, repositories });
     await assert.rejects(installer.upgrade(installed.id, candidate, { etag: installed.etag }), /margin[Tt]op|número|number/i, 'valor salvo inválido contra a definição nova bloqueia o upgrade');
     assert.equal(repositories.extensions.writes.length, writesBefore, 'validação de instância bloqueia sem escritas');
-    // Instância desabilitada também é validada (rede de segurança completa).
+    // Corrige a instância habilitada: daqui em diante o único valor
+    // inválido persistido é o da instância desabilitada criada abaixo.
+    const current = await admin.moduleInstances.get(instanceRow.id);
     const disabled = await admin.moduleInstances.create({ title: 'Missão desabilitada', extensionKey: KEY, position: 'footer', scopeKind: 'All', enabled: false, settings: { label: 'x', quote: 'y', marginTop: 'abc' } });
     assert.ok(disabled);
-    await assert.rejects(installer.upgrade(installed.id, candidate, { etag: installed.etag }), /número|number/i, 'instância desabilitada com valor inválido também bloqueia');
+    await admin.moduleInstances.update(current.id, { settings: { label: 'Nossa missão', quote: 'Contribuir com a segurança energética do país.' } }, { etag: current.etag });
+    const afterFix = repositories.extensions.writes.length;
+    assert.equal(afterFix, writesBefore, 'corrigir a instância habilitada não escreve na extensão');
+    // Agora SOMENTE a instância desabilitada inválida existe: se ela não
+    // fosse validada, o upgrade passaria; como é, bloqueia sem escritas.
+    await assert.rejects(installer.upgrade(installed.id, candidate, { etag: installed.etag }), /margin[Tt]op|número|number/i, 'só a instância desabilitada inválida bloqueia o upgrade');
+    assert.equal(repositories.extensions.writes.length, afterFix, 'bloqueio pela instância desabilitada não gera escritas');
     console.log('ok - param compat: instancia invalida (marginTop: "abc"), inclusive desabilitada, continua bloqueando o upgrade');
+  }
+
+  /* 4b. Janela concorrente do upgrade (achado 2 do Revisor, 0.17.29c): uma
+   * gravação durante o verifyRevision passa no schema antigo e é pega pela
+   * revalidação pos-troca, que desfaz a extensão e reporta a instância. */
+  {
+    const setup = await installedMission020();
+    const { repositories, admin, discovery, installed } = setup;
+    const installedFingerprint = JSON.parse(installed.manifestJson).miniJoomla.fingerprint;
+    // Grava marginTop: 'abc' na instância durante a revalidação do pacote
+    // antigo: o schema vigente ainda é o da 0.2.0 (marginTop inexistente),
+    // então a gravação passa (keepUndeclared na validação do admin).
+    const { installer, candidate } = await missionCandidate(MISSION_XML_030, discovery.roots[0], {
+      admin, repositories,
+      onVerifyRevision: async (descriptor, metadata) => {
+        if (metadata?.fingerprint !== installedFingerprint) return;
+        const row = await admin.moduleInstances.get(setup.instanceRows[0].id);
+        await admin.moduleInstances.update(row.id, { settings: { ...JSON.parse(row.settingsJson), marginTop: 'abc' } }, { etag: row.etag });
+      }
+    });
+    const writesBeforeRace = repositories.extensions.writes.length;
+    await assert.rejects(installer.upgrade(installed.id, candidate, { etag: installed.etag }), /Instancia .* invalida para a nova revisao/i, 'gravação concorrente com valor do schema novo é pega após a troca');
+    // A extensão foi desfeita: voltou exatamente à 0.2.0.
+    const after = await admin.extensions.get(installed.id);
+    assert.equal(after.entryPointUrl, installed.entryPointUrl, 'entryPointUrl desfeito para a 0.2.0');
+    assert.equal(JSON.parse(after.manifestJson).version, '0.2.0', 'manifesto desfeito para a 0.2.0');
+    assert.equal(after.manifestJson, installed.manifestJson, 'manifesto byte a byte igual ao de antes do upgrade');
+    const writes = repositories.extensions.writes.slice(writesBeforeRace);
+    assert.equal(writes.length, 2, 'duas escritas na extensão: troca para 0.3.0 e desfazer');
+    assert.equal(writes[0].patch.entryPointUrl, candidate.entryPointUrl, 'primeira escrita troca para a 0.3.0');
+    assert.equal(writes[1].patch.manifestJson, installed.manifestJson, 'desfazer grava o manifesto anterior exato');
+    assert.equal(writes[1].patch.entryPointUrl, installed.entryPointUrl, 'desfazer grava o entryPointUrl anterior exato');
+    console.log('ok - param compat: gravação na janela do upgrade é pega, a extensão é desfeita e o erro cita a instância');
+  }
+
+  /* 4c. Sem gravação concorrente o upgrade continua idêntico ao de antes;
+   * e gravação DEPOIS da troca com marginTop inválido é recusada. */
+  {
+    const setup = await installedMission020();
+    const { repositories, admin, discovery, installed } = setup;
+    const { installer, candidate } = await missionCandidate(MISSION_XML_030, discovery.roots[0], { admin, repositories });
+    const writesBefore = repositories.extensions.writes.length;
+    await installer.upgrade(installed.id, candidate, { etag: installed.etag });
+    assert.equal(repositories.extensions.writes.length, writesBefore + 1, 'sem corrida: uma única escrita de troca');
+    const upgraded = await admin.extensions.get(installed.id);
+    assert.equal(JSON.parse(upgraded.manifestJson).version, '0.3.0');
+    // Depois da troca o admin valida pelo schema novo: marginTop: "abc" é recusado.
+    const row = await admin.moduleInstances.get(setup.instanceRows[0].id);
+    await assert.rejects(admin.moduleInstances.update(row.id, { settings: { ...JSON.parse(row.settingsJson), marginTop: 'abc' } }, { etag: row.etag }), /margin[Tt]op|número|number/i, 'gravação pós-troca é recusada pelo schema novo');
+    console.log('ok - param compat: sem corrida o upgrade troca uma vez; gravação pós-troca é recusada pelo schema novo');
   }
 
   /* 5. Acréscimo puro e remoção pura continuam permitidos (sem mudança dos

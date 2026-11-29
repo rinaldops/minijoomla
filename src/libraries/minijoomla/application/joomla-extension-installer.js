@@ -112,6 +112,34 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
     }
   }
 
+  async function revalidateInstancesAfterSwap(id, descriptor, previousPatch, previousEtag) {
+    // A swap window exists between validateInstances and the extension
+    // update: an instance saved in that window was validated by the OLD
+    // schema (requireModuleConfiguration reads the still-old extension row),
+    // so undeclared values can slip in. This post-swap revalidation closes
+    // it: every save AFTER the swap is validated by the new schema because
+    // requireModuleConfiguration reads the already-swapped row, and every
+    // save BEFORE the swap (or racing it) is caught right here. When any
+    // instance fails, the extension row is undone with the ETag returned by
+    // our own update, so the registry never rests on the new schema with
+    // persisted values it would reject.
+    const instances = await admin.moduleInstances.list();
+    for (const row of instances.filter((item) => item.extensionKey === descriptor.key)) {
+      const settings = parseJsonObject(row.settingsJson, { strict: true, field: 'settingsJson' });
+      try {
+        normalizeParamValues([...descriptor.params, ...MODULE_ADVANCED_PARAMS], settings, { keepUndeclared: true });
+      } catch (error) {
+        try {
+          await repository.update(id, previousPatch, { etag: previousEtag });
+        } catch (undoError) {
+          if (undoError?.code === 'concurrency-conflict') throw new ValidationError(`Reversão manual necessária: ${error.message} (instância ${row.id}); a extensão foi alterada durante a reversão.`);
+          throw undoError;
+        }
+        throw new ValidationError(`Instancia ${row.id} invalida para a nova revisao: ${error.message}`);
+      }
+    }
+  }
+
   async function upgrade(id, candidate, { etag, signal } = {}) {
     const current = await admin.extensions.get(id);
     etagSnapshot(current, etag);
@@ -132,7 +160,10 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
     const merged = { ...before, ...replacement, miniJoomla: { ...replacement.miniJoomla,
       previousRevision: { entryPointUrl: current.entryPointUrl, manifest: before } } };
     // The captured ETag is deliberately not replaced after verifying package bytes.
-    return repository.update(id, { entryPointUrl: descriptor.entryPointUrl, manifestJson: JSON.stringify(merged) }, { etag });
+    const previousPatch = { entryPointUrl: current.entryPointUrl, manifestJson: current.manifestJson };
+    const swapped = await repository.update(id, { entryPointUrl: descriptor.entryPointUrl, manifestJson: JSON.stringify(merged) }, { etag });
+    await revalidateInstancesAfterSwap(id, descriptor, previousPatch, swapped?.etag ?? (await readBackEtag(id)));
+    return swapped;
   }
 
   async function rollback(id, { etag, signal } = {}) {
@@ -145,7 +176,16 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
     requireCompatibleParams(current, descriptor);
     if (descriptor.entryPointUrl !== prior.entryPointUrl) throw new ValidationError('A revisao anterior nao corresponde ao pacote aprovado.');
     await validateInstances(current, descriptor);
-    return repository.update(id, { entryPointUrl: prior.entryPointUrl, manifestJson: JSON.stringify(prior.manifest) }, { etag });
+    const previousPatch = { entryPointUrl: current.entryPointUrl, manifestJson: current.manifestJson };
+    const swapped = await repository.update(id, { entryPointUrl: prior.entryPointUrl, manifestJson: JSON.stringify(prior.manifest) }, { etag });
+    await revalidateInstancesAfterSwap(id, descriptor, previousPatch, swapped?.etag ?? (await readBackEtag(id)));
+    return swapped;
+  }
+
+  async function readBackEtag(id) {
+    const fresh = await admin.extensions.get(id);
+    if (!fresh?.etag) throw new ValidationError('Reversao manual necessaria: nao foi possivel reler o registro da extensao apos a troca.');
+    return fresh.etag;
   }
 
   async function remove(id, options) { return admin.extensions.remove(id, options); }

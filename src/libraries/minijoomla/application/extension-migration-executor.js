@@ -249,10 +249,26 @@ export function createExtensionMigrationExecutor({ admin, repositories, journalS
       if (!raw.rollback || typeof raw.rollback !== 'object') fail('blocked', 'no-rollback-data', 'O journal não contém dados de reversão; revisão manual necessária.');
       if (raw.pending !== null) fail('blocked', 'pending-uncertain', 'Há uma operação pendente com resultado incerto. Verifique manualmente antes de reverter.', { uncertain: true });
       const { extension: extensionBefore, instances: instancesBefore } = raw.rollback;
+      // Pre-check everything before the FIRST write: an old `done` journal
+      // (e.g. from a JSON -> XML migration superseded by an upgrade) must be
+      // blocked by the extension receipt without touching any instance,
+      // never overwrite rows first and only then report `extension-changed`.
+      // Fresh reads of both the extension and every receipted instance;
+      // any divergence keeps the journal intact and returns blocked.
       for (let index = raw.instanceReceipts.length - 1; index >= 0; index -= 1) {
         const receipt = raw.instanceReceipts[index];
         const before = instancesBefore.find((entry) => Number(entry.id) === Number(receipt.id));
         if (!before) fail('blocked', 'no-rollback-data', 'Instância sem dados de reversão capturados; revisão manual necessária.', { instanceId: receipt.id });
+        const fresh = await ctx.call(() => admin.moduleInstances.get(receipt.id));
+        if (!fresh || fresh.etag !== receipt.etag) fail('blocked', 'instance-changed', 'Uma instância foi alterada por outra pessoa desde a migração; reversão interrompida sem apagar edições concorrentes.', { instanceId: receipt.id });
+      }
+      if (raw.extensionReceipt) {
+        const freshExtension = await ctx.call(() => admin.extensions.get(raw.extensionId));
+        if (!freshExtension || freshExtension.etag !== raw.extensionReceipt.etag) fail('blocked', 'extension-changed', 'A extensão foi alterada por outra pessoa desde a migração; reversão interrompida sem apagar edições concorrentes.');
+      }
+      for (let index = raw.instanceReceipts.length - 1; index >= 0; index -= 1) {
+        const receipt = raw.instanceReceipts[index];
+        const before = instancesBefore.find((entry) => Number(entry.id) === Number(receipt.id));
         const fresh = await ctx.call(() => admin.moduleInstances.get(receipt.id));
         if (!fresh || fresh.etag !== receipt.etag) fail('blocked', 'instance-changed', 'Uma instância foi alterada por outra pessoa desde a migração; reversão interrompida sem apagar edições concorrentes.', { instanceId: receipt.id });
         await ctx.call(() => admin.moduleInstances.update(receipt.id, { settings: before.before }, { etag: receipt.etag, writeGuard: ctx.guard }));
