@@ -449,11 +449,14 @@ export async function runJoomlaParamCompatTests() {
     assert.equal(pair.superseded.length, 0);
     // Versão fora de x.y.z estrito (o manifesto aceita qualquer texto): conflito, nunca evolução.
     // `0..3` passaria como 0.0.3 numa leitura frouxa (Number('') === 0).
-    for (const odd of ['0..3', '0.3.0-rc']) {
+    // `00.2.0` é numericamente 0.2.0: não pode virar evolução nem desempatar pela ordem das raízes.
+    for (const odd of ['0..3', '0.3.0-rc', '00.2.0']) {
       const oddPack = await missionPackage(`odd-${odd}`, MISSION_XML_020.replace('<version>0.2.0</version>', `<version>${odd}</version>`));
-      const oddScan = await createJoomlaDiscoveryService({ roots: [sameA.root, oddPack.root] }).scanReport();
-      assert.ok(oddScan.entries.length === 2 && oddScan.entries.every((entry) => entry.status === 'conflict'), `versão ${odd} não é evolução x.y.z`);
-      assert.equal(oddScan.superseded.length, 0);
+      for (const roots of [[sameA.root, oddPack.root], [oddPack.root, sameA.root]]) {
+        const oddScan = await createJoomlaDiscoveryService({ roots }).scanReport();
+        assert.ok(oddScan.entries.length === 2 && oddScan.entries.every((entry) => entry.status === 'conflict'), `versão ${odd} não é evolução x.y.z`);
+        assert.equal(oddScan.superseded.length, 0);
+      }
     }
     console.log('ok - param compat: três versões elegem a maior (0.10.0 > 0.3.0 > 0.2.0); iguais, misto, par legado+XML e versão fora de x.y.z mantêm o comportamento atual');
   }

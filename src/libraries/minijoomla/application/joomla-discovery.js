@@ -16,8 +16,9 @@ const payload = (response) => response?.data ?? response;
 /* Comparacao numerica de versao semver-like (0.9.0 < 0.10.0 < 1.0.0); null
  * quando o texto nao tem a forma x.y.z de tres inteiros. */
 function semanticVersion(value) {
-  // Estrito: `1..0`, ` 1.0.0` ou `1.0.0-rc` nao sao x.y.z (Number('') seria 0).
-  if (typeof value !== 'string' || !/^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(value)) return null;
+  // Estrito: `1..0`, ` 1.0.0` ou `1.0.0-rc` nao sao x.y.z (Number('') seria 0);
+  // sem zeros a esquerda, para `00.2.0` nao virar uma versao "distinta" de `0.2.0`.
+  if (typeof value !== 'string' || !/^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/.test(value)) return null;
   return value.split('.').map(Number);
 }
 
