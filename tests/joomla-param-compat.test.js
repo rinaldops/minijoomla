@@ -579,26 +579,66 @@ export async function runJoomlaParamCompatTests() {
     // (segundo findById da extensao desta gravacao): antes dele, o findMany
     // da conferencia ja rodou ? e o upgrade conclui com sucesso porque o
     // settings gravado (120) e valido na 0.3.0.
+    // Confirmacao 3 do Revisor: a versao anterior deste bloco devolvia a linha
+    // lida ANTES do upgrade, entao a conferencia nunca via a troca. Agora o
+    // upgrade roda primeiro e a conferencia recebe a linha POS-troca; a
+    // releitura da instancia por id (que so acontece quando a conferencia
+    // detecta a troca) prova que a revalidacao rodou.
     const realFindById = repositories.extensions.findById.bind(repositories.extensions);
     let findings = 0;
-    let triggered = false;
     repositories.extensions.findById = async (id) => {
-      const row = await realFindById(id);
-      if (triggered) return row;
       findings += 1;
-      if (findings === 2) {
-        triggered = true;
-        await installer.upgrade(installed.id, candidate, { etag: installed.etag });
-      }
-      return row;
+      if (findings === 2) await installer.upgrade(installed.id, candidate, { etag: installed.etag });
+      return realFindById(id);
     };
-    const pendingSave = admin.moduleInstances.update(instanceRow.id, { settings: { ...JSON.parse(settingsBefore), marginTop: 120 } }, { etag: etagBefore });
-    await pendingSave; // o upgrade rodou dentro da conferencia; valor valido no schema novo
+    const realInstanceFindById = repositories.moduleInstances.findById.bind(repositories.moduleInstances);
+    let instanceRereads = 0;
+    repositories.moduleInstances.findById = async (id) => { instanceRereads += 1; return realInstanceFindById(id); };
+    const readsBefore = instanceRereads;
+    await admin.moduleInstances.update(instanceRow.id, { settings: { ...JSON.parse(settingsBefore), marginTop: 120 } }, { etag: etagBefore });
+    const rereadsDuringSave = instanceRereads - readsBefore;
     repositories.extensions.findById = realFindById;
+    repositories.moduleInstances.findById = realInstanceFindById;
+    assert.ok(findings >= 2, 'a conferencia pos-escrita leu a extensao por id');
+    assert.ok(rereadsDuringSave >= 1, 'a conferencia detectou a troca e releu a instancia para revalidar');
     const after = await admin.moduleInstances.get(instanceRow.id);
     assert.equal(JSON.parse(after.settingsJson).marginTop, 120, 'settings validos persistidos sob o schema novo, revalidados pela conferencia');
     assert.equal(JSON.parse((await admin.extensions.get(installed.id)).manifestJson).version, '0.3.0', 'a extensao foi trocada entre as leituras da conferencia');
-    console.log('ok - param compat: troca entre catalogo e findById da conferencia pos-escrita e detectada e a revalidacao usa o schema novo');
+    console.log('ok - param compat: upgrade real entre o catalogo e o findById da conferencia pos-escrita e detectado e revalidado (4e5a)');
+  }
+
+  /* 4e5b. Sensibilidade ao defeito anterior (sonda da confirmacao 3): a
+   * SEGUNDA leitura por id da extensao (a da conferencia pos-escrita) devolve
+   * um contrato novo, com marginTop numerico, e um ETag novo; o catalogo
+   * (findMany) continua no contrato antigo. No 46c20f4 a conferencia
+   * combinava as definicoes do findMany com o ETag do findById e aceitava
+   * marginTop: "abc" em silencio; com definicoes e ETag da MESMA resposta,
+   * a gravacao e desfeita com o recibo da propria escrita. */
+  {
+    const setup = await installedMission020({ updateReturns: 'row', instanceUpdateReturns: 'row' });
+    const { repositories, admin } = setup;
+    const instanceRow = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
+    const settingsBefore = instanceRow.settingsJson;
+    const realFindById = repositories.extensions.findById.bind(repositories.extensions);
+    let findings = 0;
+    repositories.extensions.findById = async (id) => {
+      const row = await realFindById(id);
+      findings += 1;
+      if (findings !== 2 || !row) return row;
+      const manifest = JSON.parse(row.manifestJson);
+      manifest.params = [...manifest.params, { name: 'marginTop', type: 'number', label: 'Margem superior (px)', default: 72, min: 0, max: 600 }];
+      return { ...row, manifestJson: JSON.stringify(manifest), etag: `${row.etag}-trocado` };
+    };
+    await assert.rejects(
+      admin.moduleInstances.update(instanceRow.id, { settings: { ...JSON.parse(settingsBefore), marginTop: 'abc' } }, { etag: instanceRow.etag }),
+      /A extensao mudou de revisao durante a gravacao/i,
+      'contrato novo na conferencia: marginTop abc recusado (no 46c20f4 passava em silencio)'
+    );
+    repositories.extensions.findById = realFindById;
+    assert.equal(findings, 2, 'validacao e conferencia leram a extensao por id uma vez cada');
+    const after = await admin.moduleInstances.get(instanceRow.id);
+    assert.equal(after.settingsJson, settingsBefore, 'gravacao desfeita com o recibo da propria escrita');
+    console.log('ok - param compat: a conferencia pos-escrita usa definicoes e ETag da mesma resposta e recusa o valor invalido (4e5b)');
   }
 
   /* 5. Acréscimo puro e remoção pura continuam permitidos (sem mudança dos
