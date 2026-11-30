@@ -1111,7 +1111,23 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
       if (!BUILTIN_MODULE_KEYS.includes(normalized.extensionKey) && !rows.some((row) => row.key === normalized.extensionKey && row.type === 'Module')) throw new ValidationError('extensionKey deve identificar um módulo nativo ou Module registrado.');
     }
     const type = moduleTypeCatalog(rows).find((entry) => entry.key === normalized.extensionKey);
-    normalizeParamValues([...(type?.params ?? []), ...MODULE_ADVANCED_PARAMS], settings);
+    const definitions = [...(type?.params ?? []), ...MODULE_ADVANCED_PARAMS];
+    normalizeParamValues(definitions, settings);
+    // Snapshot of the extension row that anchored this validation. Built-in
+    // modules have no extension row to re-check; registered modules carry
+    // the ETag of their row, so the save path can re-read the extension
+    // AFTER persisting and re-validate if it moved. findMany() never carries
+    // per-item ETags (SPMIDDLE data-core), so the ETag is re-read by id; the
+    // swap check itself runs only when the repository can prove ETags this
+    // way (legacy fixtures without findById keep the previous behavior).
+    const extensionRow = rows.find((row) => row.key === normalized.extensionKey);
+    let extensionEtag = null;
+    if (extensionRow && repositories.extensions && typeof repositories.extensions.findById === 'function') {
+      const fresh = await repositories.extensions.findById(extensionRow.id);
+      extensionEtag = fresh?.etag ?? null;
+    }
+    const tracked = Boolean(extensionEtag);
+    return { extensionKey: normalized.extensionKey, tracked, extensionEtag, definitions };
   }
 
   const extensions = {
@@ -1182,10 +1198,12 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
   const moduleInstances = {
     ...moduleCrud,
     async create(input) {
-      await requireModuleConfiguration(input);
+      const snapshot = await requireModuleConfiguration(input);
       const normalized = normalizeModuleInstanceInput({ enabled: true, ordering: 0, scopeKind: 'All', ...input }, { partial: false });
       await validatePosition(normalized.position);
-      return requireRepository(repositories, 'moduleInstances').create(dropUnprovisionedDefaults(normalized, null, MODULE_V2_DEFAULTS));
+      const created = await requireRepository(repositories, 'moduleInstances').create(dropUnprovisionedDefaults(normalized, null, MODULE_V2_DEFAULTS));
+      await revalidateModuleSchemaSwap(snapshot, created, null, null, null);
+      return created;
     },
     async update(id, input, options = {}) {
       requireEtag(options.etag);
@@ -1196,14 +1214,71 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
       // por defaults, mesmo quando o patch já contém settings válidos.
       parseJsonObject(record.settingsJson, { strict: true, field: 'settingsJson' });
       normalizeAssignmentTokens(record.assignmentJson);
-      await requireModuleConfiguration({ ...record, ...input });
+      const snapshot = await requireModuleConfiguration({ ...record, ...input });
       // Patches sem mudança de posição preservam módulos cujo template foi
       // removido/desativado. Criar/duplicar ou mover exige uma declaração atual.
       if (patch.position !== undefined && patch.position !== record.position) await validatePosition(patch.position);
       const normalized = dropUnprovisionedDefaults(patch, record, MODULE_V2_DEFAULTS);
-      return requireRepository(repositories, 'moduleInstances').update(id, normalized, { etag: options.etag, ...(typeof options.writeGuard === 'function' ? { writeGuard: options.writeGuard } : {}) });
+      const updated = await requireRepository(repositories, 'moduleInstances').update(id, normalized, { etag: options.etag, ...(typeof options.writeGuard === 'function' ? { writeGuard: options.writeGuard } : {}) });
+      await revalidateModuleSchemaSwap(snapshot, updated, record, repositories.moduleInstances);
+      return updated;
     }
   };
+
+  /*
+   * Concorrência da troca de schema (achado 2 da confirmação, 0.17.29d): o
+   * requireModuleConfiguration valida ANTES de a escrita partir, e uma
+   * escrita de instância pode persistir depois de o upgrade()/rollback()
+   * do instalador já ter trocado a extensão e concluído a própria
+   * revalidação pós-troca — a revalidação lia o estado anterior à escrita
+   * e aprovava. O fechamento é nos DOIS lados, sem lock, porque leitura e
+   * escrita de item são linearizáveis por item no SharePoint:
+   * - se a escrita (W) persistiu antes da releitura das instâncias (R),
+   *   o instalador a vê na revalidação pós-troca;
+   * - se W persistiu depois, então a troca (S) veio antes de R, que veio
+   *   antes de W, e a releitura da extensão feita AQUI, depois de W, vê o
+   *   ETag novo (S mudou o row) e revalida os settings gravados contra as
+   *   definições atuais. Não existe intercalação em que W escape dos dois.
+   * Custo: um GET da extensão a mais por gravação de instância de extensão.
+   */
+  async function revalidateModuleSchemaSwap(snapshot, persistedRow, previousRecord, instanceRepository) {
+    if (!snapshot?.tracked || !repositories.extensions) return;
+    const extensionRepository = requireRepository(repositories, 'extensions');
+    if (typeof extensionRepository.findById !== 'function') return; // legado sem prova de ETag
+    const rows = await listAll(extensionRepository);
+    const fresh = rows.find((row) => row.key === snapshot.extensionKey);
+    if (!fresh) throw new ValidationError('Extensão do módulo deixou de existir durante a gravação; verifique o catálogo.');
+    const extensionEtag = (await extensionRepository.findById(fresh.id))?.etag ?? null;
+    const moved = Boolean(extensionEtag) && extensionEtag !== snapshot.extensionEtag;
+    if (!moved) return;
+    const definitions = moduleTypeCatalog(rows).find((entry) => entry.key === snapshot.extensionKey)?.params ?? [];
+    const all = [...definitions, ...MODULE_ADVANCED_PARAMS];
+    const instanceId = persistedRow?.id ?? previousRecord?.id;
+    const instanceRepository2 = instanceRepository ?? requireRepository(repositories, 'moduleInstances');
+    // MERGE 204 sem corpo (SPMIDDLE): o update devolve null; os settings
+    // efetivamente gravados são relidos por id antes de revalidar.
+    const persisted = (await instanceRepository2.findById(instanceId)) ?? persistedRow ?? previousRecord;
+    const settings = parseJsonObject(persisted?.settingsJson, { strict: true, field: 'settingsJson' });
+    try {
+      normalizeParamValues(all, settings);
+    } catch (error) {
+      const undoEtag = persisted?.etag ?? null;
+      if (!undoEtag) throw new ValidationError(`Revisao manual necessaria: os settings ficaram invalidos para a revisao atual da extensao (${error.message}) e o armazenamento nao devolveu recibo (ETag) da propria escrita, sem o qual um desfazer seguro nao e possivel.`);
+      try {
+        if (previousRecord) {
+          await instanceRepository2.update(previousRecord.id, { settingsJson: previousRecord.settingsJson }, { etag: undoEtag });
+        } else {
+          // create: desfaz levando a linha recem-criada para a lixeira com o
+          // mesmo mecanismo de escrita do servico (update por ETag).
+          await instanceRepository2.update(persisted.id, { trashed: true, enabled: false }, { etag: undoEtag });
+        }
+      } catch (undoError) {
+        if (undoError?.code === 'concurrency-conflict') throw new ValidationError(`Revisao manual necessaria: ${error.message}; a instancia mudou durante o desfazer da propria escrita.`);
+        throw undoError;
+      }
+      throw new ValidationError(`A extensao mudou de revisao durante a gravacao e os settings persistidos ficaram invalidos (${error.message}); a gravacao foi desfeita.`);
+    }
+  }
 
   const siteConfig = {
       defaults: initialDefaults,

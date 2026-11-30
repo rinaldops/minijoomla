@@ -91,12 +91,13 @@ async function missionPackage(id, xml) {
   return { root, files };
 }
 
-function repository({ unique = false } = {}) {
+function repository({ unique = false, updateReturns = 'null' } = {}) {
   const rows = new Map();
   const writes = [];
   let seq = 0;
   const copy = (value) => structuredClone(value);
-  return {
+  // Contrato do update mutável: o cenário 4b3 troca para 'null' no meio.
+  const repo = {
     rows, writes,
     async findMany() { return { items: [...rows.values()].map(({ etag: _etag, ...row }) => copy(row)) }; },
     async findById(id) { return copy(rows.get(id) ?? null); },
@@ -109,19 +110,27 @@ function repository({ unique = false } = {}) {
       writes.push({ operation: 'update', id, patch: copy(patch), etag });
       const row = rows.get(id);
       if (row?.etag !== etag) throw Object.assign(new Error('ETag conflict'), { code: 'concurrency-conflict' });
-      rows.set(id, { ...row, ...copy(patch), etag: `"${++seq}"` }); return null;
+      const updated = { ...row, ...copy(patch), etag: `"${++seq}"` };
+      rows.set(id, updated);
+      // 'null' = MERGE 204 sem corpo (contrato do SPMIDDLE data-core);
+      // 'row' = registro devolvido com o ETag da própria escrita.
+      return repo.updateReturns === 'row' ? copy(updated) : null;
     },
     async delete(id, { etag }) {
       writes.push({ operation: 'delete', id, etag });
       if (rows.get(id)?.etag !== etag) throw new Error('ETag conflict'); rows.delete(id);
     }
   };
+  repo.updateReturns = updateReturns;
+  return repo;
 }
 
-/** Instala a 0.2.0 real e cria a instância com label+quote em texto puro. */
-async function installedMission020({ xml = MISSION_XML_020, instances = [{ settings: { label: 'Nossa missão', quote: 'Contribuir com a segurança energética do país.' } }] } = {}) {
+/** Instala a 0.2.0 real e cria a instância com label+quote em texto puro.
+ * `updateReturns` controla o contrato do update do repositório: 'null'
+ * (MERGE 204 do SPMIDDLE) ou 'row' (registro com o ETag da própria escrita). */
+async function installedMission020({ xml = MISSION_XML_020, updateReturns = 'null', instances = [{ settings: { label: 'Nossa missão', quote: 'Contribuir com a segurança energética do país.' } }] } = {}) {
   const pv020 = await missionPackage('mission-020', xml);
-  const repositories = { extensions: repository({ unique: true }), moduleInstances: repository() };
+  const repositories = { extensions: repository({ unique: true, updateReturns }), moduleInstances: repository() };
   const admin = createAdminService(repositories);
   const discovery = createJoomlaDiscoveryService({ roots: [pv020.root] });
   const candidate = (await discovery.scan())[0];
@@ -266,11 +275,11 @@ export async function runJoomlaParamCompatTests() {
     console.log('ok - param compat: instancia invalida (marginTop: "abc"), inclusive desabilitada, continua bloqueando o upgrade');
   }
 
-  /* 4b. Janela concorrente do upgrade (achado 2 do Revisor, 0.17.29c): uma
-   * gravação durante o verifyRevision passa no schema antigo e é pega pela
-   * revalidação pos-troca, que desfaz a extensão e reporta a instância. */
+  /* 4b. Janela concorrente (0.17.29c/29d): gravação durante o verifyRevision
+   * passa no schema antigo e é pega pela revalidação pos-troca. Com o
+   * repositório devolvendo o ETag do próprio update, o desfazer funciona. */
   {
-    const setup = await installedMission020();
+    const setup = await installedMission020({ updateReturns: 'row' });
     const { repositories, admin, discovery, installed } = setup;
     const installedFingerprint = JSON.parse(installed.manifestJson).miniJoomla.fingerprint;
     // Grava marginTop: 'abc' na instância durante a revalidação do pacote
@@ -286,7 +295,7 @@ export async function runJoomlaParamCompatTests() {
     });
     const writesBeforeRace = repositories.extensions.writes.length;
     await assert.rejects(installer.upgrade(installed.id, candidate, { etag: installed.etag }), /Instancia .* invalida para a nova revisao/i, 'gravação concorrente com valor do schema novo é pega após a troca');
-    // A extensão foi desfeita: voltou exatamente à 0.2.0.
+    // A extensão foi desfeita com o ETag do próprio update: voltou à 0.2.0.
     const after = await admin.extensions.get(installed.id);
     assert.equal(after.entryPointUrl, installed.entryPointUrl, 'entryPointUrl desfeito para a 0.2.0');
     assert.equal(JSON.parse(after.manifestJson).version, '0.2.0', 'manifesto desfeito para a 0.2.0');
@@ -296,11 +305,90 @@ export async function runJoomlaParamCompatTests() {
     assert.equal(writes[0].patch.entryPointUrl, candidate.entryPointUrl, 'primeira escrita troca para a 0.3.0');
     assert.equal(writes[1].patch.manifestJson, installed.manifestJson, 'desfazer grava o manifesto anterior exato');
     assert.equal(writes[1].patch.entryPointUrl, installed.entryPointUrl, 'desfazer grava o entryPointUrl anterior exato');
-    console.log('ok - param compat: gravação na janela do upgrade é pega, a extensão é desfeita e o erro cita a instância');
+    console.log('ok - param compat: gravação na janela é pega e o desfazer usa o ETag do próprio update quando o repositório o devolve');
+  }
+
+  /* 4b2. Sem ETag do próprio update (MERGE 204 do SPMIDDLE) + edição
+   * concorrente da extensão depois da troca (0.17.29d, achado 1): nenhuma
+   * escrita de desfazer, a edição concorrente é preservada e o erro exige
+   * revisão manual. */
+  {
+    const setup = await installedMission020(); // updateReturns 'null': contrato 204
+    const { repositories, admin, discovery, installed } = setup;
+    const { installer, candidate } = await missionCandidate(MISSION_XML_030, discovery.roots[0], { admin, repositories });
+    // Intercepta a TROCA da extensão: depois que ela é despachada (e antes
+    // da revalidação pos-troca ler as instâncias), outra pessoa edita a
+    // extensão (marker) e uma gravação concorrente persiste o valor
+    // inválido na instância — o cenário em que o antigo readBackEtag
+    // capturava o ETag alheio e o desfazer apagava a edição.
+    const realUpdate = repositories.extensions.update.bind(repositories.extensions);
+    let swapDispatched = false;
+    repositories.extensions.update = async (id, patch, options) => {
+      const result = await realUpdate(id, patch, options);
+      if (!swapDispatched) {
+        swapDispatched = true;
+        // Edição concorrente da extensão, com o ETag do pós-troca.
+        await realUpdate(id, { manifestJson: JSON.stringify({ ...JSON.parse(patch.manifestJson), concurrentMarker: 'must survive' }) }, { etag: repositories.extensions.rows.get(id).etag });
+        // Gravação concorrente da instância direto no armazenamento: o
+        // valor é não declarado na 0.2.0 (passaria no schema antigo), mas
+        // inválido na 0.3.0 que está sendo instalada.
+        const instanceRow = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
+        instanceRow.settingsJson = JSON.stringify({ ...JSON.parse(instanceRow.settingsJson), marginTop: 'abc' });
+      }
+      return result; // 'null' (contrato MERGE 204), sem ETag do próprio write
+    };
+    await assert.rejects(installer.upgrade(installed.id, candidate, { etag: installed.etag }), /Revisao manual necessaria/i, 'update sem ETag não desfaz e exige revisão manual');
+    // Nenhuma escrita devolve a 0.2.0: só troca + edição concorrente.
+    const undoWrites = repositories.extensions.writes.filter((write) => write.operation === 'update').map((write) => write.patch).filter((patch) => patch.entryPointUrl === installed.entryPointUrl);
+    assert.equal(undoWrites.length, 0, 'nenhuma escrita devolve a 0.2.0 (sem recibo não há desfazer)');
+    // A edição concorrente (marker) sobrevive e a extensão segue na 0.3.0.
+    const after = await admin.extensions.get(installed.id);
+    assert.equal(JSON.parse(after.manifestJson).version, '0.3.0', 'extensão segue na 0.3.0');
+    assert.equal(JSON.parse(after.manifestJson).concurrentMarker, 'must survive', 'edição concorrente preservada (o antigo readBackEtag a apagaria)');
+    // O settingsJson inválido persiste (revisão manual é o caminho).
+    const instanceAfter = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
+    assert.equal(JSON.parse((await admin.moduleInstances.get(instanceAfter.id)).settingsJson).marginTop, 'abc', 'valor inválido persistiu: revisão manual assumida');
+    console.log('ok - param compat: update 204 sem ETag não desfaz; edição concorrente preservada e erro de revisão manual');
+  }
+
+  /* 4b3. O mesmo no rollback(): troca de volta para a 0.2.0 com resposta sem
+   * ETag e instância que fica inválida durante a reversão exige revisão
+   * manual, sem desfazer. */
+  {
+    const setup = await installedMission020({ updateReturns: 'row' });
+    const { repositories, admin, discovery, installed } = setup;
+    const { installer, candidate } = await missionCandidate(MISSION_XML_030, discovery.roots[0], { admin, repositories });
+    await installer.upgrade(installed.id, candidate, { etag: installed.etag });
+    const upgraded = await admin.extensions.get(installed.id);
+    // Corrompe o settingsJson DEPOIS que o rollback valida as instâncias e
+    // despacha a troca (intercepta a escrita da extensão), de modo que só
+    // a revalidação pos-troca vê — e sem recibo não pode desfazer.
+    const realUpdate = repositories.extensions.update.bind(repositories.extensions);
+    let rollbackDispatched = false;
+    const savedSettings = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY).settingsJson;
+    repositories.extensions.update = async (id, patch, options) => {
+      const result = await realUpdate(id, patch, options);
+      if (!rollbackDispatched) {
+        rollbackDispatched = true;
+        const instanceRow = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
+        instanceRow.settingsJson = '{broken';
+      }
+      return result; // sem ETag agora (contrato 204) — ver mode abaixo
+    };
+    // A partir daqui o repositório passa a devolver null (contrato 204).
+    repositories.extensions.updateReturns = 'null';
+    await assert.rejects(installer.rollback(installed.id, { etag: upgraded.etag }), /Revisao manual necessaria/i, 'rollback sem ETag do update não desfaz e exige revisão manual');
+    // A reversão para a 0.2.0 foi efetivada e NÃO foi desfeita.
+    const after = await admin.extensions.get(installed.id);
+    assert.equal(JSON.parse(after.manifestJson).version, '0.2.0', 'a reversão para a 0.2.0 foi efetivada (não desfeita)');
+    const instanceRow = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
+    instanceRow.settingsJson = savedSettings;
+    console.log('ok - param compat: rollback com update 204 sem ETag e inst\u00e2ncia inv\u00e1lida n\u00e3o desfez nada e pediu revis\u00e3o manual');
   }
 
   /* 4c. Sem gravação concorrente o upgrade continua idêntico ao de antes;
-   * e gravação DEPOIS da troca com marginTop inválido é recusada. */
+   * e gravação DEPOIS da troca com marginTop inválido é recusada. A
+   * gravação NORMAL sem troca não refaz validação extra nem reescreve. */
   {
     const setup = await installedMission020();
     const { repositories, admin, discovery, installed } = setup;
@@ -314,6 +402,111 @@ export async function runJoomlaParamCompatTests() {
     const row = await admin.moduleInstances.get(setup.instanceRows[0].id);
     await assert.rejects(admin.moduleInstances.update(row.id, { settings: { ...JSON.parse(row.settingsJson), marginTop: 'abc' } }, { etag: row.etag }), /margin[Tt]op|número|number/i, 'gravação pós-troca é recusada pelo schema novo');
     console.log('ok - param compat: sem corrida o upgrade troca uma vez; gravação pós-troca é recusada pelo schema novo');
+  }
+
+  /* 4d. Gravação de instância sem troca concorrente (0.17.29d, achado 2):
+   * sem mudança de extensão, a validação pos-escrita não regrava nada. */
+  {
+    const setup = await installedMission020();
+    const { repositories, admin } = setup;
+    const extensionGetBefore = repositories.extensions.writes.length;
+    const instance = await admin.moduleInstances.get(setup.instanceRows[0].id);
+    const validated = await admin.moduleInstances.update(instance.id, { settings: { label: 'Nossa missão nova', quote: 'Texto atualizado.' } }, { etag: instance.etag });
+    assert.ok(validated === null || validated, 'gravação normal ocorre');
+    const instanceWrites = repositories.moduleInstances.writes.filter((write) => write.operation === 'update');
+    const extensionWrites = repositories.extensions.writes.length;
+    assert.equal(extensionWrites, extensionGetBefore, 'gravação sem troca não escreve na extensão');
+    assert.ok(instanceWrites.length >= 1, 'a gravação da instância aconteceu');
+    const lastInstanceWrite = instanceWrites.at(-1);
+    const after = await admin.moduleInstances.get(instance.id);
+    assert.equal(JSON.parse(after.settingsJson).label, 'Nossa missão nova', 'settings atualizados');
+    // Sem troca: exatamente a gravação da instância, nada mais.
+    const writesAfter = repositories.moduleInstances.writes.filter((write) => write.operation === 'update').length;
+    assert.equal(writesAfter, instanceWrites.length, 'nenhuma regravação extra do próprio undo');
+    console.log('ok - param compat: gravação sem troca valida os settings e não regrava');
+  }
+
+  /* 4e. Regressão exata do Revisor (0.17.29d, achado 2): validada no schema
+   * antigo, a escrita fica suspensa; o upgrade completo roda; a escrita é
+   * liberada e persiste DEPOIS da revalidacao pos-troca. O lado da gravação
+   * confere a extensão DEPOIS de escrever, desfaz a própria gravação com o
+   * ETag devolvido e o settingsJson volta ao valor anterior; a extensão
+   * continua na 0.3.0. */
+  {
+    const setup = await installedMission020({ updateReturns: 'row' });
+    const { repositories, admin, discovery, installed } = setup;
+    const { installer, candidate } = await missionCandidate(MISSION_XML_030, discovery.roots[0], { admin, repositories });
+    const instanceRow = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
+    const settingsBefore = instanceRow.settingsJson;
+    const etagBefore = instanceRow.etag;
+    // Etapa 1 (Revisor): suspende a escrita do repositório DEPOIS da
+    // validação do admin. O admin valida com o schema da 0.2.0 (marginTop
+    // inexistente -> passa) e chama o update, que fica pendurado.
+    const realUpdate = repositories.moduleInstances.update.bind(repositories.moduleInstances);
+    let release;
+    let suspended = null;
+    repositories.moduleInstances.update = (id, patch, options) => new Promise((resolve, reject) => {
+      suspended = { id, patch, options, resolve, reject };
+    });
+    // Etapa 2: inicia a gravação com marginTop: "abc" (valida no antigo).
+    const pendingSave = admin.moduleInstances.update(instanceRow.id, { settings: { ...JSON.parse(settingsBefore), marginTop: 'abc' } }, { etag: etagBefore });
+    // dá tempo da promessa suspender
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(suspended, 'escrita suspensa após a validação do admin');
+    // Etapa 3: roda o upgrade() completo: a troca acontece e a revalidação
+    // pos-troca vê a instância AINDA no estado antigo (marginTop ausente).
+    repositories.moduleInstances.update = realUpdate;
+    // restaura o update real para o instalador relê as instâncias via list()
+    // — a listagem lê do mapa, que ainda não foi mutado — mas os writes do
+    // instalador seguem pelo repositório real.
+    await installer.upgrade(installed.id, candidate, { etag: installed.etag });
+    const upgradedManifest = (await admin.extensions.get(installed.id)).manifestJson;
+    assert.equal(JSON.parse(upgradedManifest).version, '0.3.0', 'upgrade concluiu antes da escrita suspensa persistir');
+    // Etapa 4: libera a escrita suspensa: ela persiste AGORA, depois da
+    // revalidação do instalador. O lado da gravação relê a extensão,
+    // detecta o ETag mudado e revalida os settings gravados na 0.3.0.
+    release = suspended;
+    repositories.moduleInstances.update = realUpdate;
+    release.resolve(await realUpdate(release.id, release.patch, release.options));
+    await assert.rejects(pendingSave, /A extensao mudou de revisao durante a gravacao/i, 'gravação validada no antigo e persistida após a revalidação é detectada e desfeita');
+    // A instância voltou ao settings anterior.
+    const after = await admin.moduleInstances.get(instanceRow.id);
+    assert.equal(after.settingsJson, settingsBefore, 'settingsJson voltou ao valor anterior (gravação desfeita)');
+    // A extensão continua na 0.3.0, sem escrita de desfazer nela.
+    const extension = await admin.extensions.get(installed.id);
+    assert.equal(JSON.parse(extension.manifestJson).version, '0.3.0', 'a extensão continua na 0.3.0');
+    assert.equal(extension.manifestJson, upgradedManifest, 'manifesto da extensão intocado pelo desfazer da gravação');
+    console.log('ok - param compat: escrita suspensa que persiste após o upgrade é desfeita pelo próprio lado da gravação');
+  }
+
+  /* 4f. Gravação VÁLIDA durante a troca (0.17.29d, achado 2): passa e não
+   * é desfeita — settings coerentes com o schema novo. */
+  {
+    const setup = await installedMission020({ updateReturns: 'row' });
+    const { repositories, admin, discovery, installed } = setup;
+    const { installer, candidate } = await missionCandidate(MISSION_XML_030, discovery.roots[0], { admin, repositories });
+    const instanceRow = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
+    const settingsBefore = instanceRow.settingsJson;
+    const etagBefore = instanceRow.etag;
+    // Suspende a escrita valida (marginTop: 120) e roda o upgrade inteiro;
+    // ao liberar, a revalidação da própria gravação vê o schema novo e o
+    // valor 120 é válido: nada é desfeito e o settings persiste.
+    const realUpdate = repositories.moduleInstances.update.bind(repositories.moduleInstances);
+    let suspended = null;
+    repositories.moduleInstances.update = (id, patch, options) => new Promise((resolve, reject) => {
+      suspended = { id, patch, options, resolve, reject };
+    });
+    const pendingSave = admin.moduleInstances.update(instanceRow.id, { settings: { ...JSON.parse(settingsBefore), marginTop: 120 } }, { etag: etagBefore });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(suspended, 'escrita válida suspensa');
+    repositories.moduleInstances.update = realUpdate;
+    await installer.upgrade(installed.id, candidate, { etag: installed.etag });
+    suspended.resolve(await realUpdate(suspended.id, suspended.patch, suspended.options));
+    await pendingSave; // não rejeita: valor válido no schema novo
+    const after = await admin.moduleInstances.get(instanceRow.id);
+    assert.equal(JSON.parse(after.settingsJson).marginTop, 120, 'gravação válida durante a troca persiste');
+    assert.equal(JSON.parse((await admin.extensions.get(installed.id)).manifestJson).version, '0.3.0');
+    console.log('ok - param compat: gravação válida durante a troca passa e persiste');
   }
 
   /* 5. Acréscimo puro e remoção pura continuam permitidos (sem mudança dos

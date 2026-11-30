@@ -112,25 +112,32 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
     }
   }
 
-  async function revalidateInstancesAfterSwap(id, descriptor, previousPatch, previousEtag) {
+  async function revalidateInstancesAfterSwap(id, descriptor, previousPatch, swapEtag) {
     // A swap window exists between validateInstances and the extension
     // update: an instance saved in that window was validated by the OLD
     // schema (requireModuleConfiguration reads the still-old extension row),
     // so undeclared values can slip in. This post-swap revalidation closes
     // it: every save AFTER the swap is validated by the new schema because
     // requireModuleConfiguration reads the already-swapped row, and every
-    // save BEFORE the swap (or racing it) is caught right here. When any
-    // instance fails, the extension row is undone with the ETag returned by
-    // our own update, so the registry never rests on the new schema with
-    // persisted values it would reject.
+    // save BEFORE the swap (or racing it) is caught right here — together
+    // with the extension-etag re-check on the save path, which covers a
+    // write that was validated by the old schema but persisted only after
+    // this revalidation read. When any instance fails, the extension row is
+    // undone with the ETag RETURNED BY OUR OWN UPDATE: a fresh read could
+    // carry someone else's concurrent edit, and undoing with that ETag would
+    // erase it. When the repository returns no ETag (SPMIDDLE data-core
+    // delivers MERGE 204 as null with no body), there is no verifiable
+    // receipt of our own write, so the undo is refused and the registry
+    // stays on the new revision pending manual review.
     const instances = await admin.moduleInstances.list();
     for (const row of instances.filter((item) => item.extensionKey === descriptor.key)) {
-      const settings = parseJsonObject(row.settingsJson, { strict: true, field: 'settingsJson' });
       try {
+        const settings = parseJsonObject(row.settingsJson, { strict: true, field: 'settingsJson' });
         normalizeParamValues([...descriptor.params, ...MODULE_ADVANCED_PARAMS], settings, { keepUndeclared: true });
       } catch (error) {
+        if (!swapEtag) throw new ValidationError(`Revisao manual necessaria: a instancia ${row.id} ficou invalida para a nova revisao (${error.message}) e o armazenamento nao devolveu recibo (ETag) da propria troca, sem o qual um desfazer seguro nao e possivel.`);
         try {
-          await repository.update(id, previousPatch, { etag: previousEtag });
+          await repository.update(id, previousPatch, { etag: swapEtag });
         } catch (undoError) {
           if (undoError?.code === 'concurrency-conflict') throw new ValidationError(`Reversão manual necessária: ${error.message} (instância ${row.id}); a extensão foi alterada durante a reversão.`);
           throw undoError;
@@ -162,7 +169,9 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
     // The captured ETag is deliberately not replaced after verifying package bytes.
     const previousPatch = { entryPointUrl: current.entryPointUrl, manifestJson: current.manifestJson };
     const swapped = await repository.update(id, { entryPointUrl: descriptor.entryPointUrl, manifestJson: JSON.stringify(merged) }, { etag });
-    await revalidateInstancesAfterSwap(id, descriptor, previousPatch, swapped?.etag ?? (await readBackEtag(id)));
+    // Only the ETag returned by our own update authorizes the undo; a null
+    // (MERGE 204) means no receipt and the undo becomes manual-only.
+    await revalidateInstancesAfterSwap(id, descriptor, previousPatch, swapped?.etag ?? null);
     return swapped;
   }
 
@@ -178,14 +187,9 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
     await validateInstances(current, descriptor);
     const previousPatch = { entryPointUrl: current.entryPointUrl, manifestJson: current.manifestJson };
     const swapped = await repository.update(id, { entryPointUrl: prior.entryPointUrl, manifestJson: JSON.stringify(prior.manifest) }, { etag });
-    await revalidateInstancesAfterSwap(id, descriptor, previousPatch, swapped?.etag ?? (await readBackEtag(id)));
+    // Same rule as upgrade(): only our own write's ETag authorizes the undo.
+    await revalidateInstancesAfterSwap(id, descriptor, previousPatch, swapped?.etag ?? null);
     return swapped;
-  }
-
-  async function readBackEtag(id) {
-    const fresh = await admin.extensions.get(id);
-    if (!fresh?.etag) throw new ValidationError('Reversao manual necessaria: nao foi possivel reler o registro da extensao apos a troca.');
-    return fresh.etag;
   }
 
   async function remove(id, options) { return admin.extensions.remove(id, options); }
