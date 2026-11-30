@@ -126,11 +126,12 @@ function repository({ unique = false, updateReturns = 'null' } = {}) {
 }
 
 /** Instala a 0.2.0 real e cria a instância com label+quote em texto puro.
- * `updateReturns` controla o contrato do update do repositório: 'null'
- * (MERGE 204 do SPMIDDLE) ou 'row' (registro com o ETag da própria escrita). */
-async function installedMission020({ xml = MISSION_XML_020, updateReturns = 'null', instances = [{ settings: { label: 'Nossa missão', quote: 'Contribuir com a segurança energética do país.' } }] } = {}) {
+ * `updateReturns`/`instanceUpdateReturns` controlam o contrato do update dos
+ * repositórios: 'null' (MERGE 204 do SPMIDDLE) ou 'row' (registro com o ETag
+ * da própria escrita). */
+async function installedMission020({ xml = MISSION_XML_020, updateReturns = 'null', instanceUpdateReturns = 'null', instances = [{ settings: { label: 'Nossa missão', quote: 'Contribuir com a segurança energética do país.' } }] } = {}) {
   const pv020 = await missionPackage('mission-020', xml);
-  const repositories = { extensions: repository({ unique: true, updateReturns }), moduleInstances: repository() };
+  const repositories = { extensions: repository({ unique: true, updateReturns }), moduleInstances: repository({ updateReturns: instanceUpdateReturns }) };
   const admin = createAdminService(repositories);
   const discovery = createJoomlaDiscoveryService({ roots: [pv020.root] });
   const candidate = (await discovery.scan())[0];
@@ -426,87 +427,178 @@ export async function runJoomlaParamCompatTests() {
     console.log('ok - param compat: gravação sem troca valida os settings e não regrava');
   }
 
-  /* 4e. Regressão exata do Revisor (0.17.29d, achado 2): validada no schema
-   * antigo, a escrita fica suspensa; o upgrade completo roda; a escrita é
-   * liberada e persiste DEPOIS da revalidacao pos-troca. O lado da gravação
-   * confere a extensão DEPOIS de escrever, desfaz a própria gravação com o
-   * ETag devolvido e o settingsJson volta ao valor anterior; a extensão
-   * continua na 0.3.0. */
+  /* 4e1. Regressão exata do Revisor com o contrato REAL de update null
+   * (0.17.29e, achado 1): escrita suspensa validada no schema antigo,
+   * upgrade completo, escrita liberada persistindo apos a revalidacao.
+   * Sem recibo proprio (MERGE 204 => null), nada e escrito de novo: erro de
+   * revisao manual, a unica escrita e a gravacao original e uma edicao
+   * posterior de outra pessoa permanece preservada. */
   {
-    const setup = await installedMission020({ updateReturns: 'row' });
+    const setup = await installedMission020({ updateReturns: 'row', instanceUpdateReturns: 'null' });
     const { repositories, admin, discovery, installed } = setup;
     const { installer, candidate } = await missionCandidate(MISSION_XML_030, discovery.roots[0], { admin, repositories });
     const instanceRow = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
     const settingsBefore = instanceRow.settingsJson;
     const etagBefore = instanceRow.etag;
-    // Etapa 1 (Revisor): suspende a escrita do repositório DEPOIS da
-    // validação do admin. O admin valida com o schema da 0.2.0 (marginTop
-    // inexistente -> passa) e chama o update, que fica pendurado.
     const realUpdate = repositories.moduleInstances.update.bind(repositories.moduleInstances);
-    let release;
     let suspended = null;
     repositories.moduleInstances.update = (id, patch, options) => new Promise((resolve, reject) => {
       suspended = { id, patch, options, resolve, reject };
     });
-    // Etapa 2: inicia a gravação com marginTop: "abc" (valida no antigo).
     const pendingSave = admin.moduleInstances.update(instanceRow.id, { settings: { ...JSON.parse(settingsBefore), marginTop: 'abc' } }, { etag: etagBefore });
-    // dá tempo da promessa suspender
     await new Promise((resolve) => setImmediate(resolve));
     assert.ok(suspended, 'escrita suspensa após a validação do admin');
-    // Etapa 3: roda o upgrade() completo: a troca acontece e a revalidação
-    // pos-troca vê a instância AINDA no estado antigo (marginTop ausente).
     repositories.moduleInstances.update = realUpdate;
-    // restaura o update real para o instalador relê as instâncias via list()
-    // — a listagem lê do mapa, que ainda não foi mutado — mas os writes do
-    // instalador seguem pelo repositório real.
     await installer.upgrade(installed.id, candidate, { etag: installed.etag });
     const upgradedManifest = (await admin.extensions.get(installed.id)).manifestJson;
     assert.equal(JSON.parse(upgradedManifest).version, '0.3.0', 'upgrade concluiu antes da escrita suspensa persistir');
-    // Etapa 4: libera a escrita suspensa: ela persiste AGORA, depois da
-    // revalidação do instalador. O lado da gravação relê a extensão,
-    // detecta o ETag mudado e revalida os settings gravados na 0.3.0.
-    release = suspended;
-    repositories.moduleInstances.update = realUpdate;
-    release.resolve(await realUpdate(release.id, release.patch, release.options));
-    await assert.rejects(pendingSave, /A extensao mudou de revisao durante a gravacao/i, 'gravação validada no antigo e persistida após a revalidação é detectada e desfeita');
-    // A instância voltou ao settings anterior.
+    // Edicao POSTERIOR de outra pessoa na instancia (rotulo), feita direto no
+    // armazenamento apos a gravacao original e antes da conferencia.
+    suspended.resolve(await realUpdate(suspended.id, suspended.patch, suspended.options));
+    const rowAfterSave = repositories.moduleInstances.rows.get(suspended.id);
+    await realUpdate(suspended.id, { title: 'Editado por outra pessoa' }, { etag: rowAfterSave.etag });
+    const instanceWritesAfterSave = repositories.moduleInstances.writes.length;
+    await assert.rejects(pendingSave, /Revisao manual necessaria.*sem o qual um desfazer seguro nao e possivel/i, 'sem recibo proprio: revisao manual, sem nova escrita');
+    // Nenhuma escrita alem da gravacao original e da edicao concorrente.
+    assert.equal(repositories.moduleInstances.writes.length, instanceWritesAfterSave, 'sem recibo: nada foi escrito de novo');
+    // A edicao posterior de outra pessoa permanece.
     const after = await admin.moduleInstances.get(instanceRow.id);
-    assert.equal(after.settingsJson, settingsBefore, 'settingsJson voltou ao valor anterior (gravação desfeita)');
-    // A extensão continua na 0.3.0, sem escrita de desfazer nela.
-    const extension = await admin.extensions.get(installed.id);
-    assert.equal(JSON.parse(extension.manifestJson).version, '0.3.0', 'a extensão continua na 0.3.0');
-    assert.equal(extension.manifestJson, upgradedManifest, 'manifesto da extensão intocado pelo desfazer da gravação');
-    console.log('ok - param compat: escrita suspensa que persiste após o upgrade é desfeita pelo próprio lado da gravação');
+    assert.equal(after.title, 'Editado por outra pessoa', 'edicao posterior preservada');
+    assert.equal(JSON.parse(after.settingsJson).marginTop, 'abc', 'valor invalido persistiu: revisao manual assumida');
+    assert.equal(JSON.parse((await admin.extensions.get(installed.id)).manifestJson).version, '0.3.0', 'extensao segue na 0.3.0');
+    console.log('ok - param compat: update null => revisao manual, edicao posterior preservada e nenhuma escrita de desfazer');
   }
 
-  /* 4f. Gravação VÁLIDA durante a troca (0.17.29d, achado 2): passa e não
-   * é desfeita — settings coerentes com o schema novo. */
+  /* 4e2. Com recibo proprio (update devolvendo ETag), sem edicao posterior:
+   * o desfazer da propria gravacao acontece com o ETag da escrita. */
   {
-    const setup = await installedMission020({ updateReturns: 'row' });
+    const setup = await installedMission020({ updateReturns: 'row', instanceUpdateReturns: 'row' });
     const { repositories, admin, discovery, installed } = setup;
     const { installer, candidate } = await missionCandidate(MISSION_XML_030, discovery.roots[0], { admin, repositories });
     const instanceRow = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
     const settingsBefore = instanceRow.settingsJson;
     const etagBefore = instanceRow.etag;
-    // Suspende a escrita valida (marginTop: 120) e roda o upgrade inteiro;
-    // ao liberar, a revalidação da própria gravação vê o schema novo e o
-    // valor 120 é válido: nada é desfeito e o settings persiste.
     const realUpdate = repositories.moduleInstances.update.bind(repositories.moduleInstances);
     let suspended = null;
     repositories.moduleInstances.update = (id, patch, options) => new Promise((resolve, reject) => {
       suspended = { id, patch, options, resolve, reject };
     });
-    const pendingSave = admin.moduleInstances.update(instanceRow.id, { settings: { ...JSON.parse(settingsBefore), marginTop: 120 } }, { etag: etagBefore });
+    const pendingSave = admin.moduleInstances.update(instanceRow.id, { settings: { ...JSON.parse(settingsBefore), marginTop: 'abc' } }, { etag: etagBefore });
     await new Promise((resolve) => setImmediate(resolve));
-    assert.ok(suspended, 'escrita válida suspensa');
+    assert.ok(suspended, 'escrita suspensa');
     repositories.moduleInstances.update = realUpdate;
     await installer.upgrade(installed.id, candidate, { etag: installed.etag });
+    const upgradedManifest = (await admin.extensions.get(installed.id)).manifestJson;
     suspended.resolve(await realUpdate(suspended.id, suspended.patch, suspended.options));
-    await pendingSave; // não rejeita: valor válido no schema novo
+    await assert.rejects(pendingSave, /A extensao mudou de revisao durante a gravacao.*a gravacao foi desfeita com o recibo da propria escrita/i, 'com recibo proprio: gravacao desfeita');
     const after = await admin.moduleInstances.get(instanceRow.id);
-    assert.equal(JSON.parse(after.settingsJson).marginTop, 120, 'gravação válida durante a troca persiste');
-    assert.equal(JSON.parse((await admin.extensions.get(installed.id)).manifestJson).version, '0.3.0');
-    console.log('ok - param compat: gravação válida durante a troca passa e persiste');
+    assert.equal(after.settingsJson, settingsBefore, 'settingsJson voltou ao valor anterior');
+    assert.equal(JSON.parse((await admin.extensions.get(installed.id)).manifestJson).version, '0.3.0', 'extensao segue na 0.3.0');
+    assert.equal((await admin.extensions.get(installed.id)).manifestJson, upgradedManifest, 'manifesto da extensao intocado');
+    console.log('ok - param compat: com recibo proprio e sem edicao posterior o desfazer acontece');
+  }
+
+  /* 4e3. Com recibo proprio + EDICAO POSTERIOR de outra pessoa: o desfazer
+   * conflita (412), a edicao e preservada e o erro explica isso. */
+  {
+    const setup = await installedMission020({ updateReturns: 'row', instanceUpdateReturns: 'row' });
+    const { repositories, admin, discovery, installed } = setup;
+    const { installer, candidate } = await missionCandidate(MISSION_XML_030, discovery.roots[0], { admin, repositories });
+    const instanceRow = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
+    const settingsBefore = instanceRow.settingsJson;
+    const etagBefore = instanceRow.etag;
+    const realUpdate = repositories.moduleInstances.update.bind(repositories.moduleInstances);
+    let suspended = null;
+    repositories.moduleInstances.update = (id, patch, options) => new Promise((resolve, reject) => {
+      suspended = { id, patch, options, resolve, reject };
+    });
+    const pendingSave = admin.moduleInstances.update(instanceRow.id, { settings: { ...JSON.parse(settingsBefore), marginTop: 'abc' } }, { etag: etagBefore });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok(suspended, 'escrita suspensa');
+    repositories.moduleInstances.update = realUpdate;
+    await installer.upgrade(installed.id, candidate, { etag: installed.etag });
+    const suspendedResult = await realUpdate(suspended.id, suspended.patch, suspended.options);
+    suspended.resolve(suspendedResult);
+    // Edicao POSTERIOR com o ETag devolvido pela propria gravacao: rouba a
+    // precedencia do recibo, e o desfazer agora deve conflitar.
+    await realUpdate(suspended.id, { title: 'Editado por outra pessoa' }, { etag: suspendedResult.etag });
+    await assert.rejects(pendingSave, /Revisao manual necessaria.*a instancia foi editada por outra pessoa depois desta gravacao, e o desfazer conflitou preservando essa edicao/i, 'com edicao posterior: desfazer conflita e preserva');
+    const after = await admin.moduleInstances.get(instanceRow.id);
+    assert.equal(after.title, 'Editado por outra pessoa', 'edicao posterior preservada');
+    assert.equal(JSON.parse(after.settingsJson).marginTop, 'abc', 'valor invalido persistiu: revisao manual assumida');
+    console.log('ok - param compat: com recibo proprio e edicao posterior o desfazer conflita e preserva a edicao');
+  }
+
+  /* 4e4. Achado 2 da confirmação 2 (0.17.29e): upgrade completo ENTRE o
+   * findMany e o findById da validação. As definições e o ETag vêm da
+   * MESMA resposta findById, então a gravação com marginTop: "abc" já é
+   * validada pelo schema novo e recusada na origem. */
+  {
+    const setup = await installedMission020({ updateReturns: 'row', instanceUpdateReturns: 'row' });
+    const { repositories, admin, discovery, installed } = setup;
+    const { installer, candidate } = await missionCandidate(MISSION_XML_030, discovery.roots[0], { admin, repositories });
+    const instanceRow = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
+    const settingsBefore = instanceRow.settingsJson;
+    const etagBefore = instanceRow.etag;
+    const writesBefore = repositories.extensions.writes.length;
+    // Dispara o upgrade na PRIMEIRA leitura findById da extensao da
+    // validacao (apos o findMany do catalogo): a extensao troca para a 0.3.0
+    // entre as duas leituras.
+    const realFindById = repositories.extensions.findById.bind(repositories.extensions);
+    let triggered = false;
+    repositories.extensions.findById = async (id) => {
+      if (!triggered) {
+        triggered = true;
+        await installer.upgrade(installed.id, candidate, { etag: installed.etag });
+      }
+      return realFindById(id);
+    };
+    await assert.rejects(admin.moduleInstances.update(instanceRow.id, { settings: { ...JSON.parse(settingsBefore), marginTop: 'abc' } }, { etag: etagBefore }), /margin[Tt]op|número|number/i, 'troca entre findMany e findById: validacao usa o schema novo e recusa');
+    repositories.extensions.findById = realFindById;
+    assert.equal(JSON.parse((await admin.extensions.get(installed.id)).manifestJson).version, '0.3.0', 'a extensao foi trocada');
+    const after = await admin.moduleInstances.get(instanceRow.id);
+    assert.equal(after.settingsJson, settingsBefore, 'settings da instancia intactos');
+    console.log('ok - param compat: troca entre catalogo e findById da validacao recusa marginTop abc com o schema novo');
+  }
+
+  /* 4e5. Achado 2 na CONFERENCIA pos-escrita (0.17.29e): upgrade real
+   * ENTRE o findMany e o findById da conferencia. A gravacao com marginTop
+   * 120 (nao declarado no snapshot 0.2.0, valido na 0.3.0) persiste e a
+   * conferencia detecta o ETag mudado e revalida os settings gravados
+   * contra as definicoes da MESMA resposta findById (0.3.0): aprovada de
+   * forma consciente, sem aprovacao silenciosa pelo caminho de retorno
+   * com ETag antigo. */
+  {
+    const setup = await installedMission020({ updateReturns: 'row', instanceUpdateReturns: 'row' });
+    const { repositories, admin, discovery, installed } = setup;
+    const { installer, candidate } = await missionCandidate(MISSION_XML_030, discovery.roots[0], { admin, repositories });
+    const instanceRow = [...repositories.moduleInstances.rows.values()].find((row) => row.extensionKey === KEY);
+    const settingsBefore = instanceRow.settingsJson;
+    const etagBefore = instanceRow.etag;
+    // A troca real acontece DENTRO do findById da CONFERENCIA pos-escrita
+    // (segundo findById da extensao desta gravacao): antes dele, o findMany
+    // da conferencia ja rodou ? e o upgrade conclui com sucesso porque o
+    // settings gravado (120) e valido na 0.3.0.
+    const realFindById = repositories.extensions.findById.bind(repositories.extensions);
+    let findings = 0;
+    let triggered = false;
+    repositories.extensions.findById = async (id) => {
+      const row = await realFindById(id);
+      if (triggered) return row;
+      findings += 1;
+      if (findings === 2) {
+        triggered = true;
+        await installer.upgrade(installed.id, candidate, { etag: installed.etag });
+      }
+      return row;
+    };
+    const pendingSave = admin.moduleInstances.update(instanceRow.id, { settings: { ...JSON.parse(settingsBefore), marginTop: 120 } }, { etag: etagBefore });
+    await pendingSave; // o upgrade rodou dentro da conferencia; valor valido no schema novo
+    repositories.extensions.findById = realFindById;
+    const after = await admin.moduleInstances.get(instanceRow.id);
+    assert.equal(JSON.parse(after.settingsJson).marginTop, 120, 'settings validos persistidos sob o schema novo, revalidados pela conferencia');
+    assert.equal(JSON.parse((await admin.extensions.get(installed.id)).manifestJson).version, '0.3.0', 'a extensao foi trocada entre as leituras da conferencia');
+    console.log('ok - param compat: troca entre catalogo e findById da conferencia pos-escrita e detectada e a revalidacao usa o schema novo');
   }
 
   /* 5. Acréscimo puro e remoção pura continuam permitidos (sem mudança dos

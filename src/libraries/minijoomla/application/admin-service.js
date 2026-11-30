@@ -1110,24 +1110,25 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
       rows = repositories.extensions ? await listAll(requireRepository(repositories, 'extensions')) : [];
       if (!BUILTIN_MODULE_KEYS.includes(normalized.extensionKey) && !rows.some((row) => row.key === normalized.extensionKey && row.type === 'Module')) throw new ValidationError('extensionKey deve identificar um módulo nativo ou Module registrado.');
     }
-    const type = moduleTypeCatalog(rows).find((entry) => entry.key === normalized.extensionKey);
+    // Definições e ETag da MESMA resposta findById (0.17.29e, achado 2 da
+    // confirmação 2): o catálogo (findMany) só localiza o id; se a extensão
+    // trocar entre as duas leituras, manifestar/ETag divergiriam e o
+    // snapshot validaria num schema com o ETag do outro. Repositórios sem
+    // findById (fixtures legadas) mantêm o comportamento anterior, com as
+    // definições do catálogo e sem conferência de troca.
+    const catalogRow = rows.find((row) => row.key === normalized.extensionKey);
+    let extensionRow = null;
+    if (catalogRow && repositories.extensions && typeof repositories.extensions.findById === 'function') {
+      extensionRow = await repositories.extensions.findById(catalogRow.id);
+      if (!extensionRow || extensionRow.key !== normalized.extensionKey) throw new ValidationError('Extensão do módulo mudou durante a validação; repita a operação.');
+    }
+    const definitionSource = extensionRow ? moduleTypeCatalog([...rows.filter((row) => row.key !== normalized.extensionKey), extensionRow]) : moduleTypeCatalog(rows);
+    const type = definitionSource.find((entry) => entry.key === normalized.extensionKey);
+    if (extensionRow && !type) throw new ValidationError('Extensão do módulo mudou durante a validação; repita a operação.');
     const definitions = [...(type?.params ?? []), ...MODULE_ADVANCED_PARAMS];
     normalizeParamValues(definitions, settings);
-    // Snapshot of the extension row that anchored this validation. Built-in
-    // modules have no extension row to re-check; registered modules carry
-    // the ETag of their row, so the save path can re-read the extension
-    // AFTER persisting and re-validate if it moved. findMany() never carries
-    // per-item ETags (SPMIDDLE data-core), so the ETag is re-read by id; the
-    // swap check itself runs only when the repository can prove ETags this
-    // way (legacy fixtures without findById keep the previous behavior).
-    const extensionRow = rows.find((row) => row.key === normalized.extensionKey);
-    let extensionEtag = null;
-    if (extensionRow && repositories.extensions && typeof repositories.extensions.findById === 'function') {
-      const fresh = await repositories.extensions.findById(extensionRow.id);
-      extensionEtag = fresh?.etag ?? null;
-    }
-    const tracked = Boolean(extensionEtag);
-    return { extensionKey: normalized.extensionKey, tracked, extensionEtag, definitions };
+    const tracked = Boolean(extensionRow?.etag);
+    return { extensionKey: normalized.extensionKey, tracked, extensionEtag: extensionRow?.etag ?? null, definitions };
   }
 
   const extensions = {
@@ -1226,57 +1227,70 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
   };
 
   /*
-   * Concorrência da troca de schema (achado 2 da confirmação, 0.17.29d): o
+   * Concorrência da troca de schema (0.17.29d/29e): o
    * requireModuleConfiguration valida ANTES de a escrita partir, e uma
    * escrita de instância pode persistir depois de o upgrade()/rollback()
    * do instalador já ter trocado a extensão e concluído a própria
-   * revalidação pós-troca — a revalidação lia o estado anterior à escrita
-   * e aprovava. O fechamento é nos DOIS lados, sem lock, porque leitura e
-   * escrita de item são linearizáveis por item no SharePoint:
+   * revalidação pós-troca. O fechamento é nos DOIS lados, sem lock, porque
+   * leitura e escrita de item são linearizáveis por item no SharePoint:
    * - se a escrita (W) persistiu antes da releitura das instâncias (R),
    *   o instalador a vê na revalidação pós-troca;
    * - se W persistiu depois, então a troca (S) veio antes de R, que veio
    *   antes de W, e a releitura da extensão feita AQUI, depois de W, vê o
-   *   ETag novo (S mudou o row) e revalida os settings gravados contra as
-   *   definições atuais. Não existe intercalação em que W escape dos dois.
-   * Custo: um GET da extensão a mais por gravação de instância de extensão.
+   *   ETag novo e revalida os settings gravados. O snapshot inicial só é
+   *   coerente porque definições e ETag vêm da MESMA resposta findById
+   *   (0.17.29e) — manifesto de uma leitura com ETag de outra permitiria
+   *   validar no schema antigo e registrar o ETag novo como se fosse o
+   *   snapshot validado.
+   * Desfazer (0.17.29e): o ETag autorizador é SOMENTE o devolvido pela
+   * própria escrita (`persistedRow?.etag`) — a releitura por findById serve
+   * para validação/diagnóstico, nunca como recibo; sem recibo próprio, é
+   * revisão manual, sem nova escrita. Com recibo próprio e uma edição
+   * posterior de outra pessoa, o desfazer conflita (412) e preserva a
+   * edição. Custo: um GET da extensão a mais por gravação de instância de
+   * extensão, e um findById da instância quando o update não devolve corpo.
    */
   async function revalidateModuleSchemaSwap(snapshot, persistedRow, previousRecord, instanceRepository) {
     if (!snapshot?.tracked || !repositories.extensions) return;
     const extensionRepository = requireRepository(repositories, 'extensions');
     if (typeof extensionRepository.findById !== 'function') return; // legado sem prova de ETag
     const rows = await listAll(extensionRepository);
-    const fresh = rows.find((row) => row.key === snapshot.extensionKey);
-    if (!fresh) throw new ValidationError('Extensão do módulo deixou de existir durante a gravação; verifique o catálogo.');
-    const extensionEtag = (await extensionRepository.findById(fresh.id))?.etag ?? null;
+    const catalogRow = rows.find((row) => row.key === snapshot.extensionKey);
+    if (!catalogRow) throw new ValidationError('Extensão do módulo deixou de existir durante a gravação; verifique o catálogo.');
+    // Definições e ETag da MESMA resposta findById (0.17.29e, achado 2).
+    const extensionRow = await extensionRepository.findById(catalogRow.id);
+    if (!extensionRow || extensionRow.key !== snapshot.extensionKey) throw new ValidationError('Extensão do módulo mudou durante a gravação; verifique o catálogo.');
+    const extensionEtag = extensionRow.etag ?? null;
     const moved = Boolean(extensionEtag) && extensionEtag !== snapshot.extensionEtag;
     if (!moved) return;
-    const definitions = moduleTypeCatalog(rows).find((entry) => entry.key === snapshot.extensionKey)?.params ?? [];
+    const definitions = moduleTypeCatalog([...rows.filter((row) => row.key !== snapshot.extensionKey), extensionRow]).find((entry) => entry.key === snapshot.extensionKey)?.params ?? [];
     const all = [...definitions, ...MODULE_ADVANCED_PARAMS];
     const instanceId = persistedRow?.id ?? previousRecord?.id;
     const instanceRepository2 = instanceRepository ?? requireRepository(repositories, 'moduleInstances');
     // MERGE 204 sem corpo (SPMIDDLE): o update devolve null; os settings
-    // efetivamente gravados são relidos por id antes de revalidar.
-    const persisted = (await instanceRepository2.findById(instanceId)) ?? persistedRow ?? previousRecord;
+    // efetivamente gravados são relidos por id para VALIDAÇÃO — mas a
+    // releitura nunca fornece o ETag do desfazer (0.17.29e, achado 1).
+    const persisted = (typeof instanceRepository2.findById === 'function' ? await instanceRepository2.findById(instanceId) : null) ?? persistedRow ?? previousRecord;
     const settings = parseJsonObject(persisted?.settingsJson, { strict: true, field: 'settingsJson' });
     try {
       normalizeParamValues(all, settings);
     } catch (error) {
-      const undoEtag = persisted?.etag ?? null;
-      if (!undoEtag) throw new ValidationError(`Revisao manual necessaria: os settings ficaram invalidos para a revisao atual da extensao (${error.message}) e o armazenamento nao devolveu recibo (ETag) da propria escrita, sem o qual um desfazer seguro nao e possivel.`);
+      // Recibo próprio: somente o ETag devolvido pela própria escrita.
+      const undoEtag = persistedRow?.etag ?? null;
+      if (!undoEtag) throw new ValidationError(`Revisao manual necessaria: os settings gravados ficaram invalidos para a revisao atual da extensao (${error.message}) e o armazenamento nao devolveu recibo (ETag) da propria escrita, sem o qual um desfazer seguro nao e possivel.`);
       try {
         if (previousRecord) {
           await instanceRepository2.update(previousRecord.id, { settingsJson: previousRecord.settingsJson }, { etag: undoEtag });
         } else {
           // create: desfaz levando a linha recem-criada para a lixeira com o
           // mesmo mecanismo de escrita do servico (update por ETag).
-          await instanceRepository2.update(persisted.id, { trashed: true, enabled: false }, { etag: undoEtag });
+          await instanceRepository2.update(persistedRow.id, { trashed: true, enabled: false }, { etag: undoEtag });
         }
       } catch (undoError) {
-        if (undoError?.code === 'concurrency-conflict') throw new ValidationError(`Revisao manual necessaria: ${error.message}; a instancia mudou durante o desfazer da propria escrita.`);
+        if (undoError?.code === 'concurrency-conflict') throw new ValidationError(`Revisao manual necessaria: ${error.message}; a instancia foi editada por outra pessoa depois desta gravacao, e o desfazer conflitou preservando essa edicao.`);
         throw undoError;
       }
-      throw new ValidationError(`A extensao mudou de revisao durante a gravacao e os settings persistidos ficaram invalidos (${error.message}); a gravacao foi desfeita.`);
+      throw new ValidationError(`A extensao mudou de revisao durante a gravacao e os settings gravados ficaram invalidos (${error.message}); a gravacao foi desfeita com o recibo da propria escrita.`);
     }
   }
 
