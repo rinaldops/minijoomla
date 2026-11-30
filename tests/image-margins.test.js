@@ -231,6 +231,12 @@ export async function runImageMarginsTests() {
     const handle = await attachRichTextEditor('test-image-editor', { vendorBaseUrl: '/vendor/tinymce', loadScript: async () => {} });
     assert.equal(options.image_advtab, true);
     assert.equal(options.relative_urls, false);
+    // Tamanho de fonte digitado (pedido do usuário, 30/11/2026): campo com
+    // -/+ em vez da lista fixa, px como unidade padrão e lista fina em px.
+    assert.match(options.toolbar, /\bfontsizeinput\b/, 'toolbar usa o campo de tamanho digitado');
+    assert.doesNotMatch(options.toolbar, /\bfontsize\b(?!input)/, 'sem a lista fixa de tamanhos');
+    assert.equal(options.font_size_input_default_unit, 'px');
+    for (const size of ['15px', '16px', '17px']) assert.ok(options.font_size_formats.split(' ').includes(size), `lista fina inclui ${size}`);
     await handle.sync();
     handle.destroy();
   } finally {

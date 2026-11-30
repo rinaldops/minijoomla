@@ -129,7 +129,10 @@ const TOOLBAR_ADVANCED = [
   'alignleft aligncenter alignright alignjustify |',
   'lineheight |',
   'styles |',
-  'blocks fontfamily fontsize |',
+  // `fontsizeinput` (TinyMCE 7) no lugar do `fontsize` do preset Joomla:
+  // pedido do usuário (30/11/2026) — o tamanho é DIGITADO (ex.: 15, 16,
+  // 17 px), com botões -/+ de 1 em 1, e não escolhido numa lista fixa.
+  'blocks fontfamily fontsizeinput |',
   'searchreplace |',
   'bullist numlist accordion |',
   'outdent indent |',
@@ -250,6 +253,12 @@ export async function attachRichTextEditor(elementId, { vendorBaseUrl, loadScrip
     statusbar: false,
     min_height: 160,
     relative_urls: false,
+    // Tamanho livre em px: número digitado sem unidade vira px; o menu
+    // Formatar > Tamanhos usa uma lista fina em px (a padrão do TinyMCE
+    // pula de 14pt para 18pt). O site aceita de 1 a 400 px
+    // (sanitizeEditorHtml).
+    font_size_input_default_unit: 'px',
+    font_size_formats: '8px 9px 10px 11px 12px 13px 14px 15px 16px 17px 18px 19px 20px 22px 24px 26px 28px 30px 32px 36px 40px 44px 48px 54px 60px 66px 72px',
     // TinyMCE defaults this to false: exposes per-image horizontal/vertical
     // spacing in pixels. The public sanitizer accepts only bounded margins.
     image_advtab: true,
