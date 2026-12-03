@@ -29,7 +29,10 @@ async function confirmRecordedRevision(adminService, submission) {
     const row = await adminService.extensions.get(submission.installedId);
     const manifest = JSON.parse(row?.manifestJson ?? 'null');
     if (manifest?.version !== expected) return null;
-    return { message: submission.action === 'upgrade' ? `Atualização concluída para a versão ${expected}.` : `Reversão concluída para a versão ${expected}.` };
+    // Revisao 0.17.31: a versao foi gravada, mas o erro veio de um passo POSTERIOR (a conferencia das instancias contra o
+    // schema novo nao terminou). A tela diz as duas coisas e orienta a validacao, sem chamar de 'concluida'.
+    const check = ' A conferência dos módulos desta extensão não terminou: abra e salve cada módulo dela em Módulos do site para validá-los.';
+    return { message: (submission.action === 'upgrade' ? `Atualização gravada para a versão ${expected}.` : `Reversão gravada para a versão ${expected}.`) + check };
   } catch { return null; }
 }
 

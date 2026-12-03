@@ -558,9 +558,9 @@ async function xmlCandidateTests(confirmMessages) {
    * mensagem de falha se mantém e o erro original vai ao console, com
    * nome e mensagem, sem dados de sessão. */
   for (const scenario of [
-    { action: 'upgrade', installed: installedRow({ fingerprint: 'old', inventoryHash: 'hash' }), recorded: true, expectedVersion: '0.1.1', expectedMessage: 'Atualização concluída para a versão 0.1.1.' },
+    { action: 'upgrade', installed: installedRow({ fingerprint: 'old', inventoryHash: 'hash' }), recorded: true, expectedVersion: '0.1.1', expectedMessage: 'Atualização gravada para a versão 0.1.1. A conferência dos módulos desta extensão não terminou: abra e salve cada módulo dela em Módulos do site para validá-los.' },
     { action: 'upgrade', installed: installedRow({ fingerprint: 'old', inventoryHash: 'hash' }), recorded: false, expectedVersion: null, expectedMessage: 'Não foi possível registrar a extensão.' },
-    { action: 'rollback', installed: installedRow({ fingerprint: 'new', inventoryHash: 'hash', previousRevision: { manifest: { version: '0.0.9' }, entryPointUrl: './modules/corpmessage-0.0.9.js' } }), recorded: true, expectedVersion: '0.0.9', expectedMessage: 'Reversão concluída para a versão 0.0.9.' }
+    { action: 'rollback', installed: installedRow({ fingerprint: 'new', inventoryHash: 'hash', previousRevision: { manifest: { version: '0.0.9' }, entryPointUrl: './modules/corpmessage-0.0.9.js' } }), recorded: true, expectedVersion: '0.0.9', expectedMessage: 'Reversão gravada para a versão 0.0.9. A conferência dos módulos desta extensão não terminou: abra e salve cada módulo dela em Módulos do site para validá-los.' }
   ]) {
     const consoleErrors = [];
     const originalConsoleError = console.error;
@@ -709,7 +709,7 @@ async function missionScreenTransportTests() {
     const manifest = JSON.parse(row.manifestJson);
     assert.equal(manifest.version, '0.3.0', 'a extensão foi gravada na 0.3.0');
     assert.equal(manifest.miniJoomla.previousRevision.manifest.version, '0.2.0', 'previousRevision registra a 0.2.0');
-    assert.equal(doc.status().textContent, 'Atualização concluída para a versão 0.3.0.', 'a tela relê o registro e mostra a conclusão');
+    assert.equal(doc.status().textContent, 'Atualização gravada para a versão 0.3.0. A conferência dos módulos desta extensão não terminou: abra e salve cada módulo dela em Módulos do site para validá-los.', 'a tela relê o registro, diz que a versão foi gravada e que a conferência dos módulos não terminou');
   } finally { app.stop(); }
   console.log('ok - admin discovery: upgrade real da Missão que grava e falha na releitura pós-troca é reportado como concluído');
 }
