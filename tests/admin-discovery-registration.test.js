@@ -505,7 +505,8 @@ async function xmlCandidateTests(confirmMessages) {
       get: async (id) => rows.find((row) => row.id === id),
       create: async (input) => { calls.push({ op: 'create', input }); return { id: 9, etag: '"9"', ...input }; }
     } };
-    const discoveryService = { scanReport: async () => report ?? { entries, complete: true, issues: [] } };
+    let scanReports = 0;
+    const discoveryService = { scanReport: async () => { scanReports += 1; return report ?? { entries, complete: true, issues: [] }; } };
     if (installer !== null) discoveryService.installer = {
       install: async (entry) => { calls.push({ op: 'install', entry }); },
       upgrade: async (id, entry, options) => { calls.push({ op: 'upgrade', id, version: entry.targetVersion, options }); },
@@ -513,7 +514,7 @@ async function xmlCandidateTests(confirmMessages) {
     };
     const doc = discoveryDocument();
     const app = createAdminApplication({ adminService, discoveryService, documentRef: doc.documentRef, autoStart: false });
-    return { app, doc, calls };
+    return { app, doc, calls, adminService, discoveryService, scanReports: () => scanReports };
   };
 
   const fresh = build({ entries: [candidate()] });
@@ -550,6 +551,46 @@ async function xmlCandidateTests(confirmMessages) {
     assert.equal(withoutInstaller.doc.status().textContent, 'Instalador XML nao configurado.');
   } finally { withoutInstaller.app.stop(); }
 
+  /* 0.17.31: um upgrade/rollback que grava a extensão e depois lança um
+   * Error comum (ex.: releitura de instâncias na revalidação pós-troca)
+   * não pode ser reportado como falha: o registro relido confirma a
+   * versão-alvo, a tela mostra a conclusão e recarrega; sem a gravação, a
+   * mensagem de falha se mantém e o erro original vai ao console, com
+   * nome e mensagem, sem dados de sessão. */
+  for (const scenario of [
+    { action: 'upgrade', installed: installedRow({ fingerprint: 'old', inventoryHash: 'hash' }), recorded: true, expectedVersion: '0.1.1', expectedMessage: 'Atualização concluída para a versão 0.1.1.' },
+    { action: 'upgrade', installed: installedRow({ fingerprint: 'old', inventoryHash: 'hash' }), recorded: false, expectedVersion: null, expectedMessage: 'Não foi possível registrar a extensão.' },
+    { action: 'rollback', installed: installedRow({ fingerprint: 'new', inventoryHash: 'hash', previousRevision: { manifest: { version: '0.0.9' }, entryPointUrl: './modules/corpmessage-0.0.9.js' } }), recorded: true, expectedVersion: '0.0.9', expectedMessage: 'Reversão concluída para a versão 0.0.9.' }
+  ]) {
+    const consoleErrors = [];
+    const originalConsoleError = console.error;
+    console.error = (...args) => { consoleErrors.push(args.map(String).join(' ')); };
+    const upgradedRow = scenario.recorded
+      ? { ...scenario.installed, manifestJson: JSON.stringify({ version: scenario.expectedVersion, miniJoomla: JSON.parse(scenario.installed.manifestJson).miniJoomla }) }
+      : scenario.installed;
+    const f = build({ entries: [candidate()], registered: [scenario.installed], installer: null });
+    try {
+      f.adminService.extensions.get = async () => structuredClone(upgradedRow);
+      f.discoveryService.installer = scenario.action === 'upgrade'
+        ? { upgrade: async () => { throw new Error('Falha comum na revalidação pós-troca.'); } }
+        : { rollback: async () => { throw new Error('Falha comum na revalidação pós-troca.'); } };
+      await f.app.router.navigate('#/extensions/discover');
+      await f.doc.button('corpmessage').fire('click');
+      assert.equal(f.doc.status().textContent, scenario.expectedMessage, `${scenario.action} gravado=${scenario.recorded}: mensagem da tela`);
+      if (scenario.recorded) {
+        assert.ok(f.scanReports() >= 2, `${scenario.action} concluído recarrega a tela`);
+        assert.equal(consoleErrors.length, 0, `${scenario.action} concluído não registra erro no console`);
+      } else {
+        assert.equal(f.scanReports(), 1, `${scenario.action} sem gravação não recarrega a tela`);
+        assert.equal(consoleErrors.length, 1, `${scenario.action} sem gravação registra o erro original`);
+        assert.match(consoleErrors[0], /Error: Falha comum na revalidação pós-troca\./, 'nome e mensagem do erro original, sem dados de sessão');
+      }
+    } finally {
+      console.error = originalConsoleError;
+      f.app.stop();
+    }
+  }
+
   const interrupted = build({ entries: [], report: { entries: [], complete: false, issues: [{ rootId: 'raiz<&', error: 'Acesso negado' }] } });
   try {
     await interrupted.app.router.navigate('#/extensions/discover');
@@ -560,6 +601,117 @@ async function xmlCandidateTests(confirmMessages) {
   } finally { interrupted.app.stop(); }
 
   console.log('ok - admin discovery: XML candidates install/upgrade/rollback with captured ETags; incomplete scans are reported without writes');
+}
+
+/* 0.17.31 — reprodução da produção com os XML reais da Missão 0.2.0/0.3.0,
+ * repositórios em memória cujo update devolve null (MERGE 204 do SPMIDDLE)
+ * e falha de transporte comum na RELEITURA das instâncias dentro da
+ * revalidação pós-troca: a extensão já foi gravada quando o erro comum
+ * (nem ValidationError, nem concurrency-conflict) sobe para a tela.
+ * A tela não pode reportar falha: relendo o registro, o manifestJson já
+ * traz a versão-alvo, e a conclusão é mostrada. */
+async function missionScreenTransportTests() {
+  const { MISSION_XML_020, MISSION_XML_030 } = await import('./joomla-param-compat.test.js');
+  const { createAdminService } = await import('../src/libraries/minijoomla/application/admin-service.js');
+  const { createJoomlaDiscoveryService, sha256 } = await import('../src/libraries/minijoomla/application/joomla-discovery.js');
+  const { createJoomlaExtensionInstaller } = await import('../src/libraries/minijoomla/application/joomla-extension-installer.js');
+
+  const KEY = 'camap-v3-mission';
+  const xmlPath = 'modules/mod_camap_v3_mission/mod_camap_v3_mission.xml';
+  const entryPath = 'modules/mod_camap_v3_mission/module.js';
+  const cssPath = 'media/mod_camap_v3_mission/css/mission.css';
+
+  async function missionPackage(id, xml) {
+    const files = new Map([
+      [xmlPath, new TextEncoder().encode(xml)],
+      [entryPath, new TextEncoder().encode('export default { render: () => "" };\n')],
+      [cssPath, new TextEncoder().encode('.mission{color:#006298}\n')]
+    ]);
+    const inventory = { format: 'minijoomla-joomla-package-v1', moduleKeys: { mod_camap_v3_mission: KEY }, moduleStyles: { [KEY]: [cssPath] },
+      files: await Promise.all([...files].map(async ([path, bytes]) => ({ path, bytes: bytes.byteLength, sha256: await sha256(bytes) }))) };
+    const inventoryBytes = new TextEncoder().encode(JSON.stringify(inventory));
+    files.set('MANIFEST-SHA256.json', inventoryBytes);
+    const root = { id, baseUrl: `/sites/camap/SiteAssets/packages/${id}`, inventoryHash: await sha256(inventoryBytes), immutable: true, discover: true,
+      files: {
+        async listFolders({ folderPath }) { return { data: { value: folderPath === 'modules' ? [{ Name: 'mod_camap_v3_mission' }, { Name: 'mod_custom' }] : [] } }; },
+        async downloadFile({ folderPath, fileName }) {
+          const path = [folderPath, fileName].filter(Boolean).join('/');
+          if (!files.has(path)) throw new Error(`missing file: ${path}`);
+          return { data: files.get(path) };
+        }
+      } };
+    return { root };
+  }
+
+  const repository = ({ updateReturns = 'null' } = {}) => {
+    const rows = new Map();
+    const writes = [];
+    let seq = 0;
+    const copy = (value) => structuredClone(value);
+    const state = { failInstanceReads: false };
+    const repo = {
+      rows, writes, state,
+      async findMany() {
+        if (state.failInstanceReads) throw new Error('Transporte indisponível ao reler instâncias.');
+        return { items: [...rows.values()].map(({ etag: _etag, ...row }) => copy(row)) };
+      },
+      async findById(id) { return copy(rows.get(id) ?? null); },
+      async create(value) {
+        writes.push({ operation: 'create', value: copy(value) });
+        const row = { ...copy(value), id: ++seq, etag: `"${seq}"` }; rows.set(row.id, row); return copy(row);
+      },
+      async update(id, patch, { etag }) {
+        writes.push({ operation: 'update', id, patch: copy(patch), etag });
+        const row = rows.get(id);
+        if (row?.etag !== etag) throw Object.assign(new Error('ETag conflict'), { code: 'concurrency-conflict' });
+        const updated = { ...row, ...copy(patch), etag: `"${++seq}"` };
+        rows.set(id, updated);
+        return updateReturns === 'row' ? copy(updated) : null;
+      },
+      async delete(id, { etag }) { rows.delete(id); }
+    };
+    return repo;
+  };
+
+  const pack020 = await missionPackage('mission-020-installed', MISSION_XML_020);
+  const pack030 = await missionPackage('mission-030-target', MISSION_XML_030);
+  const repositories = { extensions: repository({ updateReturns: 'null' }), moduleInstances: repository({ updateReturns: 'null' }) };
+  const admin = createAdminService(repositories);
+  const installDiscovery = createJoomlaDiscoveryService({ roots: [pack020.root] });
+  const installInstaller = createJoomlaExtensionInstaller({ discovery: installDiscovery, admin, repositories, assertAtomicKey: async () => true });
+  const installedCandidate = (await installDiscovery.scan())[0];
+  const installed = await installInstaller.install(installedCandidate);
+  await admin.extensions.update(installed.id, { enabled: true }, { etag: installed.etag });
+  await admin.moduleInstances.create({ title: 'Missão 19', extensionKey: KEY, position: 'main-top', scopeKind: 'All', enabled: true, settings: { label: 'Nossa missão', quote: 'Contribuir!' } });
+
+  const discovery = createJoomlaDiscoveryService({ roots: [pack020.root, pack030.root] });
+  const installer = createJoomlaExtensionInstaller({ discovery, admin, repositories, assertAtomicKey: async () => true });
+  const discoveryWithInstaller = Object.freeze({ ...discovery, installer });
+  const doc = discoveryDocument();
+  const app = createAdminApplication({ adminService: admin, discoveryService: discoveryWithInstaller, documentRef: doc.documentRef, autoStart: false });
+  try {
+    await app.router.navigate('#/extensions/discover');
+    const button = doc.button(KEY);
+    assert.ok(button, 'a tela oferece Atualizar para a 0.3.0');
+    // A falha comum é injetada no transporte DEPOIS da troca da extensão
+    // (update devolve null: MERGE 204), dentro da revalidação pós-troca.
+    const realUpdate = repositories.extensions.update.bind(repositories.extensions);
+    repositories.extensions.update = async (id, patch, options) => {
+      const result = await realUpdate(id, patch, options);
+      if (JSON.parse(patch.manifestJson).version === '0.3.0') repositories.moduleInstances.state.failInstanceReads = true;
+      return result;
+    };
+    await button.fire('click');
+    repositories.extensions.update = realUpdate;
+    // A gravação aconteceu (0.3.0 + previousRevision 0.2.0), e a tela mostra
+    // a conclusão — não a mensagem enganosa de falha.
+    const row = await admin.extensions.get(installed.id);
+    const manifest = JSON.parse(row.manifestJson);
+    assert.equal(manifest.version, '0.3.0', 'a extensão foi gravada na 0.3.0');
+    assert.equal(manifest.miniJoomla.previousRevision.manifest.version, '0.2.0', 'previousRevision registra a 0.2.0');
+    assert.equal(doc.status().textContent, 'Atualização concluída para a versão 0.3.0.', 'a tela relê o registro e mostra a conclusão');
+  } finally { app.stop(); }
+  console.log('ok - admin discovery: upgrade real da Missão que grava e falha na releitura pós-troca é reportado como concluído');
 }
 
 export async function runAdminDiscoveryRegistrationTests() {
@@ -578,5 +730,6 @@ export async function runAdminDiscoveryRegistrationTests() {
     await failureTests();
     await staleNavigationTests(confirmMessages, alerts);
     await xmlCandidateTests(confirmMessages);
+    await missionScreenTransportTests();
   } finally { globalThis.confirm = originalConfirm; globalThis.alert = originalAlert; }
 }

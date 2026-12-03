@@ -8,6 +8,31 @@ const CONFIRMATIONS = {
   install: 'Registrar esta extensão desabilitada? Confirme que a origem do manifesto é confiável. A habilitação será uma ação separada.'
 };
 
+/** Falha real sem dados de sessão: nome e mensagem do erro original. */
+function reportInstallerError(error) {
+  try { console.error(`Descobrir extensões: ${error?.name ?? 'Error'}: ${error?.message ?? ''}`); }
+  catch { /* logging must never break the screen */ }
+}
+
+/* Confirmacao pos-erro das acoes versionadas (upgrade/rollback): rele o
+ * registro e, quando o manifesto gravado ja traz a versao-alvo da acao, a
+ * gravacao aconteceu — o erro veio de um passo POSTERIOR (revalidacao
+ * pos-troca, releitura de instancias), nao do registro em si. Devolve a
+ * mensagem de conclusao; null quando o registro nao confirma a acao. */
+async function confirmRecordedRevision(adminService, submission) {
+  if (!adminService?.extensions?.get || submission?.action !== 'upgrade' && submission?.action !== 'rollback' || !submission.installedId) return null;
+  // prepareDiscoveryEntries grava em targetVersion a versao do candidato no
+  // upgrade e a do previousRevision no rollback — a versao-alvo da acao.
+  const expected = submission.targetVersion ?? submission.version;
+  if (!expected) return null;
+  try {
+    const row = await adminService.extensions.get(submission.installedId);
+    const manifest = JSON.parse(row?.manifestJson ?? 'null');
+    if (manifest?.version !== expected) return null;
+    return { message: submission.action === 'upgrade' ? `Atualização concluída para a versão ${expected}.` : `Reversão concluída para a versão ${expected}.` };
+  } catch { return null; }
+}
+
 // Discovery reads metadata only. Registration stays disabled until a separate action.
 export async function loadExtensionDiscoveryPage({ adminService, discoveryService, documentRef, router, shell, isCurrent }) {
   const link = (path, params) => router.link(path, params);
@@ -33,8 +58,11 @@ export async function loadExtensionDiscoveryPage({ adminService, discoveryServic
           // Lock the entire screen, including the asynchronous consent phase.
           // Neither mutable scan objects nor datasets may refresh the screen ETag.
           inFlight = true;
+          // `submission` também alimenta a conferência do catch: um upgrade
+          // gravado precisa ser confirmado pela versão-alvo dele.
+          let submission = null;
           try {
-            const submission = structuredClone(entry);
+            submission = structuredClone(entry);
             if (!await confirmInstallerAction({ documentRef, entry: submission, message: CONFIRMATIONS[submission.action] ?? CONFIRMATIONS.install, isCurrent: current })) return;
             if (!current() || button.dataset?.adminRegister !== submission.key) return;
             button.disabled = true;
@@ -54,9 +82,30 @@ export async function loadExtensionDiscoveryPage({ adminService, discoveryServic
             }
             if (current()) await router.navigate(link('/extensions/discover'));
           } catch (error) {
-            if (current() && status) status.textContent = error?.code === 'concurrency-conflict'
-              ? 'O registro ou a configuração foi alterado por outra pessoa. Recarregue antes de tentar novamente.'
-              : error?.name === 'ValidationError' ? error.message : 'Não foi possível registrar a extensão.';
+            if (!current() || !status) {
+              reportInstallerError(error);
+            } else if (error?.code === 'concurrency-conflict') {
+              status.textContent = 'O registro ou a configuração foi alterado por outra pessoa. Recarregue antes de tentar novamente.';
+            } else if (error?.name === 'ValidationError') {
+              status.textContent = error.message;
+            } else {
+              // A gravacao (update/MERGE) pode ter sido persistida antes de o
+              // passo seguinte falhar com um erro comum (ex.: revalidacao
+              // pos-troca rejeitando a releitura das instancias). A tela nao
+              // pode chamar de falha um registro que foi gravado: rele o
+              // registro e confirme a versao-alvo antes de decidir.
+              const completed = await confirmRecordedRevision(adminService, submission);
+              if (completed) {
+                if (current()) await router.navigate(link('/extensions/discover'));
+                // A navegacao substitui o corpo; a conclusao precisa sobreviver
+                // na tela recarregada, no novo elemento de status.
+                const live = documentRef.body.querySelector?.('.admin-management-status');
+                if (live) live.textContent = completed.message;
+              } else {
+                reportInstallerError(error);
+                status.textContent = 'Não foi possível registrar a extensão.';
+              }
+            }
           } finally { inFlight = false; button.disabled = false; }
         });
       });
