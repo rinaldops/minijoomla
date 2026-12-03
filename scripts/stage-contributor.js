@@ -357,6 +357,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'tests/distribution-audit.test.js',
   'tests/dynamic-modules.test.js',
   'tests/editor-final.test.js',
+  'tests/editor-format-public.test.js',
   'tests/entity-contracts-final.test.js',
   'tests/extension-discovery-service.test.js',
   'tests/extension-migration-plan.test.js',

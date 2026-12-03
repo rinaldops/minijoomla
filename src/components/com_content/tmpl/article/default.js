@@ -16,7 +16,7 @@
  * independentes — incompatível com o editor único real e a causa raiz do
  * bug relatado pelo usuário (HTML cru visível na introdução).
  */
-import { escapeHtml, sanitizeHtml } from '../../../../libraries/minijoomla/security/sanitize.js';
+import { escapeHtml, sanitizeEditorHtml } from '../../../../libraries/minijoomla/security/sanitize.js';
 import { parseJsonObject } from '../../../../libraries/minijoomla/application/declared-params.js';
 import { renderTags } from '../../../../layouts/joomla/content/tags.js';
 import { renderDate, renderInfoBlock } from '../../../../layouts/joomla/content/info_block.js';
@@ -100,7 +100,12 @@ export function renderArticle(article = {}, { link = (path) => `#${path}`, timez
   const params = resolveArticleParams(article, componentParams);
   const info = afterTitle + renderInfoBlock(article, params, { timezone, categoryLink });
   const print = params.showPrint ? '<p class="print-action"><button type="button" class="btn-print" data-mj-print>Imprimir</button></p>' : '';
-  return `<article class="content-article"${articleLanguage(article)}>${params.showTitle ? `<h1>${escapeHtml(article.title)}</h1>` : ''}${info}${print}${params.showTags ? renderTags(article.tags, link) : ''}${renderFullImage(article)}${(params.showIntro || !article.fulltext) ? `<div class="article-intro">${sanitizeHtml(article.introtext)}</div>` : ''}<div class="article-body">${sanitizeHtml(article.fulltext)}</div>${renderLinks(article)}</article>`;
+  // introtext/fulltext vêm do editor TinyMCE (campo richtext articletext):
+  // 0.17.31b — a formatação feita no editor (tamanho, fonte, cor, entrelinha,
+  // recuo…) precisa aparecer no site; sanitizeEditorHtml aceita essas
+  // propriedades sem ampliar imagens (img mantém o contrato exclusivo de
+  // float/width/margens) e rejeita tudo além delas.
+  return `<article class="content-article"${articleLanguage(article)}>${params.showTitle ? `<h1>${escapeHtml(article.title)}</h1>` : ''}${info}${print}${params.showTags ? renderTags(article.tags, link) : ''}${renderFullImage(article)}${(params.showIntro || !article.fulltext) ? `<div class="article-intro">${sanitizeEditorHtml(article.introtext)}</div>` : ''}<div class="article-body">${sanitizeEditorHtml(article.fulltext)}</div>${renderLinks(article)}</article>`;
 }
 
 
@@ -108,7 +113,7 @@ export function renderArticleCard(article, { articleLink = (alias) => `#/article
   const params = resolveArticleParams(article, componentParams);
   const title = highlightQuery ? highlightText(article.title, highlightQuery) : escapeHtml(article.title);
   const titleHtml = !params.showTitle ? '' : params.linkTitles ? `<h2><a href="${escapeHtml(articleLink(article.alias))}">${title}</a></h2>` : `<h2>${title}</h2>`;
-  const intro = params.showIntro ? `<div>${sanitizeHtml(article.introtext)}</div>` : '';
+  const intro = params.showIntro ? `<div>${sanitizeEditorHtml(article.introtext)}</div>` : '';
   const date = (params.showPublishDate && article.publishUp) ? `<p class="article-meta">${renderDate(article.publishUp, timezone)}</p>` : '';
   const readmore = (params.showReadmore && article.fulltext) ? `<p class="readmore"><a href="${escapeHtml(articleLink(article.alias))}">Leia mais<span class="visually-hidden">: ${escapeHtml(article.title)}</span></a></p>` : '';
   return `<article class="article-card"${articleLanguage(article)}>${titleHtml}${renderIntroImage(article)}${intro}${date}${readmore}</article>`;

@@ -84,6 +84,7 @@ export const TEST_SUITES = Object.freeze([
   ['joomla-package-assets.test.js', 'runJoomlaPackageAssetsTests'],
   ['joomla-pilot-lifecycle.test.js', 'runJoomlaPilotLifecycleTests', true],
   ['joomla-param-compat.test.js', 'runJoomlaParamCompatTests'],
+  ['editor-format-public.test.js', 'runEditorFormatPublicTests'],
   ['module-adoption.test.js', 'runModuleAdoptionTests'],
   ['camap-editorial-adoption.test.js', 'runCamapEditorialAdoptionTests'],
   ['editorial-adaptation.test.js', 'runEditorialAdaptationTests'],

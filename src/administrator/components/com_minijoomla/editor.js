@@ -130,8 +130,12 @@ const TOOLBAR_ADVANCED = [
   'lineheight |',
   'styles |',
   // `fontsizeinput` (TinyMCE 7) no lugar do `fontsize` do preset Joomla:
-  // pedido do usuário (30/11/2026) — o tamanho é DIGITADO (ex.: 15, 16,
-  // 17 px), com botões -/+ de 1 em 1, e não escolhido numa lista fixa.
+  // pedido do usuário (30/11/2026) — o tamanho é DIGITADO (ex.: 14, 15,
+  // 16), com botões -/+ de 1 em 1, e não escolhido numa lista fixa.
+  // Correção de 03/12/2026: toda medida de letra é em PT — o "px" da
+  // 0.17.30 veio de um mal-entendido (o usuário escreveu "14px, 15px"
+  // querendo dizer pt); o número digitado vira pt e a lista fina do menu
+  // Formatar > Tamanhos também é em pt.
   'blocks fontfamily fontsizeinput |',
   'searchreplace |',
   'bullist numlist accordion |',
@@ -253,12 +257,18 @@ export async function attachRichTextEditor(elementId, { vendorBaseUrl, loadScrip
     statusbar: false,
     min_height: 160,
     relative_urls: false,
-    // Tamanho livre em px: número digitado sem unidade vira px; o menu
-    // Formatar > Tamanhos usa uma lista fina em px (a padrão do TinyMCE
-    // pula de 14pt para 18pt). O site aceita de 1 a 400 px
-    // (sanitizeEditorHtml).
-    font_size_input_default_unit: 'px',
-    font_size_formats: '8px 9px 10px 11px 12px 13px 14px 15px 16px 17px 18px 19px 20px 22px 24px 26px 28px 30px 32px 36px 40px 44px 48px 54px 60px 66px 72px',
+    // "Voltar ao padrão" (decisão do usuário, 03/12/2026): `removeformat`
+    // permanece na barra (TOOLBAR_ADVANCED) e no menu Formatar do menubar
+    // (MENU_ADVANCED inclui `format`). Este config NUNCA define
+    // `formats.removeformat`: vale o padrão do TinyMCE 7, que remove
+    // `style`/`class` dos elementos selecionados e desfaz `b`, `strong`,
+    // `em`, `u`, `span` etc. — exatamente o necessário para limpar texto
+    // colado de outro documento/site e voltar ao padrão.
+    // Tamanho de letra em pt (decisão de 03/12/2026): número digitado vira
+    // pt; o menu Formatar > Tamanhos usa uma lista fina em pt (a padrão do
+    // TinyMCE pula de 14pt para 18pt).
+    font_size_input_default_unit: 'pt',
+    font_size_formats: '8pt 9pt 10pt 11pt 12pt 13pt 14pt 15pt 16pt 17pt 18pt 20pt 22pt 24pt 26pt 28pt 32pt 36pt 40pt 48pt 54pt 60pt 72pt',
     // TinyMCE defaults this to false: exposes per-image horizontal/vertical
     // spacing in pixels. The public sanitizer accepts only bounded margins.
     image_advtab: true,

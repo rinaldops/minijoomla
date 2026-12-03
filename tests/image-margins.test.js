@@ -231,12 +231,16 @@ export async function runImageMarginsTests() {
     const handle = await attachRichTextEditor('test-image-editor', { vendorBaseUrl: '/vendor/tinymce', loadScript: async () => {} });
     assert.equal(options.image_advtab, true);
     assert.equal(options.relative_urls, false);
-    // Tamanho de fonte digitado (pedido do usuário, 30/11/2026): campo com
-    // -/+ em vez da lista fixa, px como unidade padrão e lista fina em px.
+    // Tamanho de fonte digitado (pedido do usuário, 30/11/2026; pt por
+    // decisão de 03/12/2026 — o px da 0.17.30 era um mal-entendido):
+    // campo com -/+ em vez da lista fixa, pt como unidade padrão e lista
+    // fina em pt (14pt, 15pt, 16pt inclusos; sem px).
     assert.match(options.toolbar, /\bfontsizeinput\b/, 'toolbar usa o campo de tamanho digitado');
     assert.doesNotMatch(options.toolbar, /\bfontsize\b(?!input)/, 'sem a lista fixa de tamanhos');
-    assert.equal(options.font_size_input_default_unit, 'px');
-    for (const size of ['15px', '16px', '17px']) assert.ok(options.font_size_formats.split(' ').includes(size), `lista fina inclui ${size}`);
+    assert.equal(options.font_size_input_default_unit, 'pt');
+    const sizes = options.font_size_formats.split(' ');
+    for (const size of ['14pt', '15pt', '16pt']) assert.ok(sizes.includes(size), `lista fina inclui ${size}`);
+    assert.ok(sizes.every((size) => size.endsWith('pt')), 'lista fina usa só pt');
     await handle.sync();
     handle.destroy();
   } finally {
