@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { buildMenuTree, renderMenuTree, bindMenuTree, compareMenuItems } from '../src/modules/mod_menu/tmpl/default.js';
+import { buildMenuTree, renderMenuTree, bindMenuTree, compareMenuItems, markActive, activeMenuTrail } from '../src/modules/mod_menu/tmpl/default.js';
 import { menuModule } from '../src/libraries/minijoomla/modules/registry.js';
 
 const moduleManifest = readFileSync(new URL('../src/modules/mod_menu/mod_menu.xml', import.meta.url), 'utf8');
@@ -87,6 +87,31 @@ export async function runMenuTreeTests() {
   const shape = (nodes) => nodes.map((node) => node.children.length ? [node.item.title, shape(node.children)] : node.item.title);
   assert.deepEqual(shape(forest), ['Início', ['Serviços', [['Alfa', ['Detalhe']], 'Zeta']], 'Contato']);
   assert.equal(forest[1].children[0].children[0].depth, 3);
+
+  // 0.17.32b, achado 5 da revisão NOSSO-TIME-01: com dois itens correntes na
+  // mesma rota, activeMenuTrail devolve o de trilha MAIS LONGA (mais profundo);
+  // em empate, fica o primeiro na ordem da árvore.
+  {
+    const multiCurrent = [
+      { id: 1, title: 'Ancestor', path: '/ancestor', ordering: 1 },
+      { id: 2, title: 'Deep', path: '/article/x', parentId: 1, ordering: 1 },
+      { id: 3, title: 'Shallow', path: '/article/x', ordering: 2 }
+    ];
+    const multiForest = buildMenuTree(multiCurrent);
+    multiForest.forEach((node) => markActive(node, '/article/x'));
+    const trail = activeMenuTrail(multiForest);
+    assert.deepEqual(trail.map((node) => node.item.title), ['Ancestor', 'Deep'], 'deepest current trail wins over the last shallow one');
+    // Empate de profundidade: o primeiro na ordem da árvore permanece.
+    const tieCurrent = [
+      { id: 1, title: 'Primeiro', path: '/tie', ordering: 1 },
+      { id: 2, title: 'Segundo', path: '/tie', ordering: 2 }
+    ];
+    const tieForest = buildMenuTree(tieCurrent);
+    tieForest.forEach((node) => markActive(node, '/tie'));
+    assert.deepEqual(activeMenuTrail(tieForest).map((node) => node.item.title), ['Primeiro'], 'tie keeps the first in tree order');
+    // Sem nenhum corrente: trilha vazia.
+    assert.deepEqual(activeMenuTrail(buildMenuTree([{ id: 1, title: 'Ninguém', path: '/other' }])).map((node) => node.item.title), [], 'no current item yields an empty trail');
+  }
 
   // Cycles and self references terminate and keep every published item exactly once.
   const cyclic = [

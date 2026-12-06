@@ -4,13 +4,16 @@ export const MSE_ID='3a328f0a-99c4-4b28-95ab-fe0847f657a3';
 const VERSION_RE=/releases\/(\d+\.\d+\.\d+)\//g;
 export function decodeHtmlAttribute(value){return value.replace(/&(#x[\da-f]+|#\d+|quot|amp|lt|gt|apos);/gi,(full,token)=>{const name=token.toLowerCase();if(name==='quot')return'"';if(name==='amp')return'&';if(name==='lt')return'<';if(name==='gt')return'>';if(name==='apos')return"'";const n=name.startsWith('#x')?parseInt(name.slice(2),16): parseInt(name.slice(1),10);return n>0&&n<=0x10ffff?String.fromCodePoint(n):full;});}
 const escapeAttr=value=>value.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-// Codifica JSON-texto de volta ao esquema de entidades do canvas: '&' primeiro,
-// depois ':' e as delimitadoras — as entidades injetadas não são re-escapadas
-// porque o '&' original já foi processado nesta única varredura ordenada.
-const encodeHtmlEntities=(jsonText,quoteBytes)=>jsonText.replaceAll('&','&amp;').replaceAll(':','&#58;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"',quoteBytes);
-// Reproduz o esquema de aspas/doctype do span original (webpartdata usa `\&quot;`
-// e `&#58;`; htmlproperties usa `&quot;` — detetados do próprio conteúdo).
-const rawSchemeBytes=raw=>({quoteBytes:raw.includes('\\&quot;')?'\\&quot;':'&quot;',colonEntity:raw.includes('&#58;')});
+// Codifica JSON-texto no esquema de entidades do canvas, na ordem real do
+// SharePoint: `&` primeiro (as entidades injetadas não são re-escapadas),
+// depois as delimitadoras e o dois-pontos. Duas-pontos viram `&#58;` somente
+// quando o esquema do span original usa a entidade; `:` cru permanece cru.
+// As aspas NÃO recebem barra: `JSON.stringify` já escapou as internas (`\"`),
+// e a codificação HTML as converte em `\&quot;` naturalmente.
+export const encodeHtmlEntities=(jsonText,colonEntity)=>jsonText.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll(':',colonEntity?'&#58;':':');
+// Esquema de entidades detectado do próprio span bruto: `&#58;` presente
+// significa dois-pontos em entidade; `:` cru permanece cru.
+const rawSchemeBytes=raw=>({colonEntity:raw.includes('&#58;')});
 
 function attributeSpans(markup,name){const out=[];const regex=new RegExp(`\\b${name}\\s*=\\s*(["'])([\\s\\S]*?)\\1`,'gi');for(const m of markup.matchAll(regex)){const valueStart=m.index+m[0].indexOf(m[2]);out.push({start:m.index,valueStart,valueEnd:valueStart+m[2].length,raw:m[2]});}return out;}
 const parseAttribute=span=>{try{return JSON.parse(decodeHtmlAttribute(span.raw));}catch{return null;}};
@@ -39,9 +42,13 @@ function allowedScope({scope,homeUrl,activeRoute,webUrl}){if(scope!==undefined&&
 export function snippetScopeOf(data){for(const[,text]of scriptProps(data)){const match=SCOPE_RE.exec(text);if(match)return match[1];}return null;}
 function scopeScript(script,scopeAttrs){if(!scopeAttrs)return script;const root=/<([a-z][\w:-]*)([^>]*\bdata-minijoomla-site\b[^>]*)>/i.exec(script);if(!root)throw new Error('Raiz data-minijoomla-site ausente.');let attrs=root[2];for(const [name,value]of Object.entries(scopeAttrs)){if(value===undefined)continue;const escaped=escapeAttr(value);const pattern=new RegExp(`(\\s${name}\\s*=\\s*)(?:"[^"]*"|'[^']*'|[^\\s>]+)`,'i');attrs=pattern.test(attrs)?attrs.replace(pattern,(_,lead)=>`${lead}"${escaped}"`):`${attrs} ${name}="${escaped}"`;}return`${script.slice(0,root.index)}<${root[1]}${attrs}>${script.slice(root.index+root[0].length)}`;}
 
-// O esquema de aspas e do proprio material: spans do MSE webpartdata escapam as
-// aspas das strings JSON (`\&quot;`); valores como htmlproperties codificam
-// entidade pura (`&quot;`). Detectar pelo proprio conteudo processado.
+// Aspas de atributo injetadas em spans JSON (webpartdata/htmlproperties com
+// valor JSON): as aspas residem DENTRO de valores de string JSON e, após o
+// `JSON.stringify`, saem como `\"` + entidade HTML (`\&quot;`) — o mesmo
+// esquema que o SharePoint grava para as aspas internas do snippet.
+const JSON_QUOTE_BYTES='\\&quot;';
+// O esquema de aspas do conteudo HTML puro (filhos data-sp-prop-name) e o do
+// proprio material: entidade pura `&quot;` (o HTML ali nao e string JSON).
 function rawQuoteBytes(raw){
   return raw.includes('\\&quot;')?'\\&quot;':'&quot;';
 }
@@ -72,9 +79,11 @@ function patchScopeAttrsInRaw(raw,scopeAttrs,quoteBytes){
   }
   return raw;
 }
-function patchRawSpan(raw,{oldVersion,version,scopeAttrs,quoteBytesForced}){
+function patchRawSpan(raw,{oldVersion,version,scopeAttrs}){
   let next=raw.split(`releases/${oldVersion}/`).join(`releases/${version}/`);
-  if(scopeAttrs)next=patchScopeAttrsInRaw(next,scopeAttrs,quoteBytesForced??rawQuoteBytes(next));
+  // Spans com valor JSON: as aspas injetadas/substituídas ficam dentro de
+  // strings JSON e usam o esquema escapado (`\&quot;`) do próprio SharePoint.
+  if(scopeAttrs)next=patchScopeAttrsInRaw(next,scopeAttrs,JSON_QUOTE_BYTES);
   return next;
 }
 export function updateHybridCanvas(canvas,{oldVersion,version,scope,homeUrl,activeRoute,webUrl='/',footerInstance}={}){
@@ -134,6 +143,17 @@ export function updateHybridCanvas(canvas,{oldVersion,version,scope,homeUrl,acti
    const innerInfo=inspectHybridCanvas(inner);
    if(innerInfo.mseParts.length!==1)throw new Error(`Controle ${footerInstance} não é um web part MSE.`);
    if(innerInfo.snippetParts.length)throw new Error(`Controle ${footerInstance} já contém snippet MiniJoomla.`);
+   // Formato htmlproperties por filhos (data-sp-prop-name): o controle alvo
+   // não é atualizado neste caminho — recusar antes de qualquer gravação.
+   const footerChildren=htmlPropertiesChildren(inner);
+   if(footerChildren&&footerChildren.trim()!=='')throw new Error(`Controle ${footerInstance} usa data-sp-htmlproperties por filhos (data-sp-prop-name); recusando sem gravar.`);
+   // A instalação do rodapé exige exatamente um snippet preexistente (a origem
+   // do cabeçalho) e o resultado final tem exatamente dois snippets com
+   // escopos header e footer: o snippet preexistente precisa já ter escopo
+   // header ou receber --scope header nesta mesma gravação.
+   if(info.snippetParts.length!==1)throw new Error('--footer-instance exige exatamente um snippet MiniJoomla preexistente (origem do cabeçalho); recusando.');
+   if(scope!==undefined&&scope!=='header')throw new Error('--footer-instance exige --scope header para o snippet preexistente; recusando.');
+   if(scope===undefined&&scopes[0]!=='header')throw new Error('O snippet MiniJoomla preexistente não tem escopo header; use --scope header na mesma gravação; recusando.');
  }
  const orderedTargets=[...targets].sort((left,right)=>right.part.span.start-left.part.span.start)
  // B.2 fail-closed: a release antiga so pode existir dentro dos controles MSE
@@ -168,7 +188,7 @@ export function updateHybridCanvas(canvas,{oldVersion,version,scope,homeUrl,acti
      const children=updatedInner.slice(elemStart,elemEnd-6);
      const rawValue=span.raw;
      let patchedRaw=null,patchedChildren=null;
-     if(rawValue.trim()!=='')patchedRaw=patchRawSpan(rawValue,{oldVersion,version,scopeAttrs:attrs,quoteBytesForced:'\\&quot;'});
+     if(rawValue.trim()!=='')patchedRaw=patchRawSpan(rawValue,{oldVersion,version,scopeAttrs:attrs});
      if(children.trim()!=='')patchedChildren=patchScopeAttrsInRaw(children.replaceAll(`releases/${oldVersion}/`,`releases/${version}/`),attrs,rawQuoteBytes(children));
      if(patchedRaw!==null&&patchedRaw!==rawValue)updatedInner=updatedInner.slice(0,span.valueStart)+patchedRaw+updatedInner.slice(span.valueEnd);
      const elemStartAfter=updatedInner.indexOf('>',span.valueStart)+1;
@@ -184,10 +204,12 @@ export function updateHybridCanvas(canvas,{oldVersion,version,scope,homeUrl,acti
  if(footerInstance!==undefined)nextCanvas=installFooterSnippet(nextCanvas,{footerInstance,headerData:nextDatas[headerSourceIndex(info.snippetParts,scopes,scopeTarget)],version});
  // Readback completo: JSON valido, MSE MiniJoomla coerentes, release unica, bytes fora intactos.
  const finalInfo=inspectHybridCanvas(nextCanvas);
- // Nenhum MSE além dos previstos: o rodapé instalado transforma o alvo em
- // snippet, então a contagem final inclui os snippets iniciais + instalação.
+ // Máximo de dois web parts MSE com snippet MiniJoomla vale também no canvas
+ // final: o rodapé instalado transforma o alvo em snippet; a instalação exige
+ // um snippet único de origem, então o resultado final é exatamente dois.
  const expectedSnippets=info.snippetParts.length+(footerInstance!==undefined?1:0);
- if(finalInfo.snippetParts.length!==expectedSnippets)throw new Error('MSE final não passou readback local.');
+ if(expectedSnippets>2)throw new Error(`Máximo de dois web parts MSE com snippet MiniJoomla; encontrados ${expectedSnippets}.`);
+ if(finalInfo.snippetParts.length!==expectedSnippets||finalInfo.snippetParts.length>2)throw new Error('MSE final não passou readback local.');
  // Escopos finais: os de antes do patch, com o alvo de --scope atualizado, mais
  // o footer instalado — sem repetição e sem valores desconhecidos.
  const expectedScopes=info.snippetParts.map((_,index)=>index===scopeTarget&&scope?scope:scopes[index]);
@@ -198,6 +220,21 @@ export function updateHybridCanvas(canvas,{oldVersion,version,scope,homeUrl,acti
  const finalVersions=[...new Set(finalInfo.snippetParts.flatMap(({data})=>scriptProps(data).flatMap(([,value])=>releaseVersions(value))))];
  if(finalVersions.length!==1||finalVersions[0]!==version)throw new Error('MSE final não passou readback local.');
  for(const part of finalInfo.snippetParts){const props=scriptProps(part.data);if(props.length!==2||normalizeReleases(props[0][1])!==normalizeReleases(props[1][1]))throw new Error('script/scriptCode divergentes após parse final.');}
+ // Na instalação do rodapé, o data-sp-htmlproperties dos controles finais
+ // (cabeçalho e rodapé) tem que estar vazio e sem filhos (o formato real medido
+ // em produção) OU ser JSON coerente — nunca o formato por filhos
+ // data-sp-prop-name, que a instalação não sustenta.
+ if(footerInstance!==undefined)for(const part of finalInfo.snippetParts){
+   const region=controlRegionOfFinal(nextCanvas,part);
+   const inner=nextCanvas.slice(region.controlStart,region.end);
+   const children=htmlPropertiesChildren(inner);
+   if(children&&children.trim()!=='')throw new Error('data-sp-htmlproperties por filhos (data-sp-prop-name) não é suportado na instalação do rodapé; recusando.');
+   for(const span of attributeSpans(inner,'data-sp-htmlproperties')){
+     if(span.raw.trim()==='')continue;
+     const parsed=parseAttribute(span);
+     if(!parsed||typeof parsed!=='object')throw new Error('data-sp-htmlproperties não é JSON válido no MSE final; recusando.');
+   }
+ }
  // Bytes fora dos controles alterados permanecem identicos: no canvas final os
  // controles tocados são exatamente os snippets finais (o rodapé instalado
  // torna-se um deles); no canvas original, os snippets + o alvo do rodapé.
@@ -217,7 +254,27 @@ function headerSourceIndex(snippetParts,scopes,scopeTarget){
   if(unscoped>=0)return unscoped;
   throw new Error('MSE de cabeçalho ausente para instalar o rodapé.');
 }
-// Regiao do controle de um snippet no canvas FINAL (posicional, valores atuais).
+// Filhos `data-sp-prop-name` de um elemento data-sp-htmlproperties: o outro
+// formato real do SharePoint para espelhar propriedades. Localiza a tag
+// data-sp-htmlproperties dentro do controle e devolve o markup dos filhos.
+export function htmlPropertiesChildren(inner){
+  const attr=new RegExp(`\\bdata-sp-htmlproperties\\s*=\\s*(["'])([\\s\\S]*?)\\1`,'i').exec(inner);
+  if(!attr)return null;
+  const tagStart=inner.lastIndexOf('<',attr.index);
+  if(tagStart<0)return null;
+  const openEnd=inner.indexOf('>',attr.index);
+  if(openEnd<0)return null;
+  // Varredura de profundidade do elemento que carrega o atributo: o HTML do
+  // MSE usa apenas <div>; filhos data-sp-prop-name dentro do fechamento.
+  let depth=1,at=openEnd+1;
+  while(depth>0){
+    const open=inner.indexOf('<div',at),close=inner.indexOf('</div>',at);
+    if(close<0)return null;
+    if(open>=0&&open<close){depth+=1;at=open+4;}
+    else{depth-=1;at=close+6;}
+  }
+  return inner.slice(openEnd+1,at-6);
+}
 function controlRegionOfFinal(canvas,part){
   const ccAttr=canvas.lastIndexOf('data-sp-canvascontrol',part.span.start);
   const controlStart=ccAttr>=0?canvas.lastIndexOf('<div',ccAttr):canvas.lastIndexOf('<div',part.span.start);
@@ -274,8 +331,7 @@ function installFooterSnippet(canvas,{footerInstance,headerData,version}){
  }
  nextData.serverProcessedContent=nextServer;
  // Re-codifica o span do webpartdata no esquema de entidades original.
- const scheme=rawSchemeBytes(targetSpan.raw);
- const encoded=encodeHtmlEntities(JSON.stringify(nextData),scheme.quoteBytes);
+ const encoded=encodeHtmlEntities(JSON.stringify(nextData),rawSchemeBytes(targetSpan.raw).colonEntity);
  const nextInner=inner.slice(0,targetSpan.valueStart)+encoded+inner.slice(targetSpan.valueEnd);
  // data-sp-htmlproperties do controle do rodapé: conteúdo JSON espelhando o
  // valor do cabeçalho com o snippet do rodapé; sem valor, permanece inalterado.
@@ -291,8 +347,7 @@ function installFooterSnippet(canvas,{footerInstance,headerData,version}){
      nextHtmlProps.html=footerRootMarkup(footerScript);
      const loader=headerServer?.links?.home??nextHtmlProps.loader;
      if(typeof loader==='string')nextHtmlProps.loader=loader;
-     const hpScheme=rawSchemeBytes(span.raw);
-     finalInner=nextInner.slice(0,span.valueStart)+encodeHtmlEntities(JSON.stringify(nextHtmlProps),hpScheme.quoteBytes)+nextInner.slice(span.valueEnd);
+     finalInner=nextInner.slice(0,span.valueStart)+encodeHtmlEntities(JSON.stringify(nextHtmlProps),rawSchemeBytes(span.raw).colonEntity)+nextInner.slice(span.valueEnd);
    }
  }
  return canvas.slice(0,controlStart)+finalInner+canvas.slice(region[1]);

@@ -66,6 +66,36 @@ export async function runHybridScopeRuntimeTests() {
     app.stop();
   }
 
+  // 0.17.32b, achado 1 da revisão NOSSO-TIME-01: o escopo footer passa ao
+  // serviço de estilos as chaves de EXTENSÃO efetivamente renderizadas
+  // (entry.name), não as chaves de posição — uma extensão externa na posição
+  // footer com moduleStyles próprio recebe o link CSS no documento.
+  {
+    const doc = documentDouble();
+    globalThis.location = { hash: '#/article/untouched' };
+    const app = createApplication({
+      documentRef: doc, autoStart: false, scope: 'footer',
+      homeUrl: '/sites/local/SitePages/NossoTime.aspx', activeRoute: '/article/nosso-time',
+      webUrl: '/sites/local', adapter: ADAPTER(ROUTE_MENUS),
+      getModuleInstances: async () => [
+        { extensionKey: 'camap-v3-footer', title: 'Rodapé externo', position: 'footer', ordering: 1, settingsJson: '{}', enabled: true }
+      ],
+      getExtensions: async () => [
+        { key: 'camap-v3-footer', type: 'Module', enabled: true, entryPointUrl: '/extensions/camap-v3-footer/module.js' }
+      ],
+      importModule: async () => ({ render: () => '<div>Rendered footer</div>', settings: {} }),
+      moduleStyles: { 'camap-v3-footer': ['/assets/footer.css'] },
+      config: { siteName: 'Time fixture' }
+    });
+    await app.start();
+    const html = doc.body.innerHTML;
+    assert.ok(html.includes('Rendered footer'), 'external footer extension rendered');
+    const cssLinks = doc.links.filter((link) => link.href === 'https://site.invalid/assets/footer.css');
+    assert.ok(cssLinks.length > 0, 'the external extension CSS link is applied in footer scope');
+    assert.ok(cssLinks.every((link) => link['data-mj-module-style'] === ''), 'the link carries the module style marker');
+    app.stop();
+  }
+
   // Escopo footer SEM activeRoute: valem só os módulos atribuídos a todas as páginas.
   {
     const doc = documentDouble();

@@ -234,16 +234,21 @@ export function createApplication({
         siteName: siteConfig.siteName, session: siteConfig.session, componentParams: siteConfig.componentParams?.content
       };
       const footerModules = {};
+      // Chaves de extensão efetivamente renderizadas nas posições de rodapé
+      // (entry.name, como o escopo full faz com activeModuleKeys) — as chaves
+      // do mapa CSS são de extensão, não de posição (achado 1 da revisão).
+      const footerModuleKeys = new Set();
       for (const position of footerPositions) {
         const ordered = (entries[position] ?? []).sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
         const available = [];
         for (const entry of ordered) {
           if (!await extensionLoader.ensureModuleRegistered(modules, entry.name, extensions)) continue;
           available.push(entry);
+          footerModuleKeys.add(entry.name);
         }
         footerModules[position] = modules.renderPosition(position, available, moduleContext);
       }
-      externalStyles.apply(Object.keys(footerModules), extensions);
+      externalStyles.apply([...footerModuleKeys], extensions);
       activeRenderer = selectedTemplate.render;
       templateRuntime.applyStyles(selectedTemplate);
       const footerHtml = selectedTemplate.supportsFooter === true

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { decodeHtmlAttribute, inspectHybridCanvas, updateHybridCanvas, updateHybridPagesWithTransport } from '../scripts/hybrid-pages-core.mjs';
+import { decodeHtmlAttribute, encodeHtmlEntities, inspectHybridCanvas, updateHybridCanvas, updateHybridPagesWithTransport } from '../scripts/hybrid-pages-core.mjs';
 import { canonicalServerRelativeUrl } from '../src/libraries/minijoomla/security/server-relative-url.js';
 
 const fixture = readFileSync(new URL('./fixtures/hybrid-canvas-sanitized.html', import.meta.url), 'utf8');
@@ -12,6 +12,33 @@ export async function runHybridPagesTests() {
   assert.doesNotMatch(original, /(?:^|["&])([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})(?=["&])/i);
   const result = updateHybridCanvas(original, { oldVersion: '0.17.10', version: '0.17.20' });
   assert.equal(result.changed, true);
+  // ===== 0.17.32b, achado 4: round-trip da serialização =====
+  // JSON.stringify primeiro, depois entidades HTML na ordem real do SharePoint
+  // (`&` primeiro; dois-pontos em entidade apenas quando o span original usa
+  // `&#58;`). As aspas estruturais nunca recebem barra; as internas (`\"`)
+  // saem como `\&quot;` naturalmente.
+  {
+    const deepEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    for (const colonEntity of [true, false]) {
+      const x = {
+        id: '3a328f0a-99c4-4b28-95ab-fe0847f657a3',
+        properties: {
+          script: '<div class="example">Texto de exemplo</div>',
+          text: 'acento ção &amp; entidade <b>bold</b> e http://exemplo:8080',
+          url: '/sites/example/SitePages/Home.aspx#anchor',
+          pairs: { one: 'first', two: 'second' },
+          empty: ''
+        },
+        hideOn: { mobile: false },
+        list: [1, 2, { nested: 'valor' }]
+      };
+      const encoded = encodeHtmlEntities(JSON.stringify(x), colonEntity);
+      assert.ok(encoded.includes('class=\\&quot;example\\&quot;'), 'internal quotes carry the JSON escape plus the HTML entity');
+      assert.ok(!encoded.includes('"'), 'the encoded span carries no raw double quote at all');
+      assert.equal(encoded.includes('&#58;'), colonEntity, 'colon entity only when the original scheme uses it');
+      assert.ok(deepEqual(JSON.parse(decodeHtmlAttribute(encoded)), x), `round-trip preserves the value (colonEntity=${colonEntity})`);
+    }
+  }
   // Troca só de release é reversível byte a byte: restaurar o segmento devolve o
   // canvas exato, o que prova que o esquema de codificação do span foi preservado.
   assert.equal(result.canvas.split('releases/0.17.20/').join('releases/0.17.10/'), original, 'release-only swap preserves the raw encoding scheme (byte-reversible)');
@@ -302,8 +329,100 @@ export async function runHybridPagesTests() {
     assert.throws(() => updateHybridCanvas(twoMse, { oldVersion: '0.17.10', version: '0.17.32', scope: 'header', webUrl: '/sites/example', footerInstance: '__UNKNOWN_INSTANCE__' }), /não localizado de forma única/, 'unknown instance id refuses');
     assert.throws(() => updateHybridCanvas(twoMse, { oldVersion: '0.17.10', version: '0.17.32', scope: 'header', webUrl: '/sites/example', footerInstance: '__PEOPLE_INSTANCE__' }), /não é um web part MSE/, 'non-MSE control refuses');
     assert.throws(() => updateHybridCanvas(twoMse, { oldVersion: '0.17.10', version: '0.17.32', scope: 'header', webUrl: '/sites/example', footerInstance: '__MSE_INSTANCE__' }), /já contém snippet MiniJoomla/, 'target already carrying a snippet refuses');
-    // --scope footer + instalação do rodapé criaria dois escopos footer: recusa.
-    assert.throws(() => updateHybridCanvas(twoMse, { oldVersion: '0.17.10', version: '0.17.32', scope: 'footer', homeUrl: '/sites/example/SitePages/NossoTime.aspx', webUrl: '/sites/example', footerInstance: '__MSE_FOOTER_INSTANCE__' }), /Escopos repetidos/, 'scope footer plus footer install refuses');
+    // --scope footer + instalação do rodapé criaria dois escopos footer: recusa
+    // (0.17.32b: a partir do achado 3, a recusa acontece antes de qualquer patch,
+    // com mensagem específica do requisito de --scope header).
+    assert.throws(() => updateHybridCanvas(twoMse, { oldVersion: '0.17.10', version: '0.17.32', scope: 'footer', homeUrl: '/sites/example/SitePages/NossoTime.aspx', webUrl: '/sites/example', footerInstance: '__MSE_FOOTER_INSTANCE__' }), /exige --scope header/, 'scope footer plus footer install refuses');
+    // ===== 0.17.32b: regressões da revisão NOSSO-TIME-01 =====
+    // Achado 3: --footer-instance exige exatamente um snippet preexistente.
+    // Dois snippets iniciais (um sem escopo + um header) + instalação criaria
+    // três snippets — recusa antes de qualquer patch, zero gravações.
+    {
+      const decodeControlTwo = (raw) => raw.replaceAll('&quot;', '"').replaceAll('&#58;', ':').replaceAll('&#123;', '{').replaceAll('&#125;', '}').replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+      const heroSpan = twoMse.match(/data-sp-webpartdata="([\s\S]*?)"/)[1];
+      // Cópia independente do MSE Hero, já com escopo header e release 0.17.10.
+      const headerScopedCopy = decodeControlTwo(heroSpan)
+        .replaceAll('data-minijoomla-site>', 'data-minijoomla-site data-minijoomla-scope=\\"header\\">')
+        .replace('__MSE_INSTANCE__', '__OTHER_HEADER_INSTANCE__');
+      const twoSnippets = twoMse + `<div data-sp-canvascontrol=""><div data-sp-webpart data-sp-webpartdata='${headerScopedCopy.replaceAll("'", '&#39;')}'></div></div>`;
+      assert.equal(inspectHybridCanvas(twoSnippets).snippetParts.length, 2, 'two initial snippets setup');
+      assert.throws(() => updateHybridCanvas(twoSnippets, { oldVersion: '0.17.10', version: '0.17.32', footerInstance: '__MSE_FOOTER_INSTANCE__' }), /exige exatamente um snippet MiniJoomla preexistente/, 'two initial snippets plus footer install refuses');
+      let transportWrites = 0;
+      await assert.rejects(() => updateHybridPagesWithTransport({
+        readRelease: async () => ({ exists: true, verified: true }),
+        listPages: async () => [{ name: 'NossoTime.aspx', canvas: twoSnippets, release: '0.17.10' }],
+        inspectCanvas: (canvas) => { const info = inspectHybridCanvas(canvas); return { mseCount: info.mseParts.length, snippetCount: info.snippetParts.length, release: info.releaseRefs[0] ?? null }; },
+        readPage: async () => ({ canvas: twoSnippets, etag: '"x"' }),
+        writePage: async () => { transportWrites++; },
+        publishPage: async () => {}
+      }, { version: '0.17.32', pages: ['NossoTime.aspx'], footerInstance: '__MSE_FOOTER_INSTANCE__' }), /exige exatamente um snippet|esperado um ou dois/);
+      assert.equal(transportWrites, 0, 'two-snippet footer install refusal never writes');
+      // Achado 3 (segunda metade): --footer-instance SEM --scope header sobre
+      // um cabeçalho sem escopo: a origem ficaria sem escopo e o resultado
+      // final não teria o par header+footer — recusa, zero gravações.
+      let noScopeWrites = 0;
+      await assert.rejects(() => updateHybridPagesWithTransport({
+        readRelease: async () => ({ exists: true, verified: true }),
+        listPages: async () => [{ name: 'NossoTime.aspx', canvas: twoMse, release: '0.17.10' }],
+        inspectCanvas: (canvas) => { const info = inspectHybridCanvas(canvas); return { mseCount: info.mseParts.length, snippetCount: info.snippetParts.length, release: info.releaseRefs[0] ?? null }; },
+        readPage: async () => ({ canvas: twoMse, etag: '"x"' }),
+        writePage: async () => { noScopeWrites++; },
+        publishPage: async () => {}
+      }, { version: '0.17.32', pages: ['NossoTime.aspx'], footerInstance: '__MSE_FOOTER_INSTANCE__' }), /escopo header|exige exatamente um/);
+      assert.equal(noScopeWrites, 0, 'missing --scope header footer install refusal never writes');
+    }
+    // Achado 2: data-sp-htmlproperties por filhos (data-sp-prop-name) no
+    // controle alvo do --footer-instance: a instalação não sustenta este
+    // formato — recusa antes de qualquer patch, zero gravações.
+    {
+      const withChildren = twoMse.replace('<div data-sp-htmlproperties="{&quot;html&quot;&#58;&quot;&quot;,&quot;snippet&quot;&#58;&quot;__MSE_FOOTER_SEARCHABLE__&quot;}"></div>', '<div data-sp-htmlproperties=""><div data-sp-prop-name="script">&lt;p&gt;Texto de exemplo&lt;/p&gt;</div></div>');
+      assert.notEqual(withChildren, twoMse, 'fixture carries the children htmlproperties representation');
+      assert.throws(() => updateHybridCanvas(withChildren, { oldVersion: '0.17.10', version: '0.17.32', scope: 'header', webUrl: '/sites/example', footerInstance: '__MSE_FOOTER_INSTANCE__' }), /por filhos \(data-sp-prop-name\)/, 'children htmlproperties in the footer target refuses');
+      let transportWrites = 0;
+      await assert.rejects(() => updateHybridPagesWithTransport({
+        readRelease: async () => ({ exists: true, verified: true }),
+        listPages: async () => [{ name: 'NossoTime.aspx', canvas: withChildren, release: '0.17.10' }],
+        inspectCanvas: (canvas) => { const info = inspectHybridCanvas(canvas); return { mseCount: info.mseParts.length, snippetCount: info.snippetParts.length, release: info.releaseRefs[0] ?? null }; },
+        readPage: async () => ({ canvas: withChildren, etag: '"x"' }),
+        writePage: async () => { transportWrites++; },
+        publishPage: async () => {}
+      }, { version: '0.17.32', pages: ['NossoTime.aspx'], scope: 'header', footerInstance: '__MSE_FOOTER_INSTANCE__' }), /por filhos \(data-sp-prop-name\)/);
+      assert.equal(transportWrites, 0, 'children htmlproperties refusal never writes');
+    }
+    // Achado 4: instalação funciona quando o texto de exemplo do MSE alvo tem
+    // aspas internas (`<div class="example">`); o webpartdata final do rodapé
+    // não tem dois-pontos cru e as únicas `\&quot;` são aspas internas do
+    // snippet (escape JSON da string), nunca as aspas estruturais.
+    {
+      const withQuotes = twoMse.split('&lt;p&gt;Texto de exemplo do MSE.&lt;/p&gt;').join('&lt;div class=\\&quot;example\\&quot;&gt;Texto de exemplo&lt;/div&gt;');
+      assert.ok(withQuotes !== twoMse, 'fixture carries the internal-quote example text');
+      const quotedInstall = updateHybridCanvas(withQuotes, { oldVersion: '0.17.10', version: '0.17.32', scope: 'header', homeUrl: '/sites/example/SitePages/NossoTime.aspx', activeRoute: '/article/contato', webUrl: '/sites/example', footerInstance: '__MSE_FOOTER_INSTANCE__' });
+      const quotedInfo = inspectHybridCanvas(quotedInstall.canvas);
+      assert.equal(quotedInfo.snippetParts.length, 2, 'install with internal quotes still yields two snippets');
+      const footerSpan = [...quotedInstall.canvas.matchAll(/data-sp-webpartdata="([^"]*)"/g)].map((m) => m[1]).find((value) => value.includes('__MSE_FOOTER_INSTANCE__'));
+      assert.ok(footerSpan, 'footer webpartdata span found');
+      assert.ok(!footerSpan.includes(':'), 'footer webpartdata has no raw colon');
+      assert.ok((footerSpan.match(/\\&quot;/g) ?? []).length > 0, 'footer webpartdata carries the internal snippet quotes');
+      const footerData = JSON.parse(decodeHtmlAttribute(footerSpan));
+      const footerScript = footerData.properties.script;
+      assert.ok(footerScript.includes('data-minijoomla-scope="footer"'), 'footer script decoded with real quotes');
+      assert.ok(!footerScript.includes('Texto de exemplo'), 'example text replaced even with internal quotes');
+      // O span também codifica dois-pontos em entidade como o original.
+      assert.ok((footerSpan.match(/&#58;/g) ?? []).length > 0, 'footer webpartdata uses entity colons');
+      // Achado 4 (caminho do cabeçalho): o patch que acrescenta
+      // data-minijoomla-scope="header" ao MSE Hero (cujas aspas internas do
+      // snippet são `\&quot;`) produz a MESMA codificação — aspas internas
+      // escapadas com barra, dois-pontos sempre em entidade, nenhum dois-pontos
+      // cru, e nenhuma barra nas aspas estruturais.
+      const heroHeader = updateHybridCanvas(original, { oldVersion: '0.17.10', version: '0.17.20', scope: 'header', homeUrl: '/sites/example/SitePages/Home.aspx', activeRoute: '/article/contact', webUrl: '/sites/example' });
+      const beforeSpan = original.match(/data-sp-webpartdata="([\s\S]*?)"/)[1];
+      const afterSpan = heroHeader.canvas.match(/data-sp-webpartdata="([\s\S]*?)"/)[1];
+      assert.ok(!afterSpan.includes(':'), 'header webpartdata keeps no raw colon');
+      assert.equal((afterSpan.match(/&#58;/g) ?? []).length, (beforeSpan.match(/&#58;/g) ?? []).length, 'entity colons preserved');
+      assert.ok((afterSpan.match(/\\&quot;/g) ?? []).length >= (beforeSpan.match(/\\&quot;/g) ?? []).length, 'internal quotes stay escaped with the JSON backslash');
+      assert.ok(afterSpan.includes('data-minijoomla-scope=\\&quot;header\\&quot;'), 'scope attribute inserted with the same escaped-quote encoding');
+      assert.doesNotThrow(() => JSON.parse(decodeHtmlAttribute(afterSpan)), 'header webpartdata still parses after the scope patch');
+    }
     // Escopos repetidos (dois headers) recusam.
     const decodeControl = (raw) => raw.replaceAll('&quot;', '"').replaceAll('&#58;', ':').replaceAll('&#123;', '{').replaceAll('&#125;', '}').replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
     const mseSpan = original.match(/data-sp-webpartdata="([\s\S]*?)"/)[1];

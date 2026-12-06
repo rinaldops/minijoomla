@@ -103,7 +103,9 @@ export function activeMenuTrail(nodes) {
   let deepest = [];
   const walk = (node, ancestors) => {
     const stack = [...ancestors, node];
-    if (node.current) deepest = stack;
+    // Somente uma trilha ESTRITAMENTE mais longa substitui a atual: em caso de
+    // empate, fica a primeira na ordem da árvore (determinístico).
+    if (node.current && stack.length > deepest.length) deepest = stack;
     for (const child of node.children) walk(child, stack);
   };
   for (const node of nodes) walk(node, []);
