@@ -24,8 +24,10 @@ página híbrida com web parts nativas entre eles. O escopo é passado ao contex
 `renderShell` como `scope: 'header'` ou `scope: 'footer'`; templates
 compatíveis devem renderizar somente a faixa pedida, incluindo as posições que
 declararem para ela, e omitir componente, conteúdo, hero, paginação e a outra
-faixa. O runtime carrega apenas menu, configuração e (no rodapé) instâncias de
-módulo/posições de rodapé, sem ler o hash nem consultar conteúdo. Cassiopeia
+faixa. O runtime carrega apenas menu, configuração e, desde 0.17.33, também
+instâncias de módulo/posições nos DOIS escopos — cabeçalho resolve as
+`headerPositions` e rodapé as `footerPositions`, ambos com a mesma atribuição
+por item de menu do site — sem ler o hash nem consultar conteúdo. Cassiopeia
 implementa os dois contratos.
 
 Templates instalados ainda sem suporte explícito (`supportsHeader !== true`)
@@ -46,6 +48,13 @@ o HTML das posições de rodapé. A atribuição de módulos usa a mesma resolu�
 por item de menu do site, com a rota de `data-minijoomla-active-route`; sem
 rota, valem só os módulos atribuídos a todas as páginas.
 
+Desde 0.17.33 o cabeçalho segue o mesmo princípio: o render de cabeçalho
+recebe `modules` contendo **só** as posições `headerPositions` com os módulos
+atribuídos à página corrente (rota de `data-minijoomla-active-route` e seu item
+de menu; sem rota, somente os módulos de todas as páginas). O slot `search` só
+renderiza quando um módulo está atribuído a ele — igual ao site interno; o CSS
+de extensão é aplicado por chave da extensão renderizada, não por posição.
+
 `homeUrl` é fornecido no contexto (dos dois escopos) somente após validação
 server-relative e de contenção no web. Se válido, links internos do menu, marca,
 formulário de busca e rodapé apontam para `homeUrl#/rota`; destinos externos
@@ -61,9 +70,9 @@ texto com `aria-current="page"`. Nenhum dos dois escopos muda `document.title`.
 Itens de menu do tipo "URL externa" têm `path` absoluto (`https://…`): a
 comparação usa a string inteira, o item fica corrente e vira o `activeItem`.
 O fallback de templates sem `supportsHeader` renderiza marca e `mod_menu` (ou
-posições `headerPositions` declaradas, preenchendo apenas menu) e não instancia
-módulos de topbar/search. O escopo `full` (padrão) preserva a composição
-existente.
+posições `headerPositions` declaradas, preenchendo apenas menu) e não renderiza
+módulos atribuídos (topbar/search etc.); o escopo `full` (padrão) preserva a
+composição existente.
 
 ### Página inicial somente com módulos (0.17.10)
 

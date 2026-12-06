@@ -297,9 +297,15 @@ export function createApplication({
     if (documentRef && !headerScope) documentRef.body.innerHTML = renderPage({ config: siteConfig, menus: '', breadcrumbs: '', content: body, busy: true });
     try {
       await events.emit('onBeforeRender', location);
-      const [menuRows, moduleInstances, extensions, templates] = headerScope
-        ? await Promise.all([adapter.listMenus(), Promise.resolve([]), Promise.resolve([]), getTemplate()])
-        : await Promise.all([adapter.listMenus(), getModuleInstances ? getModuleInstances() : [], getExtensions(), getTemplate()]);
+      // Escopo header precisa também das instâncias e extensões para renderizar
+      // as posições de cabeçalho com a mesma atribuição por item de menu do site
+      // (mesma leitura que o escopo footer faz em renderFooterOnly).
+      const [menuRows, moduleInstances, extensions, templates] = await Promise.all([
+        adapter.listMenus(),
+        getModuleInstances ? getModuleInstances() : [],
+        getExtensions(),
+        getTemplate()
+      ]);
       if (navigationId !== latestNavigation) return;
       menus = menuRows;
       if (!headerScope) {
@@ -317,7 +323,44 @@ export function createApplication({
       }
       if (headerScope) {
         const menuHtml = modules.render('menu', { menus, link: (path) => routeLink(path), activePath: menuActivePath });
-        const searchHtml = selectedTemplate.supportsHeader ? modules.render('search', { link: (path) => routeLink(path) }) : '';
+        // Posições de cabeçalho: as declaradas pelo template (limitadas ao
+        // manifesto pelo template-runtime), como o escopo footer faz com as
+        // de rodapé. O slot de menu/mod_menu continua vindo do mod_menu
+        // renderizado (menus), não de instâncias atribuídas.
+        const manifestPositions = selectedTemplate.positions?.length ? [...selectedTemplate.positions] : [...TEMPLATE_MODULE_POSITIONS];
+        const headerPositions = (selectedTemplate.supportsHeader === true && Array.isArray(selectedTemplate.headerPositions)
+          ? selectedTemplate.headerPositions
+          : []
+        ).filter((position) => manifestPositions.includes(position) && position !== 'component');
+        const menuActiveLocation = router.match(menuActivePath.startsWith('#') ? menuActivePath : `#${menuActivePath}`, ROUTES);
+        const entries = resolveModuleEntries(moduleInstances, {
+          route: menuActiveLocation.route?.name,
+          categoryAlias: menuActiveLocation.route?.name === 'category' ? menuActiveLocation.params.alias : undefined,
+          menuItemId: menuActivePath ? resolveActiveMenuItemId(menus, menuActivePath) : undefined
+        }, new Date(), manifestPositions);
+        await extensionLoader.ensurePluginsRegistered(plugins, extensions, {});
+        if (navigationId !== latestNavigation) return;
+        const moduleContext = {
+          menus, activePath: menuActivePath, sanitizeEditorHtml,
+          articleLink: (alias) => routeLink(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
+          link: (path, params) => routeLink(path, params),
+          siteName: siteConfig.siteName, session: siteConfig.session, componentParams: siteConfig.componentParams?.content
+        };
+        const headerModules = {};
+        // Chaves de extensão efetivamente renderizadas (entry.name), como o
+        // escopo footer — o mapa CSS é por chave de extensão, não de posição.
+        const headerModuleKeys = new Set();
+        for (const position of headerPositions) {
+          const ordered = (entries[position] ?? []).sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
+          const available = [];
+          for (const entry of ordered) {
+            if (!await extensionLoader.ensureModuleRegistered(modules, entry.name, extensions)) continue;
+            available.push(entry);
+            headerModuleKeys.add(entry.name);
+          }
+          headerModules[position] = modules.renderPosition(position, available, moduleContext);
+        }
+        externalStyles.apply([...headerModuleKeys], extensions);
         // activeItem/breadcrumbs: nó mais profundo marcado como corrente pela
         // rota de activeRoute (itens de URL externa comparam a string inteira).
         const menuForest = buildMenuTree(menus);
@@ -333,7 +376,7 @@ export function createApplication({
         activeRenderer = selectedTemplate.render;
         templateRuntime.applyStyles(selectedTemplate);
         const headerHtml = selectedTemplate.supportsHeader
-         ? selectedTemplate.render({ config: renderConfig, scope: 'header', homeUrl: internalHomeUrl, activeRoute: typeof activeRoute === 'string' ? activeRoute : undefined, menus: menuHtml, breadcrumbs: breadcrumbsHtml, activeItem, content: '', modules: { search: searchHtml }, busy: false, componentVisible: false })
+         ? selectedTemplate.render({ config: renderConfig, scope: 'header', homeUrl: internalHomeUrl, activeRoute: typeof activeRoute === 'string' ? activeRoute : undefined, menus: menuHtml, breadcrumbs: breadcrumbsHtml, activeItem, content: '', modules: headerModules, busy: false, componentVisible: false })
           : (() => {
             const logo = `<a href="${internalHomeUrl ? `${escapeHtml(internalHomeUrl)}#/` : '#/'}">${escapeHtml(renderConfig.templateParams?.siteTitle || renderConfig.siteName || 'MINIJOOMLA')}</a>`;
             const content = selectedTemplate.headerPositions?.length

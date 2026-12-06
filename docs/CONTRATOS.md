@@ -20,8 +20,9 @@ assíncrona, e a mesma janela de observação de 8 s cobre as raízes tardias. C
 raiz recebe o próprio `prepareMseLayout` e a própria montagem, com o escopo dos
 seus atributos; a falha de uma raiz não impede as outras (ela recebe o alerta
 `role="alert"` e as demais continuam). A leitura das extensões instaladas é feita
-uma vez por página e compartilhada pelas raízes que precisam dela (raízes de
-escopo `header` dispensam a leitura). A raiz do painel
+uma vez por página e compartilhada por todas as raízes — inclusive as de escopo
+`header`, que desde 0.17.33 resolvem os módulos atribuídos às posições de
+cabeçalho. A raiz do painel
 (`[data-minijoomla-admin-root]`) continua única e com o comportamento atual.
 
 `home-url` é opcional do ponto de vista de tolerância (sua ausência nunca bloqueia
@@ -54,17 +55,29 @@ consulta dados necessários ao cabeçalho (menu, configuração de site/template
 sem componentes, conteúdo, módulos de conteúdo, hero, rodapé, paginação ou
 leitura de conteúdo; e nunca muda `document.title`.
 
+Desde 0.17.33, o escopo `header` renderiza **as posições de cabeçalho do template
+com a mesma atribuição por item de menu do site**: lê instâncias de módulo e
+extensões (leitura única, compartilhada com o resto da página), resolve
+`resolveModuleEntries` com a rota e o `menuItemId` de `activeRoute` e entrega ao
+template `modules` contendo as posições `headerPositions` (já limitadas ao
+manifesto pelo `template-runtime`). Um módulo atribuído à posição `search` só
+renderiza quando a atribuição cobre a página corrente (todas as páginas ou o item
+de menu da rota); a renderização incondicional do `mod_search` foi removida —
+sem atribuição, o slot de busca fica vazio, igual ao site interno. O CSS por
+extensão (`moduleStyles`) é aplicado por **chave de extensão** efetivamente
+renderizada, não por posição, como o escopo `footer` desde 0.17.32b.
+
 O contrato de render de templates no escopo header é `scope: 'header'`,
 `homeUrl`, `activeRoute`, `menus`, `breadcrumbs` (HTML do `mod_breadcrumbs`,
-veja abaixo), `activeItem`, `content: ''`, `modules` (apenas posições de header,
-ex.: search), `busy: false` e `componentVisible: false`. `activeItem` é o nó
-mais profundo marcado como corrente pela rota de `activeRoute` —
-`{ title, path }` — ou `undefined`. `breadcrumbs` é o HTML do `mod_breadcrumbs`
-com `Início` (rótulo padrão do MiniJoomla, rota `/`) seguido da trilha de
-ancestais do item atual até ele; os links usam `home-url#/rota` e o item atual é
-texto simples com `aria-current="page"`. Templates sem `supportsHeader: true`
-recebem fallback genérico: posições de header declaradas pelo template,
-limitadas ao manifesto, ou somente `mod_menu`.
+veja abaixo), `activeItem`, `content: ''`, `modules` (as posições de header
+atribuídas, ex.: `search`), `busy: false` e `componentVisible: false`.
+`activeItem` é o nó mais profundo marcado como corrente pela rota de
+`activeRoute` — `{ title, path }` — ou `undefined`. `breadcrumbs` é o HTML do
+`mod_breadcrumbs` com `Início` (rótulo padrão do MiniJoomla, rota `/`) seguido da
+trilha de ancestrais do item atual até ele; os links usam `home-url#/rota` e o
+item atual é texto simples com `aria-current="page"`. Templates sem
+`supportsHeader: true` recebem fallback genérico: posições de header declaradas
+pelo template, limitadas ao manifesto, ou somente `mod_menu`.
 
 No escopo footer o host também não inicia o router, não lê o hash e não muda
 `document.title`. A biblioteca lê configuração do site, template, menus,

@@ -467,7 +467,15 @@ release nos dois, preservando o escopo e os atributos de cada um. `--scope`
 aceita `header` ou `footer` e aplica-se a exatamente um alvo (o snippet sem
 escopo, ou o que já tem esse escopo); alvo ausente, duplicado ou ambíguo recusa
 sem gravar. Captura rollback em `tmp/deploy/<versão>/rollback-<página>.html`,
-grava com If-Match/ETag, publica quando necessário e faz readback. `--dry-run`
+grava com If-Match/ETag, publica quando necessário e faz readback. Desde
+0.17.33 o readback é tolerante à normalização que o SharePoint aplica ao
+gravar: dentro dos atributos `data-sp-*` dos MSE tocados, `:` vira `&#58;`
+(inclusive dentro de strings), `{` vira `&#123;` e `}` vira `&#125;` — aceitos
+porque cada atributo decodificado dá JSON profundamente igual (ou string igual
+quando não é JSON) e o markup fora dos atributos é idêntico. Seguem sendo erro:
+número diferente de segmentos de controle, byte alterado em segmento não
+tocado, markup fora de `data-sp-*` diferente e qualquer valor alterado num
+atributo. `--dry-run`
 exibe todos os spans alterados (`data-sp-webpartdata` e
 `data-sp-htmlproperties`, sanitizados) e não grava, não publica e não cria
 rollback, mantendo o esquema de codificação original do canvas intacto.

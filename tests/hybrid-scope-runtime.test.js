@@ -216,6 +216,83 @@ export async function runHybridScopeRuntimeTests() {
     app.stop();
   }
 
+  // ===== 0.17.33: o escopo header renderiza as posições de cabeçalho com
+  // a atribuição por item de menu — os módulos atribuídos, não um search
+  // incondicional. Sem atribuição à posição search, o template não recebe
+  // o formulário de busca; com atribuição, recebe.
+  {
+    const searchInstancesOtherItem = [
+      { extensionKey: 'search', title: 'Busca do outro item', position: 'search', ordering: 1, settingsJson: '{}', enabled: true, assignment: 'only', assignmentJson: JSON.stringify(['menu:2']) }
+    ];
+    let received;
+    const doc = documentDouble();
+    const external = {
+      supportsHeader: true, headerPositions: ['menu', 'search'],
+      renderShell: (context) => { received = context; return '<header></header>'; }
+    };
+    // search atribuído SÓ a outro item de menu: o header da rota híbrida não recebe.
+    const otherItemApp = createApplication({
+      documentRef: doc, autoStart: false, scope: 'header',
+      homeUrl: '/sites/local/SitePages/NossoTime.aspx', activeRoute: '/article/nosso-time',
+      webUrl: '/sites/local', adapter: ADAPTER(ROUTE_MENUS),
+      getModuleInstances: async () => searchInstancesOtherItem,
+      config: { templateKey: 'external' },
+      getTemplate: async () => [{ key: 'external', enabled: true, entryPointUrl: '/template.js', positionsJson: '["menu","search","footer"]' }],
+      importModule: async () => external
+    });
+    await otherItemApp.start();
+    assert.ok(!received.modules.search, 'search assigned to another menu item does not reach the hybrid header');
+    otherItemApp.stop();
+
+    // search atribuído a todas as páginas: o header recebe o formulário.
+    doc.body.innerHTML = '';
+    received = undefined;
+    const searchAllPagesApp = createApplication({
+      documentRef: doc, autoStart: false, scope: 'header',
+      homeUrl: '/sites/local/SitePages/NossoTime.aspx', activeRoute: '/article/nosso-time',
+      webUrl: '/sites/local', adapter: ADAPTER(ROUTE_MENUS),
+      getModuleInstances: async () => [
+        { extensionKey: 'search', title: 'Busca de todas as páginas', position: 'search', ordering: 1, settingsJson: '{}', enabled: true, assignment: 'all' }
+      ],
+      config: { templateKey: 'external' },
+      getTemplate: async () => [{ key: 'external', enabled: true, entryPointUrl: '/template.js', positionsJson: '["menu","search","footer"]' }],
+      importModule: async () => external
+    });
+    await searchAllPagesApp.start();
+    assert.match(received.modules.search, /form/, 'search assigned to all pages renders in the hybrid header');
+    searchAllPagesApp.stop();
+  }
+
+  // 0.17.33: extensão externa numa posição de cabeçalho recebe o CSS por
+  // CHAVE DE EXTENSÃO (moduleStyles), igual ao escopo footer (achado 1 da
+  // revisão NOSSO-TIME-01).
+  {
+    const doc = documentDouble();
+    const app = createApplication({
+      documentRef: doc, autoStart: false, scope: 'header',
+      homeUrl: '/sites/local/SitePages/NossoTime.aspx', activeRoute: '/article/nosso-time',
+      webUrl: '/sites/local', adapter: ADAPTER(ROUTE_MENUS),
+      getModuleInstances: async () => [
+        { extensionKey: 'camap-v3-topbar', title: 'Faixa superior externa', position: 'topbar', ordering: 1, settingsJson: '{}', enabled: true }
+      ],
+      getExtensions: async () => [
+        { key: 'camap-v3-topbar', type: 'Module', enabled: true, entryPointUrl: '/extensions/camap-v3-topbar/module.js' }
+      ],
+      importModule: async (url) => String(url).endsWith('/template.js')
+        ? { renderShell: (context) => `<header topbar-scope>${context.modules.topbar ?? ''}</header>`, supportsHeader: true, headerPositions: ['menu', 'topbar'] }
+        : { render: () => '<div>Rendered topbar</div>', settings: {} },
+      moduleStyles: { 'camap-v3-topbar': ['/assets/topbar.css'] },
+      config: { templateKey: 'external' },
+      getTemplate: async () => [{ key: 'external', enabled: true, entryPointUrl: '/template.js', positionsJson: '["menu","topbar","footer"]' }],
+    });
+    await app.start();
+    const html = doc.body.innerHTML;
+    assert.ok(html.includes('Rendered topbar'), 'external topbar extension rendered in header scope');
+    const cssLinks = doc.links.filter((link) => link.href === 'https://site.invalid/assets/topbar.css');
+    assert.ok(cssLinks.length > 0, 'the external extension CSS link is applied in header scope');
+    app.stop();
+  }
+
   globalThis.location = previousLocation;
   console.warn = previousWarn;
   assert.deepEqual(warnings.filter((message) => message.includes('data-minijoomla-home-url')), [], 'valid home URLs do not warn');

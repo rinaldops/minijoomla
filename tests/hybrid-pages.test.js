@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { decodeHtmlAttribute, encodeHtmlEntities, inspectHybridCanvas, updateHybridCanvas, updateHybridPagesWithTransport } from '../scripts/hybrid-pages-core.mjs';
+import { decodeHtmlAttribute, encodeHtmlEntities, inspectHybridCanvas, updateHybridCanvas, updateHybridPagesWithTransport, hybridReadbackMatches } from '../scripts/hybrid-pages-core.mjs';
 import { canonicalServerRelativeUrl } from '../src/libraries/minijoomla/security/server-relative-url.js';
 
 const fixture = readFileSync(new URL('./fixtures/hybrid-canvas-sanitized.html', import.meta.url), 'utf8');
@@ -428,6 +428,70 @@ export async function runHybridPagesTests() {
     const mseSpan = original.match(/data-sp-webpartdata="([\s\S]*?)"/)[1];
     const duplicatedHeader = decodeControl(mseSpan).replaceAll('data-minijoomla-site>', 'data-minijoomla-site data-minijoomla-scope=\\"header\\">');
     assert.throws(() => updateHybridCanvas(`<div><div data-sp-webpart data-sp-webpartdata='${duplicatedHeader}'></div><div data-sp-webpart data-sp-webpartdata='${duplicatedHeader}'></div></div>`, { oldVersion: '0.17.10', version: '0.17.20' }), /Escopos repetidos/);
+  }
+  // ===== 0.17.33: readback tolerante à normalização do SharePoint =====
+  // Na gravação real (06/12/2026, NossoTime.aspx v5.0) o SharePoint recodifica
+  // os atributos dos MSE tocados: `:` (inclusive dentro de strings JSON),
+  // `{` e `}` viram entidades `&#58;`/`&#123;`/`&#125;`. Decodificados, os
+  // atributos são idênticos ao enviado; o readback tolerant aceita isso, e
+  // continua recusando valor alterado em atributo e byte alterado em
+  // segmento não tocado.
+  {
+    const headerResult = updateHybridCanvas(original, { oldVersion: '0.17.10', version: '0.17.20', scope: 'header', homeUrl: '/sites/example/SitePages/Home.aspx', activeRoute: '/article/contact', webUrl: '/sites/example' });
+    const updatedCanvas = headerResult.canvas;
+    // Normalização fiel ao observado: apenas os spans do MSE tocado.
+    const mseMatch = [...updatedCanvas.matchAll(/data-sp-webpartdata="([^"]*)"/g)].find((m) => m[1].includes('data-minijoomla-site'));
+    const htmlMatch = /data-sp-htmlproperties="([^"]*)"/.exec(updatedCanvas);
+    const normalizeSpan = (raw) => raw.replaceAll(':', '&#58;').replace(/\{/g, '&#123;').replace(/\}/g, '&#125;');
+    const normalizedReadback = updatedCanvas
+      .replace(mseMatch[1], normalizeSpan(mseMatch[1]))
+      .replace(htmlMatch[1], normalizeSpan(htmlMatch[1]));
+    assert.notEqual(normalizedReadback, updatedCanvas, 'a normalização realmente diverge byte a byte');
+    assert.equal(hybridReadbackMatches(original, updatedCanvas, normalizedReadback), true, 'readback normalizado é aceito');
+    assert.equal(hybridReadbackMatches(original, updatedCanvas, updatedCanvas), true, 'readback byte a byte idêntico ao enviado é aceito');
+    // Valor alterado em atributo do MSE tocado → recusado.
+    const tamperedLoader = normalizeSpan(htmlMatch[1]).replace('loader', 'l0ader');
+    const tamperedCanvas = updatedCanvas
+      .replace(mseMatch[1], normalizeSpan(mseMatch[1]))
+      .replace(htmlMatch[1], tamperedLoader);
+    assert.equal(hybridReadbackMatches(original, updatedCanvas, tamperedCanvas), false, 'valor alterado num atributo é recusado');
+    // Byte alterado num segmento NÃO tocado (People) → recusado.
+    const mutatedPeople = normalizedReadback.replace('__PEOPLE_TYPE__', '__PEOPLE_TYPE_X__');
+    assert.equal(hybridReadbackMatches(original, updatedCanvas, mutatedPeople), false, 'byte alterado em segmento não tocado é recusado');
+    // Número diferente de segmentos de controle → recusado.
+    const droppedSegment = normalizedReadback.slice(0, normalizedReadback.lastIndexOf('<div data-sp-canvascontrol'));
+    assert.equal(hybridReadbackMatches(original, updatedCanvas, droppedSegment), false, 'número diferente de segmentos é recusado');
+    // Pela ferramenta completa (updateHybridPagesWithTransport): grava, publica
+    // e o readback normalizado NÃO lança "readback do CanvasContent1 divergente".
+    {
+      // A ferramenta sem --scope faz só a troca de release; normaliza os spans
+      // do MSE tocado DESSE resultado (não do header-scoped acima).
+      const releaseOnly = updateHybridCanvas(original, { oldVersion: '0.17.10', version: '0.17.20' });
+      const mseOnly = [...releaseOnly.canvas.matchAll(/data-sp-webpartdata="([^"]*)"/g)].find((m) => m[1].includes('data-minijoomla-site'));
+      const htmlOnly = /data-sp-htmlproperties="([^"]*)"/.exec(releaseOnly.canvas);
+      const normalizedOnly = releaseOnly.canvas
+        .replace(mseOnly[1], normalizeSpan(mseOnly[1]))
+        .replace(htmlOnly[1], normalizeSpan(htmlOnly[1]));
+      const tamperedOnly = releaseOnly.canvas
+        .replace(mseOnly[1], normalizeSpan(mseOnly[1]))
+        .replace(htmlOnly[1], normalizeSpan(htmlOnly[1]).replace('loader', 'l0ader'));
+      let reads = 0, writes = 0;
+      const transport = {
+        readRelease: async () => ({ exists: true, verified: true }),
+        listPages: async () => [{ name: 'Hybrid.aspx', canvas: original, release: '0.17.10' }],
+        inspectCanvas: (canvas) => { const info = inspectHybridCanvas(canvas); return { mseCount: info.mseParts.length, snippetCount: info.snippetParts.length, release: info.releaseRefs[0] ?? null }; },
+        readPage: async () => { reads += 1; return { canvas: reads === 1 ? original : normalizedOnly, etag: '"x"' }; },
+        saveRollback: async () => {},
+        writePage: async () => { writes += 1; },
+        publishPage: async () => {}
+      };
+      await updateHybridPagesWithTransport(transport, { version: '0.17.20', pages: ['Hybrid.aspx'] });
+      assert.equal(writes, 1, 'a gravação aconteceu');
+      // O mesmo transport com readback adulterado recusa com a mensagem da ferramenta.
+      reads = 0;
+      const refusingTransport = { ...transport, readPage: async () => { reads += 1; return { canvas: reads === 1 ? original : tamperedOnly, etag: '"x"' }; } };
+      await assert.rejects(() => updateHybridPagesWithTransport(refusingTransport, { version: '0.17.20', pages: ['Hybrid.aspx'] }), /readback do CanvasContent1 divergente/);
+    }
   }
   console.log('ok - hybrid pages update segment preserves native canvas, rejects ambiguous/missing MSE, installs the footer and validates header/footer attributes');
 }

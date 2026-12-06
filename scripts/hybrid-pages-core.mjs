@@ -370,4 +370,103 @@ function footerRootMarkup(script){
  return closeIndex<0?root[0]:script.slice(root.index,script.indexOf('>',closeIndex)+1);
 }
 export function classifyHybridPage({webParts=[],script=''}={}){if(webParts.length>1)return'híbrida';if(/data-minijoomla-admin-root/.test(script))return'painel';return'público';}
-export async function updateHybridPagesWithTransport(transport,{version,pages,scope,homeUrl,activeRoute,webUrl='/',dryRun=false,footerInstance}={}){if(!transport||typeof transport.readRelease!=='function'||typeof transport.listPages!=='function'||typeof transport.readPage!=='function')throw new TypeError('Transporte de páginas híbridas incompleto.');if(!/^\d+\.\d+\.\d+$/.test(version??'')||!Array.isArray(pages)||!pages.length)throw new TypeError('Versão e páginas obrigatórias.');const release=await transport.readRelease(version);if(!release?.exists||release.verified!==true)throw new Error(`Release ${version} ausente ou sem readback SHA-256 aprovado.`);const rows=await transport.listPages();const selected=pages.map(name=>{const matches=rows.filter(row=>row.name===name);if(matches.length!==1)throw new Error(`Página ${name}: item não localizado de forma única.`);const row=matches[0],info=transport.inspectCanvas?transport.inspectCanvas(row.canvas):inspectHybridCanvas(row.canvas);const snippetCount=info.snippetCount??info.snippetParts?.length??0;if(snippetCount<1||snippetCount>2)throw new Error(`${name}: esperado um ou dois web parts MSE com snippet MiniJoomla; encontrados ${snippetCount}.`);return{...row,oldVersion:info.release??info.releaseRefs?.[0]??row.release};});for(const row of selected){const current=await transport.readPage(row);if(!current?.etag)throw new Error(`${row.name}: ETag ausente.`);if(!row.oldVersion)throw new Error(`${row.name}: release antiga ausente.`);const updated=updateHybridCanvas(current.canvas,{oldVersion:row.oldVersion,version,scope,homeUrl,activeRoute,webUrl,footerInstance}).canvas;if(dryRun){await transport.reportDiff?.(row.name,current.canvas,updated,current.etag);continue;}await transport.saveRollback?.(row.name,current.canvas);await transport.writePage(row,updated,current.etag);await transport.publishPage?.(row);const readback=await transport.readPage(row);if(readback.canvas!==updated)throw new Error(`${row.name}: readback do CanvasContent1 divergente.`);}return{updated:dryRun?0:selected.length,dryRun,pages:selected.map(row=>row.name)};}
+
+// Segmentos <div data-sp-canvascontrol ...> ... </div> do canvas, na ordem em que
+// aparecem: o limite de cada um e o fechamento exato do div (varredura de
+// profundidade em controlRegion, nunca ate o fim da string).
+function canvasControlSegments(canvas) {
+  const lower = canvas.toLowerCase();
+  const marker = '<div data-sp-canvascontrol';
+  const segments = [];
+  let at = 0;
+  for (;;) {
+    const start = lower.indexOf(marker, at);
+    if (start < 0) break;
+    const region = controlRegion(canvas, start);
+    if (!region) return null;
+    segments.push({ start: region[0], end: region[1] });
+    at = region[1];
+  }
+  return segments;
+}
+
+// Atributos data-sp-* de um segmento de controle: pares nome/valor cru, na
+// ordem em que aparecem, com nome minusculo e sem sensibilidade de aspas.
+function dataSpAttributeSpans(segment) {
+  const NAMES = ['data-sp-webpartdata', 'data-sp-htmlproperties', 'data-sp-controldata', 'data-sp-prop-name', 'data-sp-searchableplaintext'];
+  return NAMES.flatMap((name) => attributeSpans(segment, name).map((span) => ({ ...span, name }))).sort((left, right) => left.start - right.start);
+}
+
+const deepJsonEqual = (left, right) => left === right || (() => {
+  let jsonLeft, jsonRight;
+  try { jsonLeft = JSON.parse(left); jsonRight = JSON.parse(right); } catch { return false; }
+  return JSON.stringify(jsonLeft) === JSON.stringify(jsonRight);
+})();
+
+// Compara um segmento TOCADO: o markup fora dos atributos data-sp-* tem que
+// ser identico e cada atributo data-sp-*, decodificado, deve dar JSON
+// profundamente igual — ou string igual quando nao e JSON.
+function touchedSegmentMatches(expected, actual) {
+  const expectedAttrs = dataSpAttributeSpans(expected);
+  const actualAttrs = dataSpAttributeSpans(actual);
+  if (expectedAttrs.length !== actualAttrs.length) return false;
+  const withoutAttributes = (segment, spans) => {
+    let out = '';
+    let offset = 0;
+    for (const span of spans) {
+      out += segment.slice(offset, span.start);
+      offset = span.valueEnd + 1;
+    }
+    return out + segment.slice(offset);
+  };
+  if (withoutAttributes(expected, expectedAttrs) !== withoutAttributes(actual, actualAttrs)) return false;
+  for (let index = 0; index < expectedAttrs.length; index += 1) {
+    const before = expectedAttrs[index];
+    const after = actualAttrs[index];
+    if (before.name !== after.name) return false;
+    const decodedBefore = decodeHtmlAttribute(before.raw);
+    const decodedAfter = decodeHtmlAttribute(after.raw);
+    if (decodedBefore !== decodedAfter && !deepJsonEqual(decodedBefore, decodedAfter)) return false;
+  }
+  return true;
+}
+
+// Readback tolerante a normalizacao do SharePoint: mesmo numero de segmentos
+// <div data-sp-canvascontrol; segmentos nao tocados byte a byte iguais; nos
+// tocados, markup fora dos atributos data-sp-* igual e cada atributo
+// decodificado com JSON profundamente igual (ou string igual quando nao e
+// JSON). Qualquer outra diferenca continua sendo erro.
+function hybridReadbackMatches(before, updated, readback) {
+  if (typeof before !== 'string' || typeof updated !== 'string' || typeof readback !== 'string') return false;
+  const beforeSegments = canvasControlSegments(before);
+  const readbackSegments = canvasControlSegments(readback);
+  if (!beforeSegments || !readbackSegments || beforeSegments.length !== readbackSegments.length) return false;
+  const outsideOf = (canvas, segments) => {
+    let out = '';
+    let offset = 0;
+    for (const segment of segments) {
+      out += canvas.slice(offset, segment.start);
+      offset = segment.end;
+    }
+    return out + canvas.slice(offset);
+  };
+  // Fora dos controles: byte a byte igual ao original.
+  if (outsideOf(readback, readbackSegments) !== outsideOf(before, beforeSegments)) return false;
+  for (let index = 0; index < beforeSegments.length; index += 1) {
+    const beforeInner = before.slice(beforeSegments[index].start, beforeSegments[index].end);
+    const readbackInner = readback.slice(readbackSegments[index].start, readbackSegments[index].end);
+    if (readbackInner === beforeInner) continue;
+    // Segmento tocado pela gravacao: igual byte a byte ao enviado OU
+    // semanticamente igual apos decodificar os atributos data-sp-*.
+    const updatedSegments = canvasControlSegments(updated);
+    const updatedInner = updatedSegments
+      ? updated.slice(updatedSegments[index].start, updatedSegments[index].end)
+      : '';
+    if (readbackInner === updatedInner) continue;
+    if (updatedInner !== beforeInner && touchedSegmentMatches(updatedInner, readbackInner)) continue;
+    return false;
+  }
+  return true;
+}
+export { hybridReadbackMatches };
+export async function updateHybridPagesWithTransport(transport,{version,pages,scope,homeUrl,activeRoute,webUrl='/',dryRun=false,footerInstance}={}){if(!transport||typeof transport.readRelease!=='function'||typeof transport.listPages!=='function'||typeof transport.readPage!=='function')throw new TypeError('Transporte de páginas híbridas incompleto.');if(!/^\d+\.\d+\.\d+$/.test(version??'')||!Array.isArray(pages)||!pages.length)throw new TypeError('Versão e páginas obrigatórias.');const release=await transport.readRelease(version);if(!release?.exists||release.verified!==true)throw new Error(`Release ${version} ausente ou sem readback SHA-256 aprovado.`);const rows=await transport.listPages();const selected=pages.map(name=>{const matches=rows.filter(row=>row.name===name);if(matches.length!==1)throw new Error(`Página ${name}: item não localizado de forma única.`);const row=matches[0],info=transport.inspectCanvas?transport.inspectCanvas(row.canvas):inspectHybridCanvas(row.canvas);const snippetCount=info.snippetCount??info.snippetParts?.length??0;if(snippetCount<1||snippetCount>2)throw new Error(`${name}: esperado um ou dois web parts MSE com snippet MiniJoomla; encontrados ${snippetCount}.`);return{...row,oldVersion:info.release??info.releaseRefs?.[0]??row.release};});for(const row of selected){const current=await transport.readPage(row);if(!current?.etag)throw new Error(`${row.name}: ETag ausente.`);if(!row.oldVersion)throw new Error(`${row.name}: release antiga ausente.`);const updated=updateHybridCanvas(current.canvas,{oldVersion:row.oldVersion,version,scope,homeUrl,activeRoute,webUrl,footerInstance}).canvas;if(dryRun){await transport.reportDiff?.(row.name,current.canvas,updated,current.etag);continue;}await transport.saveRollback?.(row.name,current.canvas);await transport.writePage(row,updated,current.etag);await transport.publishPage?.(row);const readback=await transport.readPage(row);if(readback.canvas!==updated&&!hybridReadbackMatches(current.canvas,updated,readback.canvas))throw new Error(`${row.name}: readback do CanvasContent1 divergente.`);}return{updated:dryRun?0:selected.length,dryRun,pages:selected.map(row=>row.name)};}

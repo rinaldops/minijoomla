@@ -66,13 +66,14 @@ async function readInstalledExtensions({ writable = false } = {}) {
 }
 
 // A leitura das extensões instaladas é feita uma vez por página e compartilhada
-// pelas raízes que precisam dela; raízes de escopo header dispensam a leitura.
-// Se a página também tem raiz do painel, a leitura é feita com o guard de
-// escrita que o painel exige (mesmo comportamento atual do admin).
+// por todas as raízes (site full/header/footer e painel). O escopo header now
+// também resolve módulos atribuídos às posições de cabeçalho, então a leitura
+// é exigida igualmente: uma página híbrida com header e footer mantém uma
+// única leitura compartilhada. Se a página também tem raiz do painel, a leitura
+// é feita com o guard de escrita que o painel exige.
 let sharedExtensions;
 let sharedExtensionsWritable;
 function extensionsForRoot(root) {
-  if (root.matches?.(SITE_ROOT) && root.getAttribute?.('data-minijoomla-scope') === 'header') return null;
   const writable = root.matches?.(ADMIN_ROOT) === true || Boolean(document.querySelector?.(ADMIN_ROOT));
   if (!sharedExtensions || (writable && !sharedExtensionsWritable)) {
     sharedExtensions = readInstalledExtensions({ writable });
