@@ -11,6 +11,7 @@ const PROJECT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = '9.8.7';
 const stageDirectory = new URL(`../tmp/deploy/${VERSION}/stage/`, import.meta.url);
 const CANVAS_PATH = new URL('./fixtures/hybrid-canvas-sanitized.html', import.meta.url);
+const TWO_MSE_CANVAS_PATH = new URL('./fixtures/hybrid-canvas-two-mse-sanitized.html', import.meta.url);
 
 // B.1: a ponte EXECUTA as expressões reais que a CLI envia ao navegador, numa
 // VM cujo fetch aponta para um REST SharePoint em memória (descoberta da lista,
@@ -152,6 +153,7 @@ async function bridge({ listExists = true, pageCanvas, releaseExists = true, rel
 }
 
 const fixtureCanvas = () => readFileSync(CANVAS_PATH, 'utf8').trimEnd();
+const twoMseFixtureCanvas = () => readFileSync(TWO_MSE_CANVAS_PATH, 'utf8').trimEnd();
 
 async function runCli(rpcPort, ...args) {
   const child = spawn(process.execPath, ['scripts/update-hybrid-pages.mjs', ...args, '--web', '/sites/example', '--session', 'fixture', '--rpc', String(rpcPort)], { cwd: PROJECT, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -243,21 +245,41 @@ export async function runUpdateHybridPagesCliTests() {
     assert.equal(createHash('sha256').update(savedRollback).digest('hex').length, 64, 'rollback readable');
 
     // ---- Recusas executando expressões reais; nenhuma gravação.
-    // (i) dois MSE no canvas (MSE MiniJoomla + outro MSE qualquer) → recusa, zero gravação.
+    // (i) dois MSE no canvas (MSE MiniJoomla + outro MSE SEM snippet, ex. o
+    // rodapé ainda não instalado): a troca so o snippet MiniJoomla e o MSE
+    // alheio permanece intacto — atualização única, sem instalar nada.
     const twoMseCanvas = fixtureCanvas() + `<div data-sp-canvascontrol=""><div data-sp-webpart data-sp-webpartdata='{"id":"3a328f0a-99c4-4b28-95ab-fe0847f657a3","properties":{"script":"<div>other</div>"}}'></div></div>`;
     const twoMse = await bridge({ pageCanvas: twoMseCanvas });
     try {
       const out = await runCli(twoMse.port, '--update', '--version', VERSION, '--pages', 'Hybrid.aspx');
-      assert.notEqual(out.status, 0, 'two MSE must fail');
-      assert.match(`${out.stdout}${out.stderr}`, /exatamente um web part MSE/);
-      assert.equal(twoMse.restState.merges.length, 0, 'two MSE: zero merges');
+      assert.equal(out.status, 0, `plain-MSE canvas must update: ${out.stderr}`);
+      assert.equal(twoMse.restState.merges.length, 1, 'plain-MSE canvas: exactly one MERGE');
+      const updatedCanvas = twoMse.restState.pages[1].CanvasContent1;
+      assert.ok(updatedCanvas.includes(`releases/${VERSION}/`), 'snippet MiniJoomla updated');
+      assert.ok(updatedCanvas.includes('<div>other</div>'), 'plain MSE untouched by the update');
     } finally { await twoMse.close(); }
+    // (i.b) TERCEIRO MSE MiniJoomla é ambíguo: um snippet copiado duas vezes
+    // com escopos distintosrecusa com zero gravação (um sem escopo + header + footer).
+    {
+      const mseAttribute = fixtureCanvas().match(/data-sp-webpartdata="([\s\S]*?)"/)[1];
+      const decodeControl = (raw) => raw.replaceAll('&quot;', '"').replaceAll('&#58;', ':').replaceAll('&#123;', '{').replaceAll('&#125;', '}').replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+      const headerScoped = decodeControl(mseAttribute).replaceAll('data-minijoomla-site>', 'data-minijoomla-site data-minijoomla-scope=\\"header\\">');
+      const footerScoped = decodeControl(mseAttribute).replaceAll('data-minijoomla-site>', 'data-minijoomla-site data-minijoomla-scope=\\"footer\\">');
+      const thirdMse = fixtureCanvas() + `<div data-sp-canvascontrol=""><div data-sp-webpart data-sp-webpartdata='${headerScoped}'></div></div><div data-sp-canvascontrol=""><div data-sp-webpart data-sp-webpartdata='${footerScoped}'></div></div>`;
+      const three = await bridge({ pageCanvas: thirdMse });
+      try {
+        const out = await runCli(three.port, '--update', '--version', VERSION, '--pages', 'Hybrid.aspx');
+        assert.notEqual(out.status, 0, 'three MiniJoomla snippets must fail');
+        assert.ok(`${out.stdout}${out.stderr}`.includes('Máximo de dois web parts MSE com snippet MiniJoomla') || `${out.stdout}${out.stderr}`.includes('esperado um ou dois web parts MSE com snippet MiniJoomla'), 'refusal names the two-snippet limit');
+        assert.equal(three.restState.merges.length, 0, 'three snippets: zero merges');
+      } finally { await three.close(); }
+    }
     // (ii) MSE ausente.
     const noMse = await bridge({ pageCanvas: '<div></div>' });
     try {
       const out = await runCli(noMse.port, '--update', '--version', VERSION, '--pages', 'Hybrid.aspx');
       assert.notEqual(out.status, 0, 'missing MSE must fail');
-      assert.match(`${out.stdout}${out.stderr}`, /exatamente um/);
+      assert.ok(`${out.stdout}${out.stderr}`.includes('esperado um ou dois web parts MSE com snippet MiniJoomla'), 'refusal names the snippet requirement');
       assert.equal(noMse.restState.merges.length, 0, 'missing MSE: zero merges');
     } finally { await noMse.close(); }
     // (iii) release inexistente no servidor.
@@ -309,6 +331,67 @@ export async function runUpdateHybridPagesCliTests() {
       assert.ok(`${out.stdout}${out.stderr}`.includes('412') || `${out.stdout}${out.stderr}`.includes('ETag'), 'failure names the ETag conflict');
       assert.equal(etagConflict.restState.publishes.length, 0, 'etag conflict: zero publishes');
     } finally { await etagConflict.close(); }
+    // ---- 0.17.32: página com DOIS MSE (Hero com snippet + MSE Footer com
+    // texto de exemplo, como NossoTime.aspx): --footer-instance instala o
+    // snippet do rodapé no MSE apontado, --scope header acrescenta o escopo ao
+    // snippet do cabeçalho (ainda sem escopo), numa única gravação com MERGE,
+    // publish, rollback e readback.
+    const footerRollback = new URL(`../tmp/deploy/${VERSION}/rollback-Hybrid.aspx.html`, import.meta.url);
+    {
+      const twoMseBridge = await bridge({ pageCanvas: twoMseFixtureCanvas() });
+      try {
+        // Dry-run: zero gravação, zero publish, diff sanitizado.
+        const footerDry = await runCli(twoMseBridge.port, '--update', '--version', VERSION, '--pages', 'Hybrid.aspx', '--dry-run', '--scope', 'header', '--home-url', '/sites/example/SitePages/Home.aspx', '--active-route', '/article/contact', '--footer-instance', '__MSE_FOOTER_INSTANCE__');
+        assert.equal(footerDry.status, 0, footerDry.stderr);
+        assert.match(footerDry.stdout, /Dry-run concluído/);
+        assert.ok(footerDry.stdout.includes('data-minijoomla-scope'), 'dry-run shows the scope attributes');
+        assert.equal(twoMseBridge.restState.merges.length, 0, 'footer dry-run sends no MERGE');
+        assert.equal(twoMseBridge.restState.publishes.length, 0, 'footer dry-run sends no publish');
+        assert.equal(twoMseBridge.restState.pages[1].CanvasContent1, twoMseFixtureCanvas(), 'footer dry-run leaves the page untouched');
+        // Instalação real: um único MERGE publica cabeçalho + rodapé.
+        const footerUpdate = await runCli(twoMseBridge.port, '--update', '--version', VERSION, '--pages', 'Hybrid.aspx', '--scope', 'header', '--home-url', '/sites/example/SitePages/Home.aspx', '--active-route', '/article/contact', '--footer-instance', '__MSE_FOOTER_INSTANCE__');
+        assert.equal(footerUpdate.status, 0, footerUpdate.stderr);
+        assert.equal(twoMseBridge.restState.merges.length, 1, 'footer install executes exactly one MERGE');
+        assert.equal(twoMseBridge.restState.publishes.length, 1, 'footer install publishes once');
+        const installedCanvas = twoMseBridge.restState.pages[1].CanvasContent1;
+        assert.ok(installedCanvas.includes('data-minijoomla-scope=\\&quot;header\\&quot;'), 'header snippet carries scope header');
+        assert.ok(installedCanvas.includes('data-minijoomla-scope=\\&quot;footer\\&quot;'), 'footer snippet carries scope footer');
+        assert.ok(installedCanvas.includes('data-spmiddle-instance=\\&quot;minijoomla-site-footer\\&quot;'), 'footer snippet carries the unique SPMIDDLE instance');
+        assert.ok(!installedCanvas.includes('<p>Texto de exemplo do MSE.</p>'), 'example text replaced by the footer snippet');
+        assert.ok(installedCanvas.includes(`releases/${VERSION}/`), 'both MSEs carry the new release');
+        assert.equal((installedCanvas.match(/releases\/0\.17\.10\//g) ?? []).length, 0, 'no old release remains');
+        assert.ok(installedCanvas.includes('__PEOPLE_TYPE__'), 'People web part untouched');
+        const savedFooterRollback = readFileSync(footerRollback, 'utf8');
+        assert.equal(savedFooterRollback, twoMseFixtureCanvas(), 'rollback is byte-identical to the pre-install canvas');
+      } finally { await twoMseBridge.close(); }
+    }
+    // Ambiguidades do --footer-instance: nenhuma gravação.
+    {
+      // (a) id ausente na página.
+      const missingId = await bridge({ pageCanvas: twoMseFixtureCanvas() });
+      try {
+        const out = await runCli(missingId.port, '--update', '--version', VERSION, '--pages', 'Hybrid.aspx', '--scope', 'header', '--footer-instance', '__UNKNOWN_INSTANCE__');
+        assert.notEqual(out.status, 0, 'unknown footer instance must fail');
+        assert.ok(`${out.stdout}${out.stderr}`.includes('não localizado de forma única'), 'refusal names the unknown instance');
+        assert.equal(missingId.restState.merges.length, 0, 'unknown instance: zero merges');
+      } finally { await missingId.close(); }
+      // (b) controle que não é MSE (People).
+      const peopleTarget = await bridge({ pageCanvas: twoMseFixtureCanvas() });
+      try {
+        const out = await runCli(peopleTarget.port, '--update', '--version', VERSION, '--pages', 'Hybrid.aspx', '--scope', 'header', '--footer-instance', '__PEOPLE_INSTANCE__');
+        assert.notEqual(out.status, 0, 'non-MSE control must fail');
+        assert.ok(`${out.stdout}${out.stderr}`.includes('não é um web part MSE'), 'refusal names the non-MSE control');
+        assert.equal(peopleTarget.restState.merges.length, 0, 'non-MSE target: zero merges');
+      } finally { await peopleTarget.close(); }
+      // (c) MSE que já tem snippet MiniJoomla (o próprio cabeçalho).
+      const alreadySnippet = await bridge({ pageCanvas: twoMseFixtureCanvas() });
+      try {
+        const out = await runCli(alreadySnippet.port, '--update', '--version', VERSION, '--pages', 'Hybrid.aspx', '--scope', 'header', '--footer-instance', '__MSE_INSTANCE__');
+        assert.notEqual(out.status, 0, 'target MSE already carrying a snippet must fail');
+        assert.ok(`${out.stdout}${out.stderr}`.includes('já contém snippet MiniJoomla'), 'refusal names the installed target');
+        assert.equal(alreadySnippet.restState.merges.length, 0, 'installed target: zero merges');
+      } finally { await alreadySnippet.close(); }
+    }
     console.log('ok - update-hybrid-pages CLI executed real expressions in a VM against in-memory REST (pagination, MERGE, publish, readback, refusals)');
   } finally { await fixture.close(); rmSync(deployPath, { recursive: true, force: true }); }
 }

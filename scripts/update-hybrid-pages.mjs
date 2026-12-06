@@ -12,12 +12,13 @@ const opt = (name) => has(name) ? argv[argv.indexOf(`--${name}`) + 1] : undefine
 const web = opt('web'), session = opt('session'), rpcPort = opt('rpc') ?? '47173';
 const mode = has('inventory') ? 'inventory' : has('update') ? 'update' : '';
 const version = opt('version'), pages = opt('pages')?.split(',').map((name) => name.trim()).filter(Boolean) ?? [];
-const scope = opt('scope'), homeUrl = opt('home-url'), activeRoute = opt('active-route');
+const scope = opt('scope'), homeUrl = opt('home-url'), activeRoute = opt('active-route'), footerInstance = opt('footer-instance');
 if (!mode || !web?.startsWith('/') || !session || !/^\d+$/.test(rpcPort)) throw new TypeError('Uso: --inventory|--update --web /sites/site --session ID [--rpc PORT].');
 if (mode === 'update' && (!/^\d+\.\d+\.\d+$/.test(version ?? '') || pages.length === 0 || pages.some((page) => !/^[^/\\]+\.aspx$/.test(page)))) throw new TypeError('--update requer --version X.Y.Z --pages A.aspx[,B.aspx].');
-if (scope !== undefined && scope !== 'header') throw new TypeError('--scope aceita somente header.');
-if ((homeUrl !== undefined || activeRoute !== undefined) && scope !== 'header') throw new TypeError('--home-url/--active-route requerem --scope header.');
+if (scope !== undefined && scope !== 'header' && scope !== 'footer') throw new TypeError('--scope aceita somente header ou footer.');
+if ((homeUrl !== undefined || activeRoute !== undefined) && scope !== 'header' && scope !== 'footer') throw new TypeError('--home-url/--active-route requerem --scope header ou footer.');
 if (homeUrl !== undefined && !canonicalServerRelativeUrl(homeUrl, web)) throw new TypeError('--home-url inválido ou fora de --web.');
+if (footerInstance !== undefined && mode !== 'update') throw new TypeError('--footer-instance requer --update.');
 const output = join(PROJECT, 'tmp', 'deploy', version ?? 'inventory');
 
 async function rpc(method, params = {}) {
@@ -91,7 +92,7 @@ if (mode === 'inventory') {
     const matches = byName.get(name) ?? [];
     if (matches.length !== 1) throw new Error(`Página ${name}: esperado um item em Site Pages, encontrados ${matches.length}.`);
     const row = matches[0], info = inspectHybridCanvas(row.CanvasContent1 ?? '');
-    if (info.mseParts.length !== 1 || info.snippetParts.length !== 1) throw new Error(`${name}: esperado exatamente um web part MSE com snippet MiniJoomla; encontrados ${info.mseParts.length} MSE.`);
+    if (info.snippetParts.length < 1 || info.snippetParts.length > 2) throw new Error(`${name}: esperado um ou dois web parts MSE com snippet MiniJoomla; encontrados ${info.snippetParts.length}.`);
     if (info.releaseRefs.length !== 1) throw new Error(`${name}: release antiga ausente ou ambígua.`);
     return { name, id: row.Id, fileRef: row.FileRef, canvas: row.CanvasContent1, release: info.releaseRefs[0], before: row.CanvasContent1 };
   });
@@ -141,6 +142,6 @@ if (mode === 'inventory') {
     writePage: async (row, canvas, etag) => browser(`const current=await call(list+"/items(${row.id})?$select=CanvasContent1");if(current.etag!==${JSON.stringify(etag)})throw new Error('ETag mudou após leitura; concorrência detectada.');await call(list+"/items(${row.id})",{method:'POST',headers:{'Content-Type':'application/json;odata=nometadata','X-HTTP-Method':'MERGE','IF-MATCH':current.etag},body:JSON.stringify({CanvasContent1:${JSON.stringify(canvas)}})});return true;`),
     publishPage: async (row) => browser(`const file='web/GetFileByServerRelativePath(decodedurl='+q(${JSON.stringify(row.fileRef)})+')';const state=(await call(file+'?$select=Level')).body;if(state.Level!==1)await call(file+'/Publish('+q(${JSON.stringify(`MINIJOOMLA ${version}`)})+')',{method:'POST'});return true;`)
   };
-  const result = await updateHybridPagesWithTransport(transport, { version, pages: pages.map((name) => name), scope, homeUrl, activeRoute, webUrl: web, dryRun: has('dry-run') });
+  const result = await updateHybridPagesWithTransport(transport, { version, pages: pages.map((name) => name), scope, homeUrl, activeRoute, webUrl: web, dryRun: has('dry-run'), footerInstance });
   console.log(has('dry-run') ? `Dry-run concluído: ${selected.length} página(s), zero gravações.` : `Páginas atualizadas e lidas de volta: ${result.pages.join(', ')}`);
 }

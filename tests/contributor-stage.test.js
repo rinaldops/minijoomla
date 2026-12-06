@@ -139,6 +139,7 @@ export async function runContributorStageTests({ commands = false } = {}) {
       if(entry.path.startsWith('host-adapters/'))assert.ok([
         'host-adapters/modern-script-editor/host.js',
         'host-adapters/modern-script-editor/mse-layout.js',
+        'host-adapters/modern-script-editor/roots-window.js',
         'host-adapters/modern-script-editor/loader.js',
         'host-adapters/modern-script-editor/installation-context.js',
         'host-adapters/modern-script-editor/installation-preflight.js',

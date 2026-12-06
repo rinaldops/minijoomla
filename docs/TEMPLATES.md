@@ -15,34 +15,55 @@ MINIJOOMLA suporta:
 1. **Templates builtin** (`default`, `cassiopeia`): registrados por `import` estático (`BUILTINS`).
 2. **Templates instalados** (externos): registrados por manifesto e carregados em runtime via `import()` dinâmico, com gates de URL/mesma-origem.
 
-<a id="escopo-de-renderização-do-cabeçalho"></a>
-### Escopo de renderização do cabeçalho
+<a id="escopo-de-renderização-do-cabeçalho-e-do-rodapé"></a>
+### Escopo de renderização do cabeçalho e do rodapé
 
-O host MSE pode definir `data-minijoomla-scope="header"` na raiz pública para
-compor apenas o cabeçalho/menu, por exemplo em uma página híbrida com web parts
-nativas abaixo. O escopo é passado ao contexto `renderShell` como `scope: 'header'`;
-templates compatíveis devem renderizar somente o seu header, incluindo as posições
-de cabeçalho que declararem, e omitir componente, conteúdo, módulos não-header,
-hero, rodapé e paginação. O runtime carrega apenas menu e configuração necessária,
-sem ler o hash nem consultar conteúdo. Cassiopeia implementa esse contrato.
+O host MSE pode definir `data-minijoomla-scope="header"` ou `"footer"` na raiz
+pública para compor apenas o cabeçalho ou apenas o rodapé, por exemplo em uma
+página híbrida com web parts nativas entre eles. O escopo é passado ao contexto
+`renderShell` como `scope: 'header'` ou `scope: 'footer'`; templates
+compatíveis devem renderizar somente a faixa pedida, incluindo as posições que
+declararem para ela, e omitir componente, conteúdo, hero, paginação e a outra
+faixa. O runtime carrega apenas menu, configuração e (no rodapé) instâncias de
+módulo/posições de rodapé, sem ler o hash nem consultar conteúdo. Cassiopeia
+implementa os dois contratos.
 
 Templates instalados ainda sem suporte explícito (`supportsHeader !== true`)
-recebem fallback genérico: marca e somente posições de cabeçalho declaradas em
-`headerPositions` (limitadas às posições do manifesto), ou somente `mod_menu` se
-nenhuma posição for declarada. Para declarar suporte, exporte
-`supportsHeader: true` e `headerPositions: ['topbar', 'menu', 'search']` junto
-com `renderShell`. Os valores de `headerPositions` são posições do próprio
+recebem fallback genérico de cabeçalho: marca e somente posições de cabeçalho
+declaradas em `headerPositions` (limitadas às posições do manifesto), ou
+somente `mod_menu` se nenhuma posição for declarada. Para declarar suporte,
+exporte `supportsHeader: true` e `headerPositions: ['topbar', 'menu', 'search']`
+junto com `renderShell`. Os valores de `headerPositions` são posições do próprio
 template, não um pedido para renderizar conteúdo arbitrário.
 
-`homeUrl` é fornecido no contexto somente após validação server-relative e de
-contenção no web. Se válido, links internos do menu, marca e formulário de busca
-apontam para `homeUrl#/rota`; destinos externos permanecem inalterados. Sem URL
-válida o runtime registra aviso e conserva links hash locais. `activeRoute` é
-opcional e controla a marcação do menu (`aria-current`/classes) sem roteamento;
-o contexto de render recebe `undefined` quando ausente ou não-string. O fallback
-de templates sem `supportsHeader` renderiza marca e `mod_menu` (ou posições
-`headerPositions` declaradas, preenchendo apenas menu) e não instancia módulos de
-topbar/search. O escopo `full` (padrão) preserva a composição existente.
+Para o rodapé, exporte `supportsFooter: true` e `footerPositions` (padrão
+`['footer']`, limitado às posições do manifesto do template); o render de
+rodapé recebe `scope: 'footer'`, `homeUrl`, `activeRoute`, `menus: ''`,
+`breadcrumbs: ''`, `content: ''`, `modules` contendo **só** as posições de
+rodapé e `componentVisible: false`. Templates sem `supportsFooter` recebem o
+fallback `<footer class="minijoomla-footer" data-template-scope="footer">` com
+o HTML das posições de rodapé. A atribuição de módulos usa a mesma resolução
+por item de menu do site, com a rota de `data-minijoomla-active-route`; sem
+rota, valem só os módulos atribuídos a todas as páginas.
+
+`homeUrl` é fornecido no contexto (dos dois escopos) somente após validação
+server-relative e de contenção no web. Se válido, links internos do menu, marca,
+formulário de busca e rodapé apontam para `homeUrl#/rota`; destinos externos
+permanecem inalterados. Sem URL válida o runtime registra aviso e conserva links
+hash locais. `activeRoute` é opcional e controla a marcação do menu
+(`aria-current`/classes) sem roteamento; o contexto de render recebe `undefined`
+quando ausente ou não-string. No escopo header, `activeRoute` também resolve o
+novo campo `activeItem` — o nó mais profundo marcado como corrente, no formato
+`{ title, path }`, ou `undefined` — e o HTML de `breadcrumbs`: o `mod_breadcrumbs`
+com `Início` (rótulo padrão do MiniJoomla, rota `/`) seguido da trilha de
+ancestais até o item corrente, links em `homeUrl#/rota` e o item atual como
+texto com `aria-current="page"`. Nenhum dos dois escopos muda `document.title`.
+Itens de menu do tipo "URL externa" têm `path` absoluto (`https://…`): a
+comparação usa a string inteira, o item fica corrente e vira o `activeItem`.
+O fallback de templates sem `supportsHeader` renderiza marca e `mod_menu` (ou
+posições `headerPositions` declaradas, preenchendo apenas menu) e não instancia
+módulos de topbar/search. O escopo `full` (padrão) preserva a composição
+existente.
 
 ### Página inicial somente com módulos (0.17.10)
 

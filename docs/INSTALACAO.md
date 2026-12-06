@@ -454,27 +454,46 @@ usa a sessão já autenticada do FIORI-AUTO por RPC; não lê nem persiste cooki
 
 ```powershell
 node scripts/update-hybrid-pages.mjs --inventory --web /sites/example --session <id> --rpc 47173
-node scripts/update-hybrid-pages.mjs --update --version 0.17.20 --pages Hybrid.aspx --web /sites/example --session <id> --rpc 47173 --dry-run
-node scripts/update-hybrid-pages.mjs --update --version 0.17.20 --pages Hybrid.aspx,Directory.aspx --web /sites/example --session <id> --rpc 47173 --scope header --home-url /sites/example/SitePages/Home.aspx --active-route /article/contact
+node scripts/update-hybrid-pages.mjs --update --version 0.17.32 --pages Hybrid.aspx --web /sites/example --session <id> --rpc 47173 --dry-run
+node scripts/update-hybrid-pages.mjs --update --version 0.17.32 --pages Hybrid.aspx,Directory.aspx --web /sites/example --session <id> --rpc 47173 --scope header --home-url /sites/example/SitePages/Home.aspx --active-route /article/contact
+node scripts/update-hybrid-pages.mjs --update --version 0.17.32 --pages NossoTime.aspx --web /sites/example --session <id> --rpc 47173 --scope header --home-url /sites/example/SitePages/NossoTime.aspx --active-route /article/nosso-time --footer-instance <id-do-controle-MSE>
 ```
 
 `--inventory` é somente leitura e lista página, releases referenciadas, tipo e
 Modified. Atualização valida release contra os hashes locais do stage em
-`tmp/deploy/<versão>/stage`, exige exatamente um MSE com snippet MiniJoomla,
-captura rollback em `tmp/deploy/<versão>/rollback-<página>.html`, grava com
-If-Match/ETag, publica quando necessário e faz readback. `--dry-run` exibe todos
-os spans alterados (`data-sp-webpartdata` e `data-sp-htmlproperties`,
-sanitizados) e não grava, não publica e não cria rollback, mantendo o esquema de
-codificação original do canvas intacto. Inventario e atualização paginam as
-respostas do REST de Site Pages (`@odata.nextLink`), não ficando na primeira
-página. As representações correspondentes do MSE (script/scriptCode, coleções de
-`serverProcessedContent` e `data-sp-htmlproperties`) são trocadas em conjunto, e
-o resto do controle MSE permanece byte a byte igual. Se a pré-condição for
-ambígua, não há gravação. O deploy alerta, após ativar, sobre outras páginas que
-ainda apontam para releases antigas e sugere o comando
-`update-hybrid-pages.mjs`; o publisher nunca publica página híbrida, com
-preflight das duas páginas antes de qualquer escrita e revalidação do
-snapshot/ETag do preflight no MERGE.
+`tmp/deploy/<versão>/stage`, admite **até dois** MSE MiniJoomla na mesma página —
+um com `data-minijoomla-scope="header"` e outro com `"footer"` — e troca a
+release nos dois, preservando o escopo e os atributos de cada um. `--scope`
+aceita `header` ou `footer` e aplica-se a exatamente um alvo (o snippet sem
+escopo, ou o que já tem esse escopo); alvo ausente, duplicado ou ambíguo recusa
+sem gravar. Captura rollback em `tmp/deploy/<versão>/rollback-<página>.html`,
+grava com If-Match/ETag, publica quando necessário e faz readback. `--dry-run`
+exibe todos os spans alterados (`data-sp-webpartdata` e
+`data-sp-htmlproperties`, sanitizados) e não grava, não publica e não cria
+rollback, mantendo o esquema de codificação original do canvas intacto.
+Inventário e atualização paginam as respostas do REST de Site Pages
+(`@odata.nextLink`), não ficando na primeira página. As representações
+correspondentes do MSE (script/scriptCode, coleções de `serverProcessedContent`
+e `data-sp-htmlproperties`) são trocadas em conjunto, e o resto do controle MSE
+permanece byte a byte igual. Se a pré-condição for ambígua, não há gravação. O
+deploy alerta, após ativar, sobre outras páginas que ainda apontam para releases
+antigas e sugere o comando `update-hybrid-pages.mjs`; o publisher nunca publica
+página híbrida, com preflight das duas páginas antes de qualquer escrita e
+revalidação do snapshot/ETag do preflight no MERGE.
+
+A opção `--footer-instance <id>` instala o snippet do rodapé num MSE que ainda
+não tem MiniJoomla (por exemplo, o MSE que veio com o texto de exemplo do
+próprio editor). `<id>` é o `id` de `data-sp-controldata` do controle MSE. O
+snippet instalado é igual ao do MSE de cabeçalho, com a release pedida,
+`data-minijoomla-scope="footer"`, os mesmos `home-url` e `active-route` e a
+instância SPMIDDLE própria `data-spmiddle-instance="minijoomla-site-footer"`;
+`removePadding` e `spPageContextInfo` são copiados do web part do cabeçalho e as
+representações correspondentes (`script`, `scriptCode`,
+`serverProcessedContent`, `data-sp-htmlproperties`) são trocadas em conjunto.
+Quando o MSE de cabeçalho ainda não tem `data-minijoomla-scope`, `--scope
+header` o acrescenta na **mesma gravação** da instalação do rodapé. Ambiguidade —
+id ausente, controle que não é MSE, MSE que já tem snippet MiniJoomla, terceiro
+MSE MiniJoomla ou escopos repetidos — significa nenhuma gravação.
 
 A opção `--mse-layout FullBleed|Contained` do script de deploy é explícita;
 omiti-la preserva o caminho legado, sem migração silenciosa de layout.

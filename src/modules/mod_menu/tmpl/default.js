@@ -96,6 +96,19 @@ function markActive(node, activePath) {
   node.activeTrail = node.children.map((child) => markActive(child, activePath)).some(Boolean);
   return node.current || node.activeTrail;
 }
+export { markActive };
+
+/** Devolve a trilha de ancestrais até o item de menu corrente (o mais profundo marcado por markActive). */
+export function activeMenuTrail(nodes) {
+  let deepest = [];
+  const walk = (node, ancestors) => {
+    const stack = [...ancestors, node];
+    if (node.current) deepest = stack;
+    for (const child of node.children) walk(child, stack);
+  };
+  for (const node of nodes) walk(node, []);
+  return deepest;
+}
 
 /**
  * Renders the main menu. Without nested items the historical flat markup is returned unchanged;

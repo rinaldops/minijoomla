@@ -28,6 +28,7 @@ export async function stageGenericInstallation({version,output}={}) {
     ['host/installation-context.js',await readFile(resolve(PROJECT,'host-adapters/modern-script-editor/installation-context.js'))],
     ['host/installation-preflight.js',await readFile(resolve(PROJECT,'host-adapters/modern-script-editor/installation-preflight.js'))],
     ['host/mse-layout.js',await readFile(resolve(PROJECT,'host-adapters/modern-script-editor/mse-layout.js'))],
+    ['host/roots-window.js',await readFile(resolve(PROJECT,'host-adapters/modern-script-editor/roots-window.js'))],
     ['host/loader.js',await readFile(resolve(PROJECT,'host-adapters/modern-script-editor/loader.js'))],
     ...await Promise.all(['layout.js','layout.css','spmiddle-mse-host.js'].map(async name=>[`host/spmiddle-layout/${name}`,await readFile(resolve(PROJECT,'../SPMIDDLE/host-adapters/modern-script-editor',name))])),
     ['host/admin.scoped.css',Buffer.from('@scope ([data-minijoomla-admin-root]) {\n'+(await readFile(resolve(PROJECT,'src/media/templates/administrator/atum/css/template.css'),'utf8')).replace(/^(:root|body)\s*\{/gm,':scope{')+'\n}\n')],

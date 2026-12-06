@@ -6,18 +6,29 @@
 - **Local** = testes Node, composições com transporte fake, validação estrutural/contratual. Local **não prova** permissões/dados reais, headers completos, cache/CDN, nem acessibilidade integral.
 - **Produção** = tenant corporativo real. Quando citado “validado em produção” aqui, significa **evidência histórica delimitada**, incluindo casos em que foram usadas **listas de teste dedicadas dentro do próprio tenant** (não listas finais de produção), sem implicar autorização para repetir operações.
 
-## Contrato do host público em escopo `header`
+## Contratos do host público em escopo `header` e `footer`
 
-O Modern Script Editor pode acrescentar `data-minijoomla-scope="header"`,
-`data-minijoomla-home-url` e `data-minijoomla-active-route` à raiz
-`data-minijoomla-site`. Sem `scope`, ou com `full`, o host mantém a montagem
-completa. Valor desconhecido emite `console.warn` e volta a `full`.
+O Modern Script Editor pode acrescentar `data-minijoomla-scope="header"` ou
+`"footer"`, além de `data-minijoomla-home-url` e `data-minijoomla-active-route`,
+à raiz `data-minijoomla-site`. Sem `scope`, ou com `full`, o host mantém a
+montagem completa. Valor desconhecido emite `console.warn` e volta a `full`.
+
+O host monta **toda** raiz `data-minijoomla-site` da página, cada uma uma única
+vez (marcada com `data-minijoomla-mounted`), inclusive as raízes que aparecem
+depois do carregamento do módulo — o SharePoint renderiza as web parts de forma
+assíncrona, e a mesma janela de observação de 8 s cobre as raízes tardias. Cada
+raiz recebe o próprio `prepareMseLayout` e a própria montagem, com o escopo dos
+seus atributos; a falha de uma raiz não impede as outras (ela recebe o alerta
+`role="alert"` e as demais continuam). A leitura das extensões instaladas é feita
+uma vez por página e compartilhada pelas raízes que precisam dela (raízes de
+escopo `header` dispensam a leitura). A raiz do painel
+(`[data-minijoomla-admin-root]`) continua única e com o comportamento atual.
 
 `home-url` é opcional do ponto de vista de tolerância (sua ausência nunca bloqueia
 a página), mas obrigatório para links completos ao site em uma página híbrida.
 Deve ser server-relative, começar com `/`, não começar com `//`, não conter
 esquema, barra invertida nem caracteres de controle, e pertencer a `webUrl`. Se válido,
-links internos de menu, marca e busca são `home-url#/rota`; links externos de
+links internos de menu, marca, busca e rodapé são `home-url#/rota`; links externos de
 menu permanecem iguais. Se ausente/inválido, há aviso e links hash locais.
 
 `home-url` é usado como atributo completo da página (por exemplo, URL de
@@ -34,15 +45,45 @@ limite do `webUrl` da instalação. Um fragmento não vazio já existente em
 
 `active-route` não inicia o router e não lê nem modifica o hash da página; o hash
 permanece pertencendo às web parts do SharePoint. Quando presente, a rota serve
-apenas para `aria-current` e classes de ativo do `mod_menu`; ausente, nenhum item
-é ativo. O modo header consulta dados necessários ao cabeçalho (menu, configuração
-de site/template), sem componentes, conteúdo, módulos de conteúdo, hero, rodapé,
-paginação ou leitura de conteúdo.
+para `aria-current`/classes de ativo do `mod_menu` e para os novos campos
+`activeItem` e `breadcrumbs` do escopo `header` (abaixo); ausente, nenhum item é
+ativo e `activeItem` é `undefined`. A rota pode ser a URL absoluta `https://…` de
+um item de menu do tipo "URL externa": a comparação é da string inteira
+(`menuPathKey`), o item fica corrente e vira o `activeItem`. O modo header
+consulta dados necessários ao cabeçalho (menu, configuração de site/template),
+sem componentes, conteúdo, módulos de conteúdo, hero, rodapé, paginação ou
+leitura de conteúdo; e nunca muda `document.title`.
 
-O contrato de render de templates é `scope: 'header'`, `homeUrl` e `activeRoute`.
-Templates sem `supportsHeader: true` recebem fallback genérico: posições de header
-declaradas pelo template, limitadas ao manifesto, ou somente `mod_menu`. A
-referência e o contrato de extensão estão em [Templates](TEMPLATES.md#escopo-de-renderização-do-cabeçalho).
+O contrato de render de templates no escopo header é `scope: 'header'`,
+`homeUrl`, `activeRoute`, `menus`, `breadcrumbs` (HTML do `mod_breadcrumbs`,
+veja abaixo), `activeItem`, `content: ''`, `modules` (apenas posições de header,
+ex.: search), `busy: false` e `componentVisible: false`. `activeItem` é o nó
+mais profundo marcado como corrente pela rota de `activeRoute` —
+`{ title, path }` — ou `undefined`. `breadcrumbs` é o HTML do `mod_breadcrumbs`
+com `Início` (rótulo padrão do MiniJoomla, rota `/`) seguido da trilha de
+ancestais do item atual até ele; os links usam `home-url#/rota` e o item atual é
+texto simples com `aria-current="page"`. Templates sem `supportsHeader: true`
+recebem fallback genérico: posições de header declaradas pelo template,
+limitadas ao manifesto, ou somente `mod_menu`.
+
+No escopo footer o host também não inicia o router, não lê o hash e não muda
+`document.title`. A biblioteca lê configuração do site, template, menus,
+instâncias de módulo e extensões necessárias para renderizar **só** as posições
+de rodapé do template — nunca conteúdo, componente, hero ou cabeçalho. A
+atribuição de módulos usa a mesma resolução por item de menu do site, com a
+rota de `data-minijoomla-active-route`; sem rota, valem só os módulos
+atribuídos a todas as páginas. O render recebe `scope: 'footer'`, `homeUrl`,
+`activeRoute`, `menus: ''`, `breadcrumbs: ''`, `content: ''`, `modules`
+(contendo **só** as posições de rodapé), `busy: false` e
+`componentVisible: false`. O template declara `supportsFooter: true` e
+`footerPositions` (padrão `['footer']`, limitado às posições do manifesto);
+templates sem `supportsFooter` recebem fallback
+`<footer class="minijoomla-footer" data-template-scope="footer">` com o HTML
+das posições de rodapé. Links internos (`href="#/rota"`) viram
+`home-url#/rota` quando `data-minijoomla-home-url` for válido, como no escopo
+header. O escopo `full` não muda.
+
+A referência e o contrato de extensão estão em [Templates](TEMPLATES.md#escopo-de-renderização-do-cabeçalho-e-do-rodapé).
 
 ---
 

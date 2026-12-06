@@ -68,7 +68,18 @@ function documentContract(kind, release) {
   };
   const document = {
     root, styles, baseURI: `${release}host/${kind}.html`, title: '', documentElement: {}, body: { innerHTML: 'Host page preserved' },
-    querySelector(selector) { assert.equal(selector, '[data-minijoomla-site],[data-minijoomla-admin-root]'); return root; },
+    // 0.17.32: o host monta várias raízes [data-minijoomla-site] e uma única
+    // raiz de painel; o documento da fixture expõe os dois seletores.
+    querySelector(selector) {
+      assert.ok(selector === '[data-minijoomla-admin-root]' || selector === '[data-minijoomla-site],[data-minijoomla-admin-root]', `Unexpected document query: ${selector}`);
+      if (selector === '[data-minijoomla-admin-root]') return kind === 'admin' ? root : null;
+      return root;
+    },
+    querySelectorAll(selector) {
+      if (selector === 'link[rel="stylesheet"]') return styles;
+      assert.equal(selector, '[data-minijoomla-site]');
+      return kind === 'site' ? [root] : [];
+    },
     createElement(tag) {
       assert.equal(tag, 'link', 'Never load TinyMCE/script resources in this contract');
       const link = { attributes: {}, setAttribute(name, value) { this.attributes[name] = value; this[name] = value; }, addEventListener() {}, remove() { const index = styles.indexOf(this); if (index >= 0) styles.splice(index, 1); } };
@@ -91,7 +102,7 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
     wrapper={ownerDocument:document,isConnected:true,parentElement:{closest:()=>null},matches:selector=>selector==='[data-spmiddle-host]',getAttribute:()=> 'FullBleed',classList:{contains:name=>classes.has(name),toggle(name,on){if(on)classes.add(name);else classes.delete(name);}},style:{getPropertyValue:name=>values.get(name)??'',getPropertyPriority:()=>'',setProperty:(name,value)=>values.set(name,value),removeProperty:name=>values.delete(name)},getBoundingClientRect(){const left=200+(parseFloat(values.get('--spmiddle-host-margin-left'))||0),right=1166-(parseFloat(values.get('--spmiddle-host-margin-right'))||0);return {left,right,width:right-left};}};
     document.root.closest=()=>wrapper;
     document.styles.push({tagName:'LINK',rel:'stylesheet',href:`${release}host/spmiddle-layout/layout.css`,sheet:{}});
-    document.querySelectorAll=selector=>selector==='link[rel="stylesheet"]'?document.styles:[];
+    document.querySelectorAll=selector=>selector==='link[rel="stylesheet"]'?document.styles:selector==='[data-minijoomla-site]'?(kind==='site'?[document.root]:[]):[];
   }
   const nativeSetTimeout = setTimeout;
   const contextSetTimeout = options.shortInstalledDeadline ? (callback, delay, ...args) => nativeSetTimeout(callback, delay === 4000 ? 20 : delay, ...args) : setTimeout;

@@ -6,6 +6,7 @@
  */
 import { resolveInstallationContext } from './installation-context.js';
 import { prepareMseLayout } from './mse-layout.js';
+import { createMountWindow } from './roots-window.js';
 import { createInstallationPreflight } from './installation-preflight.js';
 const PRECONFIGURED = /* MINIJOOMLA_CONFIG */ null;
 // Generic copied package has null; deployment may inject one explicit object.
@@ -64,20 +65,20 @@ async function readInstalledExtensions({ writable = false } = {}) {
   finally { clearTimeout(timer); }
 }
 
-function waitForRoot(timeoutMs = 8000) {
-  const find = () => document.querySelector(`${SITE_ROOT},${ADMIN_ROOT}`);
-  return new Promise((resolve) => {
-    const found = find();
-    if (found) return resolve(found);
-    const observer = new MutationObserver(() => {
-      const root = find();
-      if (!root) return;
-      observer.disconnect();
-      resolve(root);
-    });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
-    setTimeout(() => { observer.disconnect(); resolve(find()); }, timeoutMs);
-  });
+// A leitura das extensões instaladas é feita uma vez por página e compartilhada
+// pelas raízes que precisam dela; raízes de escopo header dispensam a leitura.
+// Se a página também tem raiz do painel, a leitura é feita com o guard de
+// escrita que o painel exige (mesmo comportamento atual do admin).
+let sharedExtensions;
+let sharedExtensionsWritable;
+function extensionsForRoot(root) {
+  if (root.matches?.(SITE_ROOT) && root.getAttribute?.('data-minijoomla-scope') === 'header') return null;
+  const writable = root.matches?.(ADMIN_ROOT) === true || Boolean(document.querySelector?.(ADMIN_ROOT));
+  if (!sharedExtensions || (writable && !sharedExtensionsWritable)) {
+    sharedExtensions = readInstalledExtensions({ writable });
+    sharedExtensionsWritable = writable;
+  }
+  return sharedExtensions;
 }
 
 async function mountSite(root, extensions) {
@@ -87,13 +88,13 @@ async function mountSite(root, extensions) {
   ]);
   // Sem autenticação própria: a sessão exibida pelo módulo de login é a do SharePoint.
   const rawScope = root.getAttribute?.('data-minijoomla-scope');
-  const headerOnly = rawScope === 'header';
-  const user = headerOnly ? null : await fetch(`${CONFIG.webUrl === '/' ? '' : CONFIG.webUrl}/_api/web/currentuser?$select=Title`, { headers: { accept: 'application/json;odata=nometadata' } })
+  const partialScope = rawScope === 'header' || rawScope === 'footer';
+  const user = partialScope ? null : await fetch(`${CONFIG.webUrl === '/' ? '' : CONFIG.webUrl}/_api/web/currentuser?$select=Title`, { headers: { accept: 'application/json;odata=nometadata' } })
     .then((response) => (response.ok ? response.json() : null)).catch(() => null);
   const installed = extensions ? await extensions : null;
   const maps = installed?.configuration ?? CONFIG;
   let scope = rawScope || 'full';
-  if (scope !== 'full' && scope !== 'header') {
+  if (scope !== 'full' && scope !== 'header' && scope !== 'footer') {
     console.warn('MINIJOOMLA: data-minijoomla-scope desconhecido; usando full.');
     scope = 'full';
   }
@@ -205,7 +206,7 @@ async function mountAdmin(root, extensions) {
   await application.start();
 }
 
-async function mountGenericInstallation(root) {
+async function mountGenericInstallation(root, layoutControllerRef) {
     const releaseUrl=new URL('../',import.meta.url).href;
     const context = resolveInstallationContext({configured:CONFIG,pageContext:globalThis._spPageContextInfo,locationRef:location,releaseUrl});
     const preflight=createInstallationPreflight({context,releaseUrl});
@@ -231,7 +232,7 @@ async function mountGenericInstallation(root) {
           root.setAttribute('role','alert');
         });
       });
-      layoutController?.refresh();
+      layoutControllerRef?.refresh?.();
       return;
     } finally { clearTimeout(importTimer); }
     const [{createSharePointRestClient},{createSharePointInstallationPort},{createInstallationService},{createInstallationJournal},{mountInstallationPage}]=dependencies;
@@ -268,31 +269,37 @@ async function mountGenericInstallation(root) {
       CONFIG={...configuration,joomlaDiscoveryRoots:approved.joomlaDiscoveryRoots,moduleStyles:approved.moduleStyles,moduleStyleRevisions:approved.moduleStyleRevisions};
       style.remove();
       await (root.matches(ADMIN_ROOT)?mountAdmin(root):mountSite(root));
-      layoutController?.refresh();
-      } catch(error){disposeLayout();globalThis.removeEventListener?.('pagehide',disposeLayout);throw error;}
+      layoutControllerRef?.refresh?.();
+      } catch(error){if(layoutControllerRef){const index = layoutControllers.indexOf(layoutControllerRef);if(index>=0)layoutControllers.splice(index,1);layoutControllerRef.dispose?.();}throw error;}
     }});
 }
 
-const root = await waitForRoot();
-let layoutController;
-const disposeLayout=()=>{layoutController?.dispose();layoutController=null;};
-try {
-  if (!root) throw new TypeError('Contêiner do MINIJOOMLA ausente.');
-  layoutController=await prepareMseLayout({root,documentRef:document});
-  if(layoutController)globalThis.addEventListener('pagehide',disposeLayout,{once:true});
-  if (!CONFIG.lists) {
-    await mountGenericInstallation(root);
-  } else {
-   const headerOnly = root.matches(SITE_ROOT) && root.getAttribute?.('data-minijoomla-scope') === 'header';
-   const extensions = headerOnly ? null : readInstalledExtensions({ writable: root.matches(ADMIN_ROOT) });
-  await (root.matches(ADMIN_ROOT) ? mountAdmin(root, extensions) : mountSite(root, extensions));
-  layoutController?.refresh();
-  }
-} catch (error) {
-  disposeLayout();globalThis.removeEventListener?.('pagehide',disposeLayout);
-  console.error('MINIJOOMLA: falha ao iniciar no host.', error);
-  if (root) {
-    root.textContent = 'Não foi possível iniciar o MINIJOOMLA.';
-    root.setAttribute('role', 'alert');
+const layoutControllers = [];
+const disposeLayouts = () => { for (const controller of layoutControllers.splice(0)) controller.dispose(); };
+
+// Monta uma raiz com o próprio prepareMseLayout e a própria montagem; a falha
+// isolada em uma raiz não impede as outras.
+async function mountRoot(root) {
+  let layoutController = null;
+  try {
+    if (!root) throw new TypeError('Contêiner do MINIJOOMLA ausente.');
+    layoutController = await prepareMseLayout({ root, documentRef: document });
+    if (layoutController) { layoutControllers.push(layoutController); globalThis.addEventListener?.('pagehide', disposeLayouts, { once: true }); }
+    if (!CONFIG.lists) {
+      await mountGenericInstallation(root, layoutController);
+    } else {
+      const extensions = extensionsForRoot(root);
+      await (root.matches?.(ADMIN_ROOT) ? mountAdmin(root, extensions) : mountSite(root, extensions));
+    }
+    layoutController?.refresh();
+  } catch (error) {
+    if (layoutController) { const index = layoutControllers.indexOf(layoutController); if (index >= 0) layoutControllers.splice(index, 1); layoutController.dispose?.(); layoutController = null; }
+    throw error;
   }
 }
+
+// Janela de montagem (8 s): toda raiz [data-minijoomla-site] da página recebe a
+// própria montagem — inclusive as que aparecem depois — e a raiz do painel
+// continua única. A falha de uma raiz nunca impede as outras.
+const { run: runMountWindow } = createMountWindow({ documentRef: document, timeoutMs: 8000 });
+await runMountWindow(mountRoot);

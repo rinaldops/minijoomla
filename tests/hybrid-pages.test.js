@@ -21,9 +21,9 @@ export async function runHybridPagesTests() {
   assert.match(result.canvas, /__PEOPLE_TYPE__/);
   assert.match(result.canvas, /scriptProps/);
   assert.throws(() => updateHybridCanvas(original, { oldVersion: '0.17.99', version: '0.17.20' }), /release antiga/);
-  assert.throws(() => updateHybridCanvas(original.replaceAll('data-minijoomla-site', 'data-other'), { oldVersion: '0.17.10', version: '0.17.20' }), /exatamente um/);
+  assert.throws(() => updateHybridCanvas(original.replaceAll('data-minijoomla-site', 'data-other'), { oldVersion: '0.17.10', version: '0.17.20' }), /Nenhum web part MSE com snippet MiniJoomla/);
   const mseAttribute = original.match(/data-sp-webpartdata="([\s\S]*?)"/)[1];
-  assert.throws(() => updateHybridCanvas(`${original}<div data-sp-webpartdata="${mseAttribute}"></div>`, { oldVersion: '0.17.10', version: '0.17.20' }), /exatamente um/);
+  assert.throws(() => updateHybridCanvas(`${original}<div data-sp-webpartdata="${mseAttribute}"></div>`, { oldVersion: '0.17.10', version: '0.17.20' }), /sem data-minijoomla-scope/);
   const header = updateHybridCanvas(original, { oldVersion: '0.17.10', version: '0.17.20', scope: 'header', homeUrl: '/sites/example/SitePages/Home.aspx', activeRoute: '/article/contact', webUrl: '/sites/example' });
   assert.match(header.canvas, /data-minijoomla-scope=\\&quot;header\\&quot;/);
   assert.match(header.canvas, /data-minijoomla-home-url=\\&quot;\/sites\/example\/SitePages\/Home\.aspx\\&quot;/);
@@ -109,7 +109,9 @@ export async function runHybridPagesTests() {
   const badJson = original.replace('&quot;properties&quot;', '&quot;properties&quot;').replace('&quot;scriptProps&quot;', '&quot;scriptProps&quot;');
   const broken = original.replace('&quot;scriptCode&quot;', '&quot;scriptCode&quot;').replace('&quot;scriptProps&quot;', '&quot;scriptProps&quot;');
   const corrupt = broken.replace('&#125;,&quot;scriptCode&quot;', '&#125;BROKEN,&quot;scriptCode&quot;');
-  assert.throws(() => updateHybridCanvas(corrupt, { oldVersion: '0.17.10', version: '0.17.20', scope: 'header' }), /exatamente um|JSON|script/);
+  // Corrupção do JSON do web part (scriptCode do MSE quebrado): qualquer caminho
+  // recusa, sem gravação — a mensagem depende de onde o parse parou.
+  assert.throws(() => updateHybridCanvas(corrupt, { oldVersion: '0.17.10', version: '0.17.20', scope: 'header' }), /Nenhum web part MSE com snippet MiniJoomla|JSON|script|Nenhum MSE MiniJoomla recebe/);
   for (const candidate of [
     '/sites/example/Page.aspx?q=x', '/sites/example/Page.aspx#native', '/sites/example//Page.aspx',
     '/sites/example/../outside/Page.aspx', '/sites/example/%2e%2e/outside/Page.aspx',
@@ -139,7 +141,7 @@ export async function runHybridPagesTests() {
     assert.equal(reads, 1);
     let failureWrites = 0;
     const noMseTransport = { ...transport, listPages: async () => [{ name: 'Hybrid.aspx', canvas: '<div></div>', release: '0.17.10' }], inspectCanvas: () => ({ mseCount: 0, snippetCount: 0, release: null }), writePage: async () => { failureWrites++; } };
-    await assert.rejects(() => updateHybridPagesWithTransport(noMseTransport, { version: '0.17.20', pages: ['Hybrid.aspx'] }), /exatamente um/);
+    await assert.rejects(() => updateHybridPagesWithTransport(noMseTransport, { version: '0.17.20', pages: ['Hybrid.aspx'] }), /esperado um ou dois web parts MSE com snippet/);
     assert.equal(failureWrites, 0, 'Ambiguous target rejected before writes');
     await assert.rejects(() => updateHybridPagesWithTransport({ ...transport, readRelease: async () => ({ exists: false, verified: false }) }, { version: '0.17.20', pages: ['Hybrid.aspx'] }), /ausente ou sem readback/);
     const conflicted = { ...transport, writePage: async () => { throw new Error('412 ETag conflict'); } };
@@ -152,11 +154,11 @@ export async function runHybridPagesTests() {
   {
     // (i) Web part POSTERIOR com a mesma release nas próprias propriedades → recusa.
     const foreignWebpart = `<div data-sp-canvascontrol=""><div data-sp-webpart data-sp-webpartdata='{"id":"00000000-0000-0000-0000-000000000000","serverProcessedContent":{"searchablePlainTexts":{"note":"/sites/example/SiteAssets/minijoomla/releases/0.17.10/host/loader.js"}},"properties":{}}'></div></div>`;
-    assert.throws(() => updateHybridCanvas(original + foreignWebpart, { oldVersion: '0.17.10', version: '0.17.20' }), /fora do controle MSE/, 'old release in a later web part must fail closed');
+    assert.throws(() => updateHybridCanvas(original + foreignWebpart, { oldVersion: '0.17.10', version: '0.17.20' }), /fora dos controles MSE/, 'old release in a later web part must fail closed');
     // (ii) Representação por filhos HTML (data-sp-prop-name/data-sp-searchableplaintext)
     //      em outro controle → recusa.
     const foreignChildren = `<div data-sp-canvascontrol=""><div data-sp-webpart data-sp-webpartdata='{"id":"11111111-1111-1111-1111-111111111111","properties":{}}'><div data-sp-htmlproperties=""><div data-sp-prop-name="webpartNote" data-sp-searchableplaintext="/sites/example/SiteAssets/minijoomla/releases/0.17.10/host/loader.js"></div></div></div></div>`;
-    assert.throws(() => updateHybridCanvas(original + foreignChildren, { oldVersion: '0.17.10', version: '0.17.20' }), /fora do controle MSE/, 'old release in foreign HTML children must fail closed');
+    assert.throws(() => updateHybridCanvas(original + foreignChildren, { oldVersion: '0.17.10', version: '0.17.20' }), /fora dos controles MSE/, 'old release in foreign HTML children must fail closed');
     // (iii) Filhos HTML DENTRO do controle MSE são atualizados (formato real SharePoint:
     //       data-sp-htmlproperties vazio com elementos filhos).
     const hpRawStart = original.match(/<div data-sp-htmlproperties="[^"]*"><\/div>/) ? null : null;
@@ -170,21 +172,35 @@ export async function runHybridPagesTests() {
     //      identifica o controle por profundidade e compara fora do controle.
     // (implícito no readback, mas assegurado pelo fail-closed i/ii).
   }
-  // B.3: exatamente um MSE no canvas INTEIRO — MSE MiniJoomla + outro MSE qualquer
-  //      recusa com zero gravação (transporte com contagem real do canvas).
+  // B.3 (0.17.32): até dois MSE no canvas — MSE MiniJoomla + outro MSE SEM
+  // snippet (o rodapé ainda não instalado) é o layout legítimo da página
+  // híbrida; sem --footer-instance a troca so o snippet MiniJoomla e o MSE
+  // alheio permanece byte a byte igual. O TERCEIRO MSE MiniJoomla (três
+  // snippets) recusa com zero gravação.
   {
     const otherMse = `<div data-sp-canvascontrol=""><div data-sp-webpart data-sp-webpartdata='{"id":"3a328f0a-99c4-4b28-95ab-fe0847f657a3","properties":{"script":"<div>other</div>"}}'></div></div>`;
-    assert.throws(() => updateHybridCanvas(original + otherMse, { oldVersion: '0.17.10', version: '0.17.20' }), /exatamente um web part MSE/);
+    const withPlainMse = updateHybridCanvas(original + otherMse, { oldVersion: '0.17.10', version: '0.17.20' });
+    assert.ok(withPlainMse.canvas.includes('releases/0.17.20/'), 'snippet MiniJoomla updated');
+    assert.ok(withPlainMse.canvas.includes('<div>other</div>'), 'plain MSE untouched');
+    assert.equal((withPlainMse.canvas.match(/releases\/0\.17\.10\//g) ?? []).length, 0);
+    // Terceiro MSE MiniJoomla: um sem escopo (o original) mais um header e um
+    // footer já instalados = três snippets; recusa antes de qualquer gravação.
+    // O escape \" é o que o JSON do script usa dentro do span decodificado.
+    const decodeControl = (raw) => raw.replaceAll('&quot;', '"').replaceAll('&#58;', ':').replaceAll('&#123;', '{').replaceAll('&#125;', '}').replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+    const headerScoped = decodeControl(mseAttribute).replace('data-minijoomla-site>', 'data-minijoomla-site data-minijoomla-scope=\\"header\\">');
+    const footerScoped = decodeControl(mseAttribute).replace('data-minijoomla-site>', 'data-minijoomla-site data-minijoomla-scope=\\"footer\\">');
+    const thirdSnippetMse = `<div data-sp-canvascontrol=""><div data-sp-webpart data-sp-webpartdata='${headerScoped}'></div></div><div data-sp-canvascontrol=""><div data-sp-webpart data-sp-webpartdata='${footerScoped}'></div></div>`;
+    assert.throws(() => updateHybridCanvas(original + thirdSnippetMse, { oldVersion: '0.17.10', version: '0.17.20' }), /Máximo de dois web parts MSE com snippet MiniJoomla/, 'three MiniJoomla snippets must fail closed');
     let transportWrites = 0;
     await assert.rejects(() => updateHybridPagesWithTransport({
       readRelease: async () => ({ exists: true, verified: true }),
-      listPages: async () => [{ name: 'Hybrid.aspx', canvas: original + otherMse, release: '0.17.10' }],
+      listPages: async () => [{ name: 'Hybrid.aspx', canvas: original + thirdSnippetMse, release: '0.17.10' }],
       inspectCanvas: (canvas) => { const info = inspectHybridCanvas(canvas); return { mseCount: info.mseParts.length, snippetCount: info.snippetParts.length, release: info.releaseRefs[0] ?? null }; },
-      readPage: async () => ({ canvas: original + otherMse, etag: '"x"' }),
+      readPage: async () => ({ canvas: original + thirdSnippetMse, etag: '"x"' }),
       writePage: async () => { transportWrites++; },
       publishPage: async () => {}
-    }, { version: '0.17.20', pages: ['Hybrid.aspx'] }), /exatamente um/);
-    assert.equal(transportWrites, 0, 'second MSE refusal never writes');
+    }, { version: '0.17.20', pages: ['Hybrid.aspx'] }), /esperado um ou dois web parts MSE com snippet MiniJoomla; encontrados 3/);
+    assert.equal(transportWrites, 0, 'third MiniJoomla MSE refusal never writes');
   }
   // B.4: página já em header recebe nova troca de release com NOVOS valores de
   // home/activeRoute: atributos existentes são atualizados, ausentes inseridos,
@@ -218,5 +234,81 @@ export async function runHybridPagesTests() {
     assert.ok(spacedScript.includes('data-minijoomla-active-route="/article/x"'), 'missing route inserted');
     assert.ok(!spacedScript.includes('Alt.aspx'), 'old spaced value fully replaced');
   }
-  console.log('ok - hybrid pages update segment preserves native canvas, rejects ambiguous/missing MSE and validates header attributes');
+  // ===== 0.17.32: dois MSE na mesma página (cabeçalho + rodapé) =====
+  {
+    const twoMse = readFileSync(new URL('./fixtures/hybrid-canvas-two-mse-sanitized.html', import.meta.url), 'utf8').trimEnd();
+    // Higiene da fixture nova: mesmo padrão da fixture principal.
+    assert.doesNotMatch(twoMse, /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i, 'no emails in the two-MSE fixture');
+    assert.doesNotMatch(twoMse, /(?:^|["&])([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}-?[0-9a-f]{12})(?=["&])/i, 'no GUIDs in the two-MSE fixture');
+    assert.ok(twoMse.includes('__PERSON_1__'), 'People placeholders stay sanitized');
+    const twoMseInfo = inspectHybridCanvas(twoMse);
+    assert.equal(twoMseInfo.mseParts.length, 2, 'hero snippet MSE plus example-text MSE');
+    assert.equal(twoMseInfo.snippetParts.length, 1, 'only the hero carries a MiniJoomla snippet before install');
+
+    // Instalação completa: --scope header acrescenta o escopo ao snippet do
+    // cabeçalho (ainda sem escopo) e --footer-instance instala o rodapé no MSE
+    // com texto de exemplo, numa única transformação.
+    const installed = updateHybridCanvas(twoMse, {
+      oldVersion: '0.17.10', version: '0.17.32',
+      scope: 'header', homeUrl: '/sites/example/SitePages/NossoTime.aspx', activeRoute: '/article/contato', webUrl: '/sites/example',
+      footerInstance: '__MSE_FOOTER_INSTANCE__'
+    });
+    const installedInfo = inspectHybridCanvas(installed.canvas);
+    assert.equal(installedInfo.snippetParts.length, 2, 'header and footer snippets after install');
+    const headerPart = installedInfo.snippetParts[0], footerPart = installedInfo.snippetParts[1];
+    const headerScript = headerPart.data.properties.script, footerScript = footerPart.data.properties.script;
+    assert.match(headerScript, /data-minijoomla-scope="header"/);
+    assert.match(headerScript, /data-minijoomla-home-url="\/sites\/example\/SitePages\/NossoTime\.aspx"/);
+    assert.match(footerScript, /data-minijoomla-scope="footer"/, 'footer snippet carries scope footer');
+    assert.match(footerScript, /data-spmiddle-instance="minijoomla-site-footer"/, 'footer snippet carries the unique SPMIDDLE instance');
+    assert.ok(!twoMse.includes('data-spmiddle-instance="minijoomla-site-footer"'), 'instance attribute is new to the installed footer');
+    assert.match(footerScript, /data-minijoomla-home-url="\/sites\/example\/SitePages\/NossoTime\.aspx"/, 'footer carries the same home-url');
+    assert.match(footerScript, /data-minijoomla-active-route="\/article\/contato"/, 'footer carries the same active-route');
+    assert.ok(footerScript.includes('releases/0.17.32/'), 'footer snippet on the requested release');
+    assert.ok(!footerScript.includes('Texto de exemplo'), 'example text fully replaced');
+    assert.equal(footerPart.data.properties.removePadding, headerPart.data.properties.removePadding, 'removePadding copied from the header web part');
+    assert.deepEqual(footerPart.data.properties.spPageContextInfo, headerPart.data.properties.spPageContextInfo, 'spPageContextInfo copied from the header web part');
+    assert.equal(footerPart.data.properties.script, footerPart.data.properties.scriptCode, 'script and scriptCode agree in the installed footer');
+    // serverProcessedContent do rodapé: espelha o cabeçalho com a release nova.
+    assert.equal(footerPart.data.serverProcessedContent.htmlStrings.content, headerPart.data.serverProcessedContent.htmlStrings.content, 'serverProcessedContent loader copied');
+    assert.equal((installed.canvas.match(/releases\/0\.17\.10\//g) ?? []).length, 0, 'no old release remains');
+    // data-sp-htmlproperties do rodapé: raiz do snippet do rodapé + loader da release nova.
+    for (const span of installed.canvas.matchAll(/data-sp-htmlproperties="([^"]*)"/g)) {
+      const data = JSON.parse(decodeHtmlAttribute(span[1]));
+      if (typeof data.html === 'string' && data.html.includes('data-minijoomla-scope="footer"')) {
+        assert.ok(data.loader.includes('releases/0.17.32/'), 'htmlproperties loader points to the new release');
+      }
+    }
+    // Segunda atualização na página instalada: troca de release nos DOIS MSE,
+    // preservando escopo e atributos de cada um; a release-only NÃO é byte-reversível
+    // aqui porque a instalação mudou conteúdo, mas a reversibilidade da troca
+    // isolada segue coberta pela fixture de um MSE.
+    const rerun = updateHybridCanvas(installed.canvas, { oldVersion: '0.17.32', version: '0.17.33' });
+    const rerunInfo = inspectHybridCanvas(rerun.canvas);
+    assert.equal(rerunInfo.snippetParts.length, 2, 'both snippets survive a release-only rerun');
+    assert.deepEqual(rerunInfo.releaseRefs, ['0.17.33']);
+    const rerunHeader = rerunInfo.snippetParts[0].data.properties.script;
+    const rerunFooter = rerunInfo.snippetParts[1].data.properties.script;
+    assert.ok(rerunHeader.includes('data-minijoomla-scope="header"') && rerunHeader.includes('NossoTime.aspx'), 'header scope/attrs preserved');
+    assert.ok(rerunFooter.includes('data-minijoomla-scope="footer"') && rerunFooter.includes('minijoomla-site-footer') && rerunFooter.includes('NossoTime.aspx'), 'footer scope/attrs preserved');
+    // --scope header na página instalada atualiza SÓ o cabeçalho.
+    const headerOnly = updateHybridCanvas(rerun.canvas, { oldVersion: '0.17.33', version: '0.17.34', scope: 'header', homeUrl: '/sites/example/SitePages/Novo.aspx', activeRoute: '/article/novo', webUrl: '/sites/example' });
+    const onlyInfo = inspectHybridCanvas(headerOnly.canvas);
+    assert.ok(onlyInfo.snippetParts[0].data.properties.script.includes('Novo.aspx'), 'header updated to the new home-url');
+    assert.ok(!onlyInfo.snippetParts[1].data.properties.script.includes('Novo.aspx'), 'footer not touched by --scope header');
+    assert.ok(onlyInfo.snippetParts[1].data.properties.script.includes('NossoTime.aspx'), 'footer attrs preserved');
+
+    // Ambiguidades de --footer-instance: nenhuma substituição em qualquer caso.
+    assert.throws(() => updateHybridCanvas(twoMse, { oldVersion: '0.17.10', version: '0.17.32', scope: 'header', webUrl: '/sites/example', footerInstance: '__UNKNOWN_INSTANCE__' }), /não localizado de forma única/, 'unknown instance id refuses');
+    assert.throws(() => updateHybridCanvas(twoMse, { oldVersion: '0.17.10', version: '0.17.32', scope: 'header', webUrl: '/sites/example', footerInstance: '__PEOPLE_INSTANCE__' }), /não é um web part MSE/, 'non-MSE control refuses');
+    assert.throws(() => updateHybridCanvas(twoMse, { oldVersion: '0.17.10', version: '0.17.32', scope: 'header', webUrl: '/sites/example', footerInstance: '__MSE_INSTANCE__' }), /já contém snippet MiniJoomla/, 'target already carrying a snippet refuses');
+    // --scope footer + instalação do rodapé criaria dois escopos footer: recusa.
+    assert.throws(() => updateHybridCanvas(twoMse, { oldVersion: '0.17.10', version: '0.17.32', scope: 'footer', homeUrl: '/sites/example/SitePages/NossoTime.aspx', webUrl: '/sites/example', footerInstance: '__MSE_FOOTER_INSTANCE__' }), /Escopos repetidos/, 'scope footer plus footer install refuses');
+    // Escopos repetidos (dois headers) recusam.
+    const decodeControl = (raw) => raw.replaceAll('&quot;', '"').replaceAll('&#58;', ':').replaceAll('&#123;', '{').replaceAll('&#125;', '}').replaceAll('&amp;', '&').replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+    const mseSpan = original.match(/data-sp-webpartdata="([\s\S]*?)"/)[1];
+    const duplicatedHeader = decodeControl(mseSpan).replaceAll('data-minijoomla-site>', 'data-minijoomla-site data-minijoomla-scope=\\"header\\">');
+    assert.throws(() => updateHybridCanvas(`<div><div data-sp-webpart data-sp-webpartdata='${duplicatedHeader}'></div><div data-sp-webpart data-sp-webpartdata='${duplicatedHeader}'></div></div>`, { oldVersion: '0.17.10', version: '0.17.20' }), /Escopos repetidos/);
+  }
+  console.log('ok - hybrid pages update segment preserves native canvas, rejects ambiguous/missing MSE, installs the footer and validates header/footer attributes');
 }
