@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createMountWindow } from '../host-adapters/modern-script-editor/roots-window.js';
+import { createMountWindow, createSharedExtensionsReader } from '../host-adapters/modern-script-editor/roots-window.js';
 
 function documentDouble() {
   const links = [];
@@ -132,7 +132,36 @@ export async function runHostMultiRootTests() {
   // Callback ausente recusa sem montar nada.
   await assert.rejects(() => createMountWindow({ documentRef: fakeDocument(), MutationObserverRef: undefined }).run(undefined), TypeError);
 
-  console.log('ok - roots window mounts every site root once, delivers late roots, keeps admin unique and isolates per-root failures');
+  // 0.17.33: a raiz header recebe as extensões instaladas (antes recebia null) e
+  // compartilha a leitura com o footer: uma leitura por página.
+  {
+    const reads = [];
+    const read = (options) => { reads.push(options); return Promise.resolve({ configuration: { reads: reads.length } }); };
+    const header = fakeRoot({ 'data-minijoomla-scope': 'header' });
+    const footer = fakeRoot({ 'data-minijoomla-scope': 'footer' });
+    const headerOnly = createSharedExtensionsReader({ read, documentRef: fakeDocument({ siteRoots: [header] }) });
+    const headerExtensions = headerOnly(header);
+    assert.ok(headerExtensions instanceof Promise, 'header root receives the installed extensions');
+    assert.deepEqual(reads, [{ writable: false }], 'header alone reads once, read-only');
+
+    reads.length = 0;
+    const hybrid = createSharedExtensionsReader({ read, documentRef: fakeDocument({ siteRoots: [header, footer] }) });
+    const fromHeader = hybrid(header);
+    const fromFooter = hybrid(footer);
+    assert.equal(fromHeader, fromFooter, 'header and footer share the same read');
+    assert.equal(reads.length, 1, 'hybrid page with header and footer reads once');
+
+    // Com o painel na página, a leitura única já usa o guard de escrita.
+    reads.length = 0;
+    const admin = { ...fakeRoot(), matches: (selector) => selector === '[data-minijoomla-admin-root]' };
+    const withAdmin = createSharedExtensionsReader({ read, documentRef: fakeDocument({ siteRoots: [header], adminRoot: admin }) });
+    assert.equal(withAdmin(header), withAdmin(admin), 'header and admin share the same read');
+    assert.deepEqual(reads, [{ writable: true }], 'one writable read when the admin root is present');
+
+    assert.throws(() => createSharedExtensionsReader({}), TypeError, 'read function is required');
+  }
+
+  console.log('ok - roots window mounts every site root once, delivers late roots, keeps admin unique and isolates per-root failures; header and footer share one extensions read');
 }
 
 if (process.argv[1] && new URL(`file://${process.argv[1].replace(/\\/g, '/')}`).href === new URL(import.meta.url).href) {

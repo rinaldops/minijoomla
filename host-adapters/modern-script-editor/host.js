@@ -6,7 +6,7 @@
  */
 import { resolveInstallationContext } from './installation-context.js';
 import { prepareMseLayout } from './mse-layout.js';
-import { createMountWindow } from './roots-window.js';
+import { createMountWindow, createSharedExtensionsReader } from './roots-window.js';
 import { createInstallationPreflight } from './installation-preflight.js';
 const PRECONFIGURED = /* MINIJOOMLA_CONFIG */ null;
 // Generic copied package has null; deployment may inject one explicit object.
@@ -65,22 +65,9 @@ async function readInstalledExtensions({ writable = false } = {}) {
   finally { clearTimeout(timer); }
 }
 
-// A leitura das extensões instaladas é feita uma vez por página e compartilhada
-// por todas as raízes (site full/header/footer e painel). O escopo header now
-// também resolve módulos atribuídos às posições de cabeçalho, então a leitura
-// é exigida igualmente: uma página híbrida com header e footer mantém uma
-// única leitura compartilhada. Se a página também tem raiz do painel, a leitura
-// é feita com o guard de escrita que o painel exige.
-let sharedExtensions;
-let sharedExtensionsWritable;
-function extensionsForRoot(root) {
-  const writable = root.matches?.(ADMIN_ROOT) === true || Boolean(document.querySelector?.(ADMIN_ROOT));
-  if (!sharedExtensions || (writable && !sharedExtensionsWritable)) {
-    sharedExtensions = readInstalledExtensions({ writable });
-    sharedExtensionsWritable = writable;
-  }
-  return sharedExtensions;
-}
+// Leitura das extensões instaladas: uma vez por página, compartilhada por todas
+// as raízes (full/header/footer e painel); ver createSharedExtensionsReader.
+const extensionsForRoot = createSharedExtensionsReader({ read: readInstalledExtensions, adminSelector: ADMIN_ROOT });
 
 async function mountSite(root, extensions) {
   const [{ mountMiniJoomlaSite }, { createSharePointRestClient }] = await Promise.all([

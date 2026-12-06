@@ -461,6 +461,13 @@ export async function runHybridPagesTests() {
     // Número diferente de segmentos de controle → recusado.
     const droppedSegment = normalizedReadback.slice(0, normalizedReadback.lastIndexOf('<div data-sp-canvascontrol'));
     assert.equal(hybridReadbackMatches(original, updatedCanvas, droppedSegment), false, 'número diferente de segmentos é recusado');
+    // Gravação que não pegou: readback igual ao canvas ANTERIOR → recusado,
+    // inteiro ou só no MSE tocado (o resto já com a normalização).
+    assert.equal(hybridReadbackMatches(original, updatedCanvas, original), false, 'readback igual ao canvas anterior é recusado');
+    const originalMse = [...original.matchAll(/data-sp-webpartdata="([^"]*)"/g)].find((m) => m[1].includes('data-minijoomla-site'));
+    const staleMse = normalizedReadback.replace(normalizeSpan(mseMatch[1]), originalMse[1]);
+    assert.notEqual(staleMse, normalizedReadback, 'o MSE tocado voltou ao valor anterior');
+    assert.equal(hybridReadbackMatches(original, updatedCanvas, staleMse), false, 'MSE tocado igual ao anterior é recusado');
     // Pela ferramenta completa (updateHybridPagesWithTransport): grava, publica
     // e o readback normalizado NÃO lança "readback do CanvasContent1 divergente".
     {
@@ -491,6 +498,36 @@ export async function runHybridPagesTests() {
       reads = 0;
       const refusingTransport = { ...transport, readPage: async () => { reads += 1; return { canvas: reads === 1 ? original : tamperedOnly, etag: '"x"' }; } };
       await assert.rejects(() => updateHybridPagesWithTransport(refusingTransport, { version: '0.17.20', pages: ['Hybrid.aspx'] }), /readback do CanvasContent1 divergente/);
+      // Gravação que não pegou: o readback devolve o canvas anterior → erro,
+      // mesmo com gravação e publicação "bem-sucedidas" no transporte.
+      writes = 0;
+      const staleTransport = { ...transport, readPage: async () => ({ canvas: original, etag: '"x"' }) };
+      await assert.rejects(() => updateHybridPagesWithTransport(staleTransport, { version: '0.17.20', pages: ['Hybrid.aspx'] }), /readback do CanvasContent1 divergente/);
+      assert.equal(writes, 1, 'a gravação foi tentada antes da recusa');
+    }
+    // Instalação do rodapé com dois MSE: readback igual ao anterior, ou só com o
+    // rodapé ainda no valor anterior (sucesso parcial), é recusado.
+    {
+      const twoMse = readFileSync(new URL('./fixtures/hybrid-canvas-two-mse-sanitized.html', import.meta.url), 'utf8').trimEnd();
+      const install = updateHybridCanvas(twoMse, {
+        oldVersion: '0.17.10', version: '0.17.33',
+        scope: 'header', homeUrl: '/sites/example/SitePages/NossoTime.aspx', activeRoute: '/article/contato', webUrl: '/sites/example',
+        footerInstance: '__MSE_FOOTER_INSTANCE__'
+      }).canvas;
+      assert.equal(hybridReadbackMatches(twoMse, install, install), true, 'readback idêntico à instalação é aceito');
+      assert.equal(hybridReadbackMatches(twoMse, install, twoMse), false, 'readback anterior à instalação é recusado');
+      const marker = '<div data-sp-canvascontrol';
+      const footerRegion = (canvas) => {
+        const start = canvas.lastIndexOf(marker, canvas.indexOf('__MSE_FOOTER_INSTANCE__'));
+        const next = canvas.indexOf(marker, start + marker.length);
+        return [start, next < 0 ? canvas.length : next];
+      };
+      const [beforeStart, beforeEnd] = footerRegion(twoMse);
+      const [installStart, installEnd] = footerRegion(install);
+      const partial = install.slice(0, installStart) + twoMse.slice(beforeStart, beforeEnd) + install.slice(installEnd);
+      assert.notEqual(partial, install, 'o rodapé do readback parcial ficou no valor anterior');
+      assert.equal(inspectHybridCanvas(partial).snippetParts.length, 1, 'o readback parcial tem um snippet só');
+      assert.equal(hybridReadbackMatches(twoMse, install, partial), false, 'sucesso parcial (rodapé não gravado) é recusado');
     }
   }
   console.log('ok - hybrid pages update segment preserves native canvas, rejects ambiguous/missing MSE, installs the footer and validates header/footer attributes');

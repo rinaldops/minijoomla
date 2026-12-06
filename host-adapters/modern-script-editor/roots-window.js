@@ -82,3 +82,29 @@ export function createMountWindow({
 
   return Object.freeze({ run });
 }
+
+/*
+ * Leitura das extensões instaladas: uma vez por página e compartilhada por
+ * todas as raízes (site full/header/footer e painel). O escopo header também
+ * resolve módulos atribuídos às posições de cabeçalho, então recebe a leitura
+ * como as demais raízes. Se a página tem raiz do painel, a leitura é feita com
+ * o guard de escrita que o painel exige.
+ */
+export function createSharedExtensionsReader({
+  read,
+  documentRef = null,
+  adminSelector = '[data-minijoomla-admin-root]'
+} = {}) {
+  if (typeof read !== 'function') throw new TypeError('O leitor de extensões exige a função de leitura.');
+  let shared = null;
+  let sharedWritable = false;
+  return function extensionsForRoot(root) {
+    const doc = documentRef ?? globalThis.document ?? null;
+    const writable = root?.matches?.(adminSelector) === true || Boolean(doc?.querySelector?.(adminSelector));
+    if (!shared || (writable && !sharedWritable)) {
+      shared = read({ writable });
+      sharedWritable = writable;
+    }
+    return shared;
+  };
+}

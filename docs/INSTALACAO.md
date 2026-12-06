@@ -472,10 +472,12 @@ grava com If-Match/ETag, publica quando necessário e faz readback. Desde
 gravar: dentro dos atributos `data-sp-*` dos MSE tocados, `:` vira `&#58;`
 (inclusive dentro de strings), `{` vira `&#123;` e `}` vira `&#125;` — aceitos
 porque cada atributo decodificado dá JSON profundamente igual (ou string igual
-quando não é JSON) e o markup fora dos atributos é idêntico. Seguem sendo erro:
+quando não é JSON) e o markup fora dos atributos é idêntico. O readback é
+sempre comparado ao canvas **enviado**, nunca ao anterior. Seguem sendo erro:
 número diferente de segmentos de controle, byte alterado em segmento não
-tocado, markup fora de `data-sp-*` diferente e qualquer valor alterado num
-atributo. `--dry-run`
+tocado, markup fora de `data-sp-*` diferente, qualquer valor alterado num
+atributo e MSE tocado que continua com o valor anterior, seja porque a gravação
+não pegou ou porque pegou só em parte. `--dry-run`
 exibe todos os spans alterados (`data-sp-webpartdata` e
 `data-sp-htmlproperties`, sanitizados) e não grava, não publica e não cria
 rollback, mantendo o esquema de codificação original do canvas intacto.

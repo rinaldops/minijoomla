@@ -439,8 +439,10 @@ function touchedSegmentMatches(expected, actual) {
 function hybridReadbackMatches(before, updated, readback) {
   if (typeof before !== 'string' || typeof updated !== 'string' || typeof readback !== 'string') return false;
   const beforeSegments = canvasControlSegments(before);
+  const updatedSegments = canvasControlSegments(updated);
   const readbackSegments = canvasControlSegments(readback);
-  if (!beforeSegments || !readbackSegments || beforeSegments.length !== readbackSegments.length) return false;
+  if (!beforeSegments || !updatedSegments || !readbackSegments) return false;
+  if (beforeSegments.length !== readbackSegments.length || updatedSegments.length !== readbackSegments.length) return false;
   const outsideOf = (canvas, segments) => {
     let out = '';
     let offset = 0;
@@ -450,21 +452,20 @@ function hybridReadbackMatches(before, updated, readback) {
     }
     return out + canvas.slice(offset);
   };
-  // Fora dos controles: byte a byte igual ao original.
-  if (outsideOf(readback, readbackSegments) !== outsideOf(before, beforeSegments)) return false;
-  for (let index = 0; index < beforeSegments.length; index += 1) {
+  // Fora dos controles: byte a byte igual ao enviado.
+  if (outsideOf(readback, readbackSegments) !== outsideOf(updated, updatedSegments)) return false;
+  for (let index = 0; index < readbackSegments.length; index += 1) {
     const beforeInner = before.slice(beforeSegments[index].start, beforeSegments[index].end);
+    const updatedInner = updated.slice(updatedSegments[index].start, updatedSegments[index].end);
     const readbackInner = readback.slice(readbackSegments[index].start, readbackSegments[index].end);
-    if (readbackInner === beforeInner) continue;
-    // Segmento tocado pela gravacao: igual byte a byte ao enviado OU
-    // semanticamente igual apos decodificar os atributos data-sp-*.
-    const updatedSegments = canvasControlSegments(updated);
-    const updatedInner = updatedSegments
-      ? updated.slice(updatedSegments[index].start, updatedSegments[index].end)
-      : '';
+    // O readback sempre se compara ao ENVIADO, nunca ao anterior: uma gravacao
+    // que nao pegou (readback igual ao canvas antigo no MSE tocado) e erro.
     if (readbackInner === updatedInner) continue;
-    if (updatedInner !== beforeInner && touchedSegmentMatches(updatedInner, readbackInner)) continue;
-    return false;
+    // Segmento nao tocado: so byte a byte.
+    if (updatedInner === beforeInner) return false;
+    // Segmento tocado: semanticamente igual ao enviado apos decodificar os
+    // atributos data-sp-*.
+    if (!touchedSegmentMatches(updatedInner, readbackInner)) return false;
   }
   return true;
 }
