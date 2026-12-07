@@ -781,4 +781,54 @@ export async function runSiteRuntimeTests() {
   assert.match(emptyCategory, /Nenhum artigo encontrado\./);
   assert.doesNotMatch(emptyCategory, /<nav class="pagination"/);
   console.log('ok - pagination behavior is exercised end-to-end via createApplication + local SPMIDDLE adapter with deterministic data (page<1 normalized, out-of-range page preserved)');
+
+  // §Ordem por item de menu (0.17.35): orderBy na rota do item de menu é
+  // respeitado pelo runtime público sem nenhuma mudança no runtime. Categoria
+  // dedicada com exatamente 3 artigos de publishUp distintos, para que a
+  // ordem da rota seja observável sem interferência de outras fixture.
+  {
+    await pagingRepos.categories.create({ title: 'Ordem', alias: 'ordem', description: 'Categoria da ordem', parentId: null });
+    for (let index = 0; index < 3; index += 1) {
+      await pagingRepos.articles.create({
+        title: `Ordem Entry ${index + 1}`, alias: `ordem-${index + 1}`, state: 'Published', featured: false,
+        categoryId: (await pagingRepos.categories.findMany()).items.find((row) => row.alias === 'ordem')?.id ?? 1,
+        introtext: 'x', fulltext: '', publishUp: `2026-06-0${index + 1}`, tags: ''
+      });
+    }
+    // Item de menu de lista com ordem explícita no path, como o admin o grava (0.17.35).
+    await pagingRepos.menu.create({ title: 'Lista ordenada', path: '/category/ordem?layout=list&orderBy=publishUp-asc', published: 'Published' });
+    const orderDoc = documentDouble();
+    const orderApp = createApplication({
+      documentRef: orderDoc, autoStart: false, adapter: pagingAdapter, config: { pageSize: 50 },
+      getModuleInstances: async () => [],
+      getExtensions: async () => (await pagingRepos.extensions.findMany()).items,
+      getTemplate: async () => (await pagingRepos.templates.findMany()).items
+    });
+    orderApp.router.routes = [{ name: 'category', pattern: /^\/category\/([^/]+)$/, keys: ['alias'] }];
+    const orderAliases = async (href) => {
+      await orderApp.router.navigate(href);
+      const main = /<main\b[\s\S]*?<\/main>/.exec(orderDoc.body.innerHTML);
+      assert.ok(main, 'runtime renders main content for the ordered category route');
+      return [...main[0].matchAll(/#\/article\/(ordem-\d+)/g)].map((match) => match[1]);
+    };
+    try {
+      // Lista do mais antigo ao mais novo e o inverso, respeitando o orderBy da rota.
+      assert.deepEqual(await orderAliases('#/category/ordem?layout=list&orderBy=publishUp-asc'), ['ordem-1', 'ordem-2', 'ordem-3'], 'orderBy=publishUp-asc lista do mais antigo ao mais novo');
+      assert.deepEqual(await orderAliases('#/category/ordem?layout=list&orderBy=publishUp-desc'), ['ordem-3', 'ordem-2', 'ordem-1'], 'orderBy=publishUp-desc lista o inverso');
+      // O item de menu cujo path é /category/ordem?layout=list&orderBy=publishUp-asc sai marcado
+      // como atual (aria-current) quando a rota é essa mesma.
+      await orderApp.router.navigate('#/category/ordem?layout=list&orderBy=publishUp-asc');
+      assert.match(orderDoc.body.innerHTML, /<a href="#\/category\/ordem\?layout=list&amp;orderBy=publishUp-asc" aria-current="page">Lista ordenada<\/a>/, 'o item de menu com orderBy no path sai marcado como atual (aria-current)');
+      // Blog paginado (pageSize forçado a 1): o link da página 2 carrega sort e dir canônicos.
+      const blogPage = await orderAliases('#/category/ordem?orderBy=publishUp-asc&pageSize=1');
+      assert.equal(blogPage.length, 1, 'blog com pageSize=1 mostra um artigo na página 1');
+      const main = /<main\b[\s\S]*?<\/main>/.exec(orderDoc.body.innerHTML);
+      const page2 = /href="([^"]*page=2[^"]*)"/.exec(main[0])?.[1];
+      assert.ok(page2, 'paginação do blog com um artigo por página expõe o link da página 2');
+      const page2Params = new URLSearchParams(page2.replaceAll('&amp;', '&').split('?')[1]);
+      assert.equal(page2Params.get('sort'), 'publishUp', 'o link da página 2 carrega sort=publishUp');
+      assert.equal(page2Params.get('dir'), 'asc', 'o link da página 2 carrega dir=asc');
+    } finally { orderApp.stop(); }
+    console.log('ok - ordem por item de menu: rota com orderBy ordena a lista do mais antigo ao mais novo (e o inverso) e marca o item atual, sem mudança no runtime');
+  }
 }

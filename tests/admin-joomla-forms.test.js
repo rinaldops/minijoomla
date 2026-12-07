@@ -67,8 +67,13 @@ export async function runAdminJoomlaFormsTests() {
   assert.equal(buildMenuPath({ type: 'url', url: 'javascript:alert(1)' }), null, 'URL externa só http(s)');
   assert.equal(buildMenuPath({ type: 'url', url: 'https://example.org/x' }), 'https://example.org/x');
   assert.equal(buildMenuPath({ type: 'article' }), null, 'sem alvo não gera caminho');
-  for (const path of ['/', '/tags', '/search', '/archive', '/category/a', '/category/a?layout=list', '/article/b', '/tag/c%20d', 'https://x.test/y']) assert.equal(buildMenuPath({ type: parseMenuPath(path).type, ...Object.fromEntries(Object.entries(parseMenuPath(path))) }), path, path);
+  // Ordem por item de menu: caminhos canônicos com orderBy em blog e lista.
+  assert.equal(buildMenuPath({ type: 'category-blog', category: 'noticias', articleOrder: 'publishUp-asc' }), '/category/noticias?orderBy=publishUp-asc');
+  assert.equal(buildMenuPath({ type: 'category-list', category: 'noticias', articleOrder: 'title-asc' }), '/category/noticias?layout=list&orderBy=title-asc');
+  assert.equal(buildMenuPath({ type: 'category-blog', category: 'noticias', articleOrder: 'invalido' }), '/category/noticias', 'ordem fora das chaves não vira orderBy');
+  for (const path of ['/', '/tags', '/search', '/archive', '/category/a', '/category/a?layout=list', '/category/a?orderBy=publishUp-asc', '/category/a?layout=list&orderBy=title-asc', '/category/a%20b?layout=list&orderBy=title-asc', '/article/b', '/tag/c%20d', 'https://x.test/y']) assert.equal(buildMenuPath({ type: parseMenuPath(path).type, ...Object.fromEntries(Object.entries(parseMenuPath(path))) }), path, path);
   assert.equal(parseMenuPath('/qualquer/coisa').type, 'custom');
+  for (const path of ['/category/a?orderBy=publishUp-asc&layout=list', '/category/a?orderBy=x', '/category/a?layout=list&orderBy=title-asc&x=1', '/category/a?layout=grid']) assert.deepEqual(parseMenuPath(path), { type: 'custom' }, `não canônico preservado: ${path}`);
   assert.deepEqual(MENU_TYPES.map((type) => type.key), ['home', 'category-blog', 'category-list', 'article', 'tag', 'tags', 'search', 'archive', 'url']);
 
   const repositories = createDemoRepositories({ storage: (() => { const store = new Map(); return { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) }; })() });
@@ -94,13 +99,39 @@ export async function runAdminJoomlaFormsTests() {
   doc.inputs.set('targetCategory', element({ value: category.alias }));
   await doc.form.dispatch('submit');
   assert.equal((await service.menu.get(typed.id)).path, `/category/${category.alias}?layout=list`);
+  // Ordem por item de menu no formulário: articleOrder entra no path e não é gravado como campo.
+  await app.router.navigate(`#/menu/${typed.id}`);
+  doc.inputs.set('published', element({ value: 'Published' }));
+  doc.inputs.set('menuType', element({ value: 'category-list' }));
+  doc.inputs.set('targetCategory', element({ value: category.alias }));
+  doc.inputs.set('articleOrder', element({ value: 'publishUp-asc' }));
+  await doc.form.dispatch('submit');
+  const ordered = await service.menu.get(typed.id);
+  assert.equal(ordered.path, `/category/${category.alias}?layout=list&orderBy=publishUp-asc`);
+  assert.equal('articleOrder' in ordered, false, 'articleOrder nunca é persistido como campo do registro');
+  assert.equal(ordered.articleOrder, undefined);
   await app.router.navigate(`#/menu/${typed.id}`);
   doc.inputs.set('published', element({ value: 'Published' }));
   doc.inputs.set('menuType', element({ value: 'article' }));
   doc.inputs.set('targetArticle', element({ value: '' }));
   await doc.form.dispatch('submit');
   assert.match(doc.status.textContent, /Escolha o destino/);
-  assert.equal((await service.menu.get(typed.id)).path, `/category/${category.alias}?layout=list`, 'sem alvo nada é gravado');
+  assert.equal((await service.menu.get(typed.id)).path, `/category/${category.alias}?layout=list&orderBy=publishUp-asc`, 'sem alvo nada é gravado');
+
+  // 2b. Ordem dos artigos: opções e rótulos do select vêm das opções de orderBy de com_content.
+  {
+    const { articleOrderOptions, ARTICLE_ORDER_KEYS } = await import('../src/administrator/components/com_menus/src/Model/menu-item.js');
+    const { COMPONENT_OPTIONS: CONTENT_OPTIONS } = await import('../src/libraries/minijoomla/application/component-options.js');
+    const contentOrderBy = CONTENT_OPTIONS.find((component) => component.key === 'content').params.find((param) => param.name === 'orderBy');
+    assert.deepEqual(articleOrderOptions(), contentOrderBy.options.map(({ value, label }) => ({ value, label })));
+    assert.deepEqual(articleOrderOptions().map((option) => option.label), ['Mais recentes primeiro', 'Mais antigos primeiro', 'Título (A-Z)']);
+    assert.deepEqual([...ARTICLE_ORDER_KEYS], ['publishUp-desc', 'publishUp-asc', 'title-asc']);
+    // O formulário do item de menu renderiza o campo "Ordem dos artigos" com a opção padrão do site.
+    await app.router.navigate(`#/menu/${typed.id}`);
+    assert.match(doc.documentRef.body.innerHTML, /name="articleOrder"/);
+    assert.match(doc.documentRef.body.innerHTML, /Padrão do site \(Opções dos componentes\)/);
+    assert.match(doc.documentRef.body.innerHTML, /Ordem dos artigos/);
+  }
 
   // 3. Formulário de artigo: abas, metadados editáveis, informações somente leitura.
   const html = renderArticleAdminForm({ formId: 'articles', fields: ARTICLE_FIELDS, values: { id: 7, title: 'T', alias: 't', created: '2026-01-02T03:04:05Z', modified: 'x<b>', attribsJson: '{"images":{"image_intro":"/uploads/a.png"}}' }, layout: ARTICLE_EDITOR_LAYOUT, imageUpload: true });

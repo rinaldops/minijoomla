@@ -180,6 +180,7 @@ export const MENU_FIELDS = [
   { name: 'title', label: 'Título', type: 'text', required: true },
   { name: 'menuType', label: 'Tipo de item de menu', type: 'select', required: true },
   { name: 'targetCategory', label: 'Categoria', type: 'select', relation: 'categories', valueField: 'alias', labelField: 'title', emptyOptionLabel: '— selecione —' },
+  { name: 'articleOrder', label: 'Ordem dos artigos', type: 'select', emptyOptionLabel: 'Padrão do site (Opções dos componentes)' },
   { name: 'targetArticle', label: 'Artigo', type: 'select', relation: 'articles', valueField: 'alias', labelField: 'title', emptyOptionLabel: '— selecione —' },
   { name: 'targetTag', label: 'Tag', type: 'select', relation: 'tags', valueField: 'name', labelField: 'name', emptyOptionLabel: '— selecione —' },
   { name: 'targetUrl', label: 'URL externa (http:// ou https://)', type: 'text' },

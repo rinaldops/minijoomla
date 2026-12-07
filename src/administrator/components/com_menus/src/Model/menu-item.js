@@ -6,6 +6,15 @@
  * "custom" e são preservados byte a byte.
  */
 import { ValidationError } from '../../../../../libraries/minijoomla/core/contracts.js';
+import { findComponentOptions } from '../../../../../libraries/minijoomla/application/component-options.js';
+
+export const ARTICLE_ORDER_KEYS = Object.freeze(['publishUp-desc', 'publishUp-asc', 'title-asc']);
+
+/** Rotulagem canônica da ordem por item de menu, derivada das opções reais de `com_content` (orderBy). */
+export function articleOrderOptions() {
+  const options = findComponentOptions('content').params.find((param) => param.name === 'orderBy').options;
+  return ARTICLE_ORDER_KEYS.map((key) => ({ value: key, ...(options.find((option) => option.value === key) ?? {}) }));
+}
 
 export const MENU_TYPES = Object.freeze([
   { key: 'home', label: 'Início (página inicial)' },
@@ -22,25 +31,38 @@ export const MENU_TYPES = Object.freeze([
 const SIMPLE = { home: '/', tags: '/tags', search: '/search', archive: '/archive' };
 const segment = (value) => encodeURIComponent(String(value ?? '').trim());
 
-/** Gera o caminho a partir de { type, category, article, tag, url }; null quando falta o alvo. */
-export function buildMenuPath({ type, category, article, tag, url } = {}) {
+/** Gera o caminho a partir de { type, category, article, tag, url, articleOrder }; null quando falta o alvo. */
+export function buildMenuPath({ type, category, article, tag, url, articleOrder } = {}) {
+  const order = ARTICLE_ORDER_KEYS.includes(articleOrder) ? `?orderBy=${articleOrder}` : '';
   if (Object.hasOwn(SIMPLE, type)) return SIMPLE[type];
-  if (type === 'category-blog' && category) return `/category/${segment(category)}`;
-  if (type === 'category-list' && category) return `/category/${segment(category)}?layout=list`;
+  if (type === 'category-blog' && category) return `/category/${segment(category)}${order ? `?orderBy=${articleOrder}` : ''}`;
+  if (type === 'category-list' && category) return `/category/${segment(category)}?layout=list${order ? `&orderBy=${articleOrder}` : ''}`;
   if (type === 'article' && article) return `/article/${segment(article)}`;
   if (type === 'tag' && tag) return `/tag/${segment(tag)}`;
   if (type === 'url' && /^https?:\/\/[^\s]+$/i.test(String(url ?? '').trim())) return String(url).trim();
   return null;
 }
 
-/** Inverso de buildMenuPath: { type, category, article, tag, url }; type 'custom' quando não reconhecido. */
+/** Inverso de buildMenuPath: { type, category, article, tag, url, articleOrder }; type 'custom' quando não reconhecido. */
 export function parseMenuPath(path) {
   const text = String(path ?? '');
   const simple = Object.entries(SIMPLE).find(([, value]) => value === text);
   if (simple) return { type: simple[0] };
   const decode = (value) => { try { return decodeURIComponent(value); } catch { return null; } };
-  let match = text.match(/^\/category\/([^/?#]+)(\?layout=list)?$/);
-  if (match && decode(match[1]) !== null) return { type: match[2] ? 'category-list' : 'category-blog', category: decode(match[1]) };
+  let match = text.match(/^\/category\/([^/?#]+)(\?.*)?$/);
+  if (match && decode(match[1]) !== null) {
+    const query = new URLSearchParams((match[2] ?? '').replace(/^\?/, ''));
+    const layout = query.get('layout');
+    const order = query.get('orderBy');
+    const isList = layout === 'list';
+    if ([...query.keys()].every((key) => key === 'layout' || key === 'orderBy') && (layout === null || isList) && (order === null || ARTICLE_ORDER_KEYS.includes(order)) && query.getAll('layout').length <= 1 && query.getAll('orderBy').length <= 1) {
+      const parsed = { type: isList ? 'category-list' : 'category-blog', category: decode(match[1]) };
+      if (order) parsed.articleOrder = order;
+      // Só reconhece quando o caminho é exatamente o que buildMenuPath geraria; o resto é preservado como custom.
+      if (buildMenuPath({ type: parsed.type, category: parsed.category, articleOrder: parsed.articleOrder }) === text) return parsed;
+    }
+    return { type: 'custom' };
+  }
   match = text.match(/^\/article\/([^/?#]+)$/);
   if (match && decode(match[1]) !== null) return { type: 'article', article: decode(match[1]) };
   match = text.match(/^\/tag\/([^/?#]+)$/);
@@ -52,7 +74,7 @@ export function parseMenuPath(path) {
 export function toMenuFormValues(record = {}) {
   const parsed = parseMenuPath(record.path ?? '/category/noticias');
   const type = record.path === undefined ? 'category-blog' : parsed.type;
-  return { ...record, menuType: type, targetCategory: parsed.category ?? '', targetArticle: parsed.article ?? '', targetTag: parsed.tag ?? '', targetUrl: parsed.url ?? '' };
+  return { ...record, menuType: type, targetCategory: parsed.category ?? '', targetArticle: parsed.article ?? '', targetTag: parsed.tag ?? '', targetUrl: parsed.url ?? '', articleOrder: parsed.articleOrder ?? '' };
 }
 
 export function menuTypeOptions(values) {
@@ -62,8 +84,9 @@ export function menuTypeOptions(values) {
 }
 
 export function prepareMenuFormValues(rawValues, record = {}) {
-  const { menuType, targetCategory, targetArticle, targetTag, targetUrl, ...input } = rawValues;
-  const path = menuType === 'custom' ? record.path : buildMenuPath({ type: menuType, category: targetCategory, article: targetArticle, tag: targetTag, url: targetUrl });
+  const { menuType, targetCategory, targetArticle, targetTag, targetUrl, articleOrder, ...input } = rawValues;
+  if (articleOrder !== undefined && articleOrder !== '' && !ARTICLE_ORDER_KEYS.includes(articleOrder)) throw new ValidationError('Ordem dos artigos inválida.');
+  const path = menuType === 'custom' ? record.path : buildMenuPath({ type: menuType, category: targetCategory, article: targetArticle, tag: targetTag, url: targetUrl, articleOrder });
   if (!path) throw new ValidationError('Escolha o destino do item de menu (categoria, artigo, tag ou URL http/https).');
   return { ...input, path };
 }

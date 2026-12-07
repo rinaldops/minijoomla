@@ -382,6 +382,14 @@ A adoção e os limites por módulo estão em [Extensões](EXTENSOES.md).
 - Port `listArticles` usa busca `exact` por padrão; `ContentService` usa `all`. `all` exige todos os termos, `any` algum e `exact` frase contígua. Normalização NFC e whitespace, sem interpretar termos como regex. Aliases de rota `orderBy`, `dir`, `searchPhrases` preservam links; não viram campos arbitrários do port. Precedência rota válida → salvo → padrão, sem persistir defaults apenas apresentados no formulário.
 - Menu usa `id`/`parentId`. Adapter SharePoint remove itens não publicados e seus descendentes; mantém órfãos e limita ciclos para não travar a travessia.
 
+## Ordem dos artigos por item de menu (0.17.35)
+
+- O formulário de item de menu de categoria (`category-blog` e `category-list`) expõe **"Ordem dos artigos"**. A escolha é gravada **somente dentro do `path` do item**, como `orderBy`, que o site público já respeita. Não há coluna nova, campo novo no registro nem mudança no SharePoint.
+- Caminho canônico (`buildMenuPath`): blog → `/category/<seg>`; blog com ordem válida → `/category/<seg>?orderBy=<key>`; lista → `/category/<seg>?layout=list`; lista com ordem válida → `/category/<seg>?layout=list&orderBy=<key>`. A ordem `layout` → `orderBy` é fixa. Chaves válidas: `publishUp-desc`, `publishUp-asc`, `title-asc` (`ARTICLE_ORDER_KEYS`).
+- `parseMenuPath` reconhece `/category/...` com query apenas quando ela é exatamente a canônica: `layout=list` (uma vez) e/ou `orderBy` em `ARTICLE_ORDER_KEYS` (uma vez), sem chaves extras. Todo caminho não canônico (ex.: `?orderBy=publishUp-asc&layout=list`, `?layout=list&orderBy=title-asc&x=1`, `?layout=grid`) vira `{ type: 'custom' }` e é **preservado byte a byte**.
+- `articleOrder` vazio, ausente ou fora das chaves válidas gera caminho **sem** `orderBy`; os demais tipos de item de menu (artigo, tag, URL etc.) ignoram a ordem. `prepareMenuFormValues` recusa valor inválido (`ValidationError`) e nunca devolve a chave `articleOrder` — só os campos de entrada e o `path`.
+- **Padrão do site:** com o campo vazio, vale o `orderBy` de "Opções dos componentes" (com_content). Links de outros lugares para a categoria — cards da home, links de subcategoria — não carregam `orderBy`; usam a ordem padrão do site. O limite é o do item de menu: um item com `?orderBy=...` continua destacado no menu, pois `menuPathKey` descarta a query (exceto `layout=list`).
+
 ## Plugins: captura, registro e persistência
 
 - `captureSaveOperation` captura handlers e parâmetros de `beforeSave` e `afterSave` antes da operação; lifecycle é serializado. Guarda síncrona é verificada antes de persistir; valor inválido ou Promise de guarda customizada é recusado. Observer recebe cópias e seu retorno não altera o snapshot; falha de observer/readback não mascara o resultado primário do save.
