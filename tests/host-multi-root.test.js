@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createMountWindow, createSharedExtensionsReader } from '../host-adapters/modern-script-editor/roots-window.js';
+import { createMountWindow, createSharedExtensionsReader, disableSpaInterception } from '../host-adapters/modern-script-editor/roots-window.js';
 
 function documentDouble() {
   const links = [];
@@ -161,7 +161,101 @@ export async function runHostMultiRootTests() {
     assert.throws(() => createSharedExtensionsReader({}), TypeError, 'read function is required');
   }
 
-  console.log('ok - roots window mounts every site root once, delivers late roots, keeps admin unique and isolates per-root failures; header and footer share one extensions read');
+  // 0.17.34: links para OUTRO documento recebem data-interception="off" (o
+  // SharePoint deixa de fazer navegação SPA, que deixava as raízes da página
+  // nova sem montar); links do próprio documento ficam como estão.
+  {
+    const anchor = (href, attributes = {}) => {
+      const stored = new Map(Object.entries({ href, ...attributes }));
+      return { nodeType: 1, matches: (selector) => selector === 'a' || (selector === 'a[href]' && stored.has('href')), querySelectorAll: () => [],
+        getAttribute: (name) => stored.has(name) ? stored.get(name) : null, hasAttribute: (name) => stored.has(name),
+        setAttribute: (name, value) => { stored.set(name, value); }, removeAttribute: (name) => { stored.delete(name); } };
+    };
+    const locationRef = new URL('https://tenant.example/teams/site/SitePages/NossoTime.aspx?v=1#topo');
+    const links = {
+      home: anchor('/teams/site/SitePages/Default.aspx#/'),
+      route: anchor('https://tenant.example/teams/site/SitePages/Default.aspx#/article/institucional'),
+      absolute: anchor('https://tenant.example/teams/site/SitePages/Outra.aspx'),
+      samePage: anchor('/teams/site/sitepages/nossotime.aspx#/x'),
+      samePageReload: anchor('https://tenant.example/teams/site/SitePages/NossoTime.aspx'),
+      hashOnly: anchor('#/article/x'),
+      mail: anchor('mailto:alguem@example.invalid'),
+      explicit: anchor('/teams/site/SitePages/Default.aspx', { 'data-interception': 'on' })
+    };
+    let callback = null;
+    const observed = [];
+    class FakeObserver { constructor(fn) { callback = fn; } observe(target, options) { observed.push([target, options]); } disconnect() { callback = null; } }
+    const root = { nodeType: 1, matches: () => false, querySelectorAll: () => Object.values(links) };
+    const dispose = disableSpaInterception({ root, locationRef, MutationObserverRef: FakeObserver });
+    const flag = (name) => links[name].getAttribute('data-interception');
+    assert.equal(flag('home'), 'off', 'home link on another page does a full load');
+    assert.equal(flag('route'), 'off', 'absolute route link to Default.aspx does a full load');
+    assert.equal(flag('absolute'), 'off', 'absolute link to another page does a full load');
+    assert.equal(flag('samePage'), null, 'same document with hash (case-insensitive path) keeps the hash behavior');
+    assert.equal(flag('samePageReload'), 'off', 'same page without hash (current menu item) reloads fully');
+    assert.equal(flag('hashOnly'), null, 'hash-only link keeps the hash router');
+    assert.equal(flag('mail'), null, 'non-http links are left alone');
+    assert.equal(flag('explicit'), 'on', 'an explicit data-interception is respected');
+    assert.deepEqual(observed[0][1], { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] }, 'observer limited to the root subtree and href changes');
+    // Link renderizado depois (troca de rota/conteúdo) e href alterado.
+    const late = anchor('/teams/site/SitePages/Default.aspx#/article/late');
+    const changed = anchor('#/local');
+    callback([{ type: 'childList', addedNodes: [late] }]);
+    assert.equal(late.getAttribute('data-interception'), 'off', 'late link is marked');
+    changed.setAttribute('href', '/teams/site/SitePages/Default.aspx#/');
+    callback([{ type: 'attributes', target: changed, addedNodes: [] }]);
+    assert.equal(changed.getAttribute('data-interception'), 'off', 'href changed to another page is marked');
+    // NOSSO-TIME-04, achado 2: href que passa de outro documento para hash
+    // local perde a marca automática; a marca explícita do autor fica.
+    changed.setAttribute('href', 'https://tenant.example/teams/site/SitePages/NossoTime.aspx#/article/a');
+    callback([{ type: 'attributes', target: changed, addedNodes: [] }]);
+    assert.equal(changed.getAttribute('data-interception'), null, 'own mark removed when the href becomes a local hash');
+    changed.setAttribute('href', '/teams/site/SitePages/Default.aspx');
+    callback([{ type: 'attributes', target: changed, addedNodes: [] }]);
+    assert.equal(changed.getAttribute('data-interception'), 'off', 'marked again when it points to another page');
+    changed.removeAttribute('href');
+    callback([{ type: 'attributes', target: changed, addedNodes: [] }]);
+    assert.equal(changed.getAttribute('data-interception'), null, 'own mark removed when the href is removed');
+    links.explicit.setAttribute('href', '#/local');
+    callback([{ type: 'attributes', target: links.explicit, addedNodes: [] }]);
+    assert.equal(flag('explicit'), 'on', 'author mark is never removed');
+    // NOSSO-TIME-05: o autor sobrescreve a marca automática com "on"; ao virar
+    // hash local e depois outro documento, o "on" do autor fica.
+    const overridden = anchor('/teams/site/SitePages/Default.aspx');
+    callback([{ type: 'childList', addedNodes: [overridden] }]);
+    assert.equal(overridden.getAttribute('data-interception'), 'off', 'automatic mark applied first');
+    overridden.setAttribute('data-interception', 'on');
+    overridden.setAttribute('href', '#/local');
+    callback([{ type: 'attributes', target: overridden, addedNodes: [] }]);
+    assert.equal(overridden.getAttribute('data-interception'), 'on', 'author override survives a local hash');
+    overridden.setAttribute('href', '/teams/site/SitePages/Outra.aspx');
+    callback([{ type: 'attributes', target: overridden, addedNodes: [] }]);
+    assert.equal(overridden.getAttribute('data-interception'), 'on', 'author override survives another page');
+    dispose();
+    assert.equal(callback, null, 'dispose disconnects the observer');
+    assert.doesNotThrow(() => disableSpaInterception({ root: null }), 'no root is a no-op');
+
+    // Achado 1: escape inválido no href não aborta a montagem nem os demais links.
+    const broken = anchor('/teams/site/SitePages/50%.aspx');
+    const afterBroken = anchor('/teams/site/SitePages/Default.aspx#/');
+    const throwing = { nodeType: 1, matches: () => false, getAttribute: () => { throw new Error('x'); }, hasAttribute: () => false };
+    const brokenRoot = { nodeType: 1, matches: () => false, querySelectorAll: () => [throwing, broken, afterBroken] };
+    assert.doesNotThrow(() => disableSpaInterception({ root: brokenRoot, locationRef, MutationObserverRef: undefined }), 'invalid escape never aborts the mount');
+    assert.equal(broken.getAttribute('data-interception'), 'off', 'invalid escape on another page is still classified');
+    assert.equal(afterBroken.getAttribute('data-interception'), 'off', 'links after a broken one are still processed');
+
+    // Demais regras: outra origem com o mesmo caminho, a própria Default.aspx
+    // absoluta com hash e ausência de MutationObserver.
+    const onDefault = new URL('https://tenant.example/teams/site/SitePages/Default.aspx#/');
+    const otherOrigin = anchor('https://other.example/teams/site/SitePages/Default.aspx#/');
+    const selfRoute = anchor('https://TENANT.example/teams/site/sitepages/default.aspx#/article/a');
+    const plainRoot = { nodeType: 1, matches: () => false, querySelectorAll: () => [otherOrigin, selfRoute] };
+    assert.equal(typeof disableSpaInterception({ root: plainRoot, locationRef: onDefault, MutationObserverRef: undefined }), 'function', 'without observer it still returns a dispose');
+    assert.equal(otherOrigin.getAttribute('data-interception'), 'off', 'same path on another origin is another document');
+    assert.equal(selfRoute.getAttribute('data-interception'), null, 'absolute route of the current Default.aspx keeps the hash router');
+  }
+
+  console.log('ok - roots window mounts every site root once, delivers late roots, keeps admin unique and isolates per-root failures; header and footer share one extensions read; cross-document links skip SharePoint SPA interception');
 }
 
 if (process.argv[1] && new URL(`file://${process.argv[1].replace(/\\/g, '/')}`).href === new URL(import.meta.url).href) {

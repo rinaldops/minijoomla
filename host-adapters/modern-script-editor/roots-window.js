@@ -84,6 +84,73 @@ export function createMountWindow({
 }
 
 /*
+ * Navegação SPA do SharePoint: num clique para outra página moderna do mesmo
+ * site, o SharePoint troca o conteúdo sem recarregar a página. O host.js já
+ * carregado não reexecuta e as raízes da página nova ficam sem montar (só um
+ * F5 resolve). Os links desta raiz que levam a OUTRO documento recebem
+ * data-interception="off", a saída documentada do SharePoint, e passam a
+ * fazer carga completa. Links do próprio documento com hash (#/rota) ficam
+ * como estão; o próprio caminho sem hash (ex.: o item corrente do menu na
+ * página híbrida) também recebe a marca.
+ * Um MutationObserver limitado à raiz cobre os links renderizados depois.
+ */
+export function disableSpaInterception({
+  root,
+  locationRef = globalThis.location,
+  MutationObserverRef = globalThis?.MutationObserver
+} = {}) {
+  if (!root?.querySelectorAll) return () => {};
+  // Caminhos comparados já normalizados pelo URL (sem decode, que lança com
+  // escape inválido) e sem diferenciar maiúsculas.
+  let current = null;
+  try { current = new URL(locationRef?.href); } catch { /* sem location: tudo é outro documento */ }
+  const samePath = (url) => current !== null && url.origin === current.origin
+    && url.pathname.toLowerCase() === current.pathname.toLowerCase();
+  // Marcas criadas por esta função: só elas são removidas quando o href passa a
+  // ser local; um data-interception escrito pelo autor nunca é tocado.
+  const ours = new WeakSet();
+  const crossDocument = (href) => {
+    let url;
+    try { url = new URL(href, current?.href); } catch { return false; }
+    // Mesmo documento com hash (#/rota) é navegação interna e fica como está; o
+    // mesmo caminho SEM hash recarrega a página e também precisa da marca.
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !(samePath(url) && url.hash);
+  };
+  const markAnchor = (anchor) => {
+    try {
+      const href = anchor.getAttribute?.('href');
+      const wanted = href ? crossDocument(href) : false;
+      if (ours.has(anchor)) {
+        // O autor sobrescreveu a nossa marca: a partir daí ela é dele e fica.
+        if (anchor.getAttribute?.('data-interception') !== 'off') { ours.delete(anchor); return; }
+        if (!wanted) { anchor.removeAttribute?.('data-interception'); ours.delete(anchor); }
+        return;
+      }
+      if (wanted && !anchor.hasAttribute?.('data-interception')) {
+        anchor.setAttribute('data-interception', 'off');
+        ours.add(anchor);
+      }
+    } catch { /* um link problemático nunca impede a montagem nem os demais links */ }
+  };
+  const mark = (node) => {
+    if (node?.nodeType !== undefined && node.nodeType !== 1) return;
+    if (node.matches?.('a[href]')) markAnchor(node);
+    for (const anchor of node.querySelectorAll?.('a[href]') ?? []) markAnchor(anchor);
+  };
+  mark(root);
+  if (typeof MutationObserverRef !== 'function') return () => {};
+  const observer = new MutationObserverRef((records) => {
+    for (const record of records) {
+      // href alterado ou removido: reclassifica o próprio <a> (com ou sem href).
+      if (record.type === 'attributes' && record.target?.matches?.('a')) markAnchor(record.target);
+      for (const node of record.addedNodes ?? []) mark(node);
+    }
+  });
+  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+  return () => observer.disconnect();
+}
+
+/*
  * Leitura das extensões instaladas: uma vez por página e compartilhada por
  * todas as raízes (site full/header/footer e painel). O escopo header também
  * resolve módulos atribuídos às posições de cabeçalho, então recebe a leitura

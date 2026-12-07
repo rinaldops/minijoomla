@@ -25,6 +25,24 @@ uma vez por página e compartilhada por todas as raízes — inclusive as de esc
 cabeçalho. A raiz do painel
 (`[data-minijoomla-admin-root]`) continua única e com o comportamento atual.
 
+Desde 0.17.34, em cada raiz (site e painel), o host marca com
+`data-interception="off"` os links `http(s)` para **outro documento**: outra
+página `.aspx`, inclusive `Default.aspx#/rota` vista de uma página híbrida. Um
+`MutationObserver` limitado à raiz cobre os links renderizados depois.
+
+Sem essa marca, o SharePoint faz navegação SPA entre páginas modernas do mesmo
+site. O `host.js`, já carregado, não reexecuta e as raízes da página nova ficam
+sem montar, até um F5. Os links do próprio documento com hash (`#/rota`, ou o
+mesmo caminho com hash) ficam sem marca e seguem o roteador por hash. Já o
+mesmo caminho sem hash, como o item corrente do menu na página híbrida, recebe a
+marca. Um `data-interception` explícito no link é respeitado.
+
+Quando o `href` muda para um hash local ou é removido, a marca é retirada, mas só
+se tiver sido criada pelo host e ainda tiver o valor `off`. Se o autor trocar o
+valor, a marca passa a ser dele e o host não a toca mais. Um link que não dá para interpretar, como um
+`href` com escape inválido, nunca aborta a montagem nem impede o processamento
+dos demais.
+
 `home-url` é opcional do ponto de vista de tolerância (sua ausência nunca bloqueia
 a página), mas obrigatório para links completos ao site em uma página híbrida.
 Deve ser server-relative, começar com `/`, não começar com `//`, não conter

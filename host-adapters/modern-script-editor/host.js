@@ -6,7 +6,7 @@
  */
 import { resolveInstallationContext } from './installation-context.js';
 import { prepareMseLayout } from './mse-layout.js';
-import { createMountWindow, createSharedExtensionsReader } from './roots-window.js';
+import { createMountWindow, createSharedExtensionsReader, disableSpaInterception } from './roots-window.js';
 import { createInstallationPreflight } from './installation-preflight.js';
 const PRECONFIGURED = /* MINIJOOMLA_CONFIG */ null;
 // Generic copied package has null; deployment may inject one explicit object.
@@ -271,6 +271,9 @@ async function mountRoot(root) {
   let layoutController = null;
   try {
     if (!root) throw new TypeError('Contêiner do MINIJOOMLA ausente.');
+    // Links para outras páginas fazem carga completa: na navegação SPA do
+    // SharePoint as raízes da página nova não seriam montadas.
+    disableSpaInterception({ root });
     layoutController = await prepareMseLayout({ root, documentRef: document });
     if (layoutController) { layoutControllers.push(layoutController); globalThis.addEventListener?.('pagehide', disposeLayouts, { once: true }); }
     if (!CONFIG.lists) {
