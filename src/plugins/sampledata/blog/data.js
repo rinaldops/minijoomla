@@ -441,7 +441,7 @@ export const JOOMLA_BLOG_DATA = {
         "key": "category-list",
         "values": {
           "title": "Category List",
-          "path": "/category/blog?layout=list",
+          "path": "/category/blog?articleList=table",
           "published": "Published",
           "ordering": 5
         },

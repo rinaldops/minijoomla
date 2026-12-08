@@ -24,8 +24,9 @@ export function filterFieldOptions() {
   return FILTER_FIELD_KEYS.map((key) => ({ value: key, label: FILTER_FIELD_LABELS[key] }));
 }
 
-export const ARTICLE_LIST_KEYS = Object.freeze(['show']);
-const ARTICLE_LIST_LABELS = Object.freeze({ show: 'Mostrar' });
+// Lista de artigos (0.17.39): formato Blog ou Tabela escolhido por item de menu; '' é Nenhum.
+export const ARTICLE_LIST_KEYS = Object.freeze(['blog', 'table']);
+const ARTICLE_LIST_LABELS = Object.freeze({ blog: 'Blog', table: 'Tabela' });
 
 /** Rotulagem canônica da lista de artigos por item de menu, no mesmo estilo de filterFieldOptions. */
 export function articleListOptions() {
@@ -34,8 +35,7 @@ export function articleListOptions() {
 
 export const MENU_TYPES = Object.freeze([
   { key: 'home', label: 'Início (página inicial)' },
-  { key: 'category-blog', label: 'Categoria — blog', target: 'category' },
-  { key: 'category-list', label: 'Categoria — lista', target: 'category' },
+  { key: 'category', label: 'Categoria', target: 'category' },
   { key: 'article', label: 'Artigo', target: 'article' },
   { key: 'tag', label: 'Tag', target: 'tag' },
   { key: 'tags', label: 'Lista de tags' },
@@ -49,15 +49,35 @@ const segment = (value) => encodeURIComponent(String(value ?? '').trim());
 
 /** Gera o caminho a partir de { type, category, article, tag, url, articleOrder, articleList, filterField }; null quando falta o alvo. */
 export function buildMenuPath({ type, category, article, tag, url, articleOrder, articleList, filterField } = {}) {
-  const order = ARTICLE_ORDER_KEYS.includes(articleOrder) ? `?orderBy=${articleOrder}` : '';
-  const listExtras = `${articleList === 'show' ? '&articleList=show' : ''}${filterField === 'show' ? '&filterField=show' : ''}`;
   if (Object.hasOwn(SIMPLE, type)) return SIMPLE[type];
-  if (type === 'category-blog' && category) return `/category/${segment(category)}${order ? `?orderBy=${articleOrder}` : ''}`;
-  if (type === 'category-list' && category) return `/category/${segment(category)}?layout=list${order ? `&orderBy=${articleOrder}` : ''}${listExtras}`;
+  if (type === 'category' && category) {
+    // Sem layout; parâmetros sempre nessa ordem: orderBy, articleList, filterField (0.17.39).
+    const extras = [ARTICLE_ORDER_KEYS.includes(articleOrder) ? `orderBy=${articleOrder}` : '', (articleList === 'blog' || articleList === 'table') ? `articleList=${articleList}` : '', filterField === 'show' ? 'filterField=show' : ''].filter(Boolean);
+    return `/category/${segment(category)}${extras.length ? `?${extras.join('&')}` : ''}`;
+  }
   if (type === 'article' && article) return `/article/${segment(article)}`;
   if (type === 'tag' && tag) return `/tag/${segment(tag)}`;
   if (type === 'url' && /^https?:\/\/[^\s]+$/i.test(String(url ?? '').trim())) return String(url).trim();
   return null;
+}
+
+/*
+ * Legado 0.17.36/0.17.37: `/category/<seg>?layout=list[&orderBy=<key>][&articleList=show][&filterField=show|hide]`,
+ * forma EXATA (chaves únicas, nessa ordem). `articleList=show` vira `table`, sem ele `''`;
+ * `filterField=show` vira `show` e `filterField=hide` (0.17.36) vira `''`.
+ */
+function parseLegacyCategoryList(text, alias) {
+  if (!/^\/category\/[^/?#]+\?layout=list(&orderBy=[^&]+)?(&articleList=show)?(&filterField=(show|hide))?$/.test(text)) return null;
+  const query = new URLSearchParams(text.slice(text.indexOf('?') + 1));
+  const order = query.get('orderBy');
+  if (order !== null && !ARTICLE_ORDER_KEYS.includes(order)) return null;
+  const legacyList = query.get('articleList');
+  const legacyFilter = query.get('filterField');
+  return {
+    type: 'category', category: alias, ...(order ? { articleOrder: order } : {}),
+    articleList: legacyList === 'show' ? 'table' : '',
+    filterField: legacyFilter === 'show' ? 'show' : ''
+  };
 }
 
 /** Inverso de buildMenuPath: { type, category, article, tag, url, articleOrder, articleList, filterField }; type 'custom' quando não reconhecido. */
@@ -68,31 +88,27 @@ export function parseMenuPath(path) {
   const decode = (value) => { try { return decodeURIComponent(value); } catch { return null; } };
   let match = text.match(/^\/category\/([^/?#]+)(\?.*)?$/);
   if (match && decode(match[1]) !== null) {
-    const query = new URLSearchParams((match[2] ?? '').replace(/^\?/, ''));
-    const layout = query.get('layout');
-    const order = query.get('orderBy');
-    const articleList = query.get('articleList');
-    const filter = query.get('filterField');
-    const isList = layout === 'list';
-    // Legado 0.17.36: sufixo exato "&filterField=hide" (uma vez, só em lista) sobre o caminho canônico é
-    // lido como o padrão da 0.17.37 (oculto) e sai canônico ao salvar, sem o sufixo.
-    const filterCount = query.getAll('filterField').length;
-    const legacy = isList && filterCount === 1 && filter === 'hide' && articleList === null && text.endsWith('&filterField=hide');
-    const extraKeys = [...query.keys()].every((key) => key === 'layout' || key === 'orderBy' || key === 'articleList' || key === 'filterField');
-    const filterValue = !legacy && filter === 'show' && isList ? 'show' : null;
-    if (extraKeys && !legacy && (layout === null || isList) && (order === null || ARTICLE_ORDER_KEYS.includes(order)) && (articleList === null || (articleList === 'show' && isList)) && (filterValue === null || filterValue === 'show') && query.getAll('layout').length <= 1 && query.getAll('orderBy').length <= 1 && query.getAll('articleList').length <= 1 && filterCount <= 1) {
-      const parsed = { type: isList ? 'category-list' : 'category-blog', category: decode(match[1]) };
-      if (order) parsed.articleOrder = order;
-      if (articleList) parsed.articleList = articleList;
-      if (filterValue) parsed.filterField = filterValue;
-      // Só reconhece quando o caminho é exatamente o que buildMenuPath geraria; o resto é preservado como custom.
-      if (buildMenuPath({ type: parsed.type, category: parsed.category, articleOrder: parsed.articleOrder, articleList: parsed.articleList, filterField: parsed.filterField }) === text) return parsed;
+    const alias = decode(match[1]);
+    if (!match[2]) return { type: 'category', category: alias };
+    // forma canônica nova: só quando o caminho é exatamente o que buildMenuPath geraria; o resto segue adiante.
+    if (new URLSearchParams(match[2].replace(/^\?/, '')).get('layout') !== 'list') {
+      const query = new URLSearchParams(match[2].replace(/^\?/, ''));
+      const keys = [...query.keys()];
+      const unique = keys.every((key, index) => keys.indexOf(key) === index);
+      if (unique && keys.every((key) => ['orderBy', 'articleList', 'filterField'].includes(key))) {
+        const order = query.get('orderBy');
+        const articleList = query.get('articleList');
+        const filter = query.get('filterField');
+        if ((order === null || ARTICLE_ORDER_KEYS.includes(order)) && (articleList === null || articleList === 'blog' || articleList === 'table') && (filter === null || filter === 'show')) {
+          const parsed = { type: 'category', category: alias, ...(order ? { articleOrder: order } : {}) };
+          if (articleList) parsed.articleList = articleList;
+          if (filter) parsed.filterField = filter;
+          if (buildMenuPath({ ...parsed }) === text) return parsed;
+        }
+      }
     }
-    if (legacy) {
-      const stripped = text.slice(0, -'&filterField=hide'.length);
-      const candidate = parseMenuPath(stripped);
-      if (candidate.type === 'category-list') return candidate;
-    }
+    const legacy = parseLegacyCategoryList(text, alias);
+    if (legacy) return legacy;
     return { type: 'custom' };
   }
   match = text.match(/^\/article\/([^/?#]+)$/);
@@ -105,7 +121,7 @@ export function parseMenuPath(path) {
 
 export function toMenuFormValues(record = {}) {
   const parsed = parseMenuPath(record.path ?? '/category/noticias');
-  const type = record.path === undefined ? 'category-blog' : parsed.type;
+  const type = record.path === undefined ? 'category' : parsed.type;
   return { ...record, menuType: type, targetCategory: parsed.category ?? '', targetArticle: parsed.article ?? '', targetTag: parsed.tag ?? '', targetUrl: parsed.url ?? '', articleOrder: parsed.articleOrder ?? '', articleList: parsed.articleList ?? '', filterField: parsed.filterField ?? '' };
 }
 

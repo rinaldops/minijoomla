@@ -143,8 +143,10 @@ export async function runReviewFixesTests() {
     const plugins = [emailcloakPlugin, loadmodulePlugin, pagebreakPlugin];
     const intro = '<p>mail x@y.com {loadposition sidebar} {loadmodule footer}</p><hr class="system-pagebreak" title="T"><p>mais</p>';
     const articles = [article(1, { introtext: intro, featured: true, tags: 'guia' })];
+    // 0.17.39: a lista da categoria vem do item de menu — um item Blog alimenta a rota.
+    const listMenus = [{ id: 1, title: 'Notícias', path: '/category/noticias?articleList=blog', published: 'Published' }];
     for (const [hash, config] of [['#/category/noticias', {}], ['#/', { homeView: 'featured' }], ['#/tag/guia', {}], ['#/archive', {}], ['#/search?q=mail', {}]]) {
-      const html = await renderApp(hash, { articles, plugins, config });
+      const html = await renderApp(hash, { articles, plugins, config, menus: hash === '#/category/noticias' ? listMenus : [] });
       assert.match(html, /article-card/, hash);
       assert.doesNotMatch(html, /x@y\.com/, `${hash}: emailcloak`);
       assert.doesNotMatch(html, /\{load(?:module|position)/, `${hash}: placeholders`);
@@ -164,19 +166,21 @@ export async function runReviewFixesTests() {
     assert.equal(ADMIN_URL_PATTERN.test('https://a.com/x'), true);
   }
 
-  // 9. item de menu em lista distingue-se do item em blog.
+  // 9. (0.17.39) o destaque do item atual compara só a base /category/<alias>: com ou
+  // sem parâmetros no endereço o item da categoria continua o único marcado.
   {
-    const menus = [{ id: 1, title: 'Blog', path: '/category/x', published: true }, { id: 2, title: 'Lista', path: '/category/x?layout=list', published: true }];
-    assert.equal(resolveActiveMenuItemId(menus, '/category/x?layout=list'), 2);
-    assert.equal(resolveActiveMenuItemId(menus, '/category/x'), 1);
-    const tree = renderMenuTree({ menus, activePath: '/category/x?layout=list' });
-    assert.match(tree, /aria-current="page">Lista</);
-    assert.doesNotMatch(tree, /aria-current="page">Blog</);
-    const live = [{ id: 1, title: 'Blog', path: '/category/noticias', published: 'Published' }, { id: 2, title: 'Lista', path: '/category/noticias?layout=list', published: 'Published' }];
-    const html = await renderApp('#/category/noticias?layout=list', { articles: [article(1)], menus: live });
-    assert.match(html, /aria-current="page">Lista</);
-    assert.doesNotMatch(html, /aria-current="page">Blog</);
-    assert.match(await renderApp('#/category/noticias', { articles: [article(1)], menus: live }), /aria-current="page">Blog</);
+    const menus = [{ id: 1, title: 'Blog', path: '/category/x?articleList=blog', published: true }, { id: 2, title: 'Outra', path: '/category/outra?articleList=table', published: true }];
+    assert.equal(resolveActiveMenuItemId(menus, '/category/x'), 1, 'resolveActiveMenuItemId acha o item pelo caminho base');
+    assert.equal(resolveActiveMenuItemId(menus, '/category/x?sort=title&dir=asc'), 1, 'parâmetros de execução no endereço não mudam o item resolvido');
+    const tree = renderMenuTree({ menus, activePath: '/category/x?sort=title&dir=asc' });
+    assert.match(tree, /aria-current="page">Blog</);
+    assert.doesNotMatch(tree, /aria-current="page">Outra</);
+    const live = [{ id: 1, title: 'Blog', path: '/category/noticias?articleList=blog', published: 'Published' }, { id: 2, title: 'Tabela', path: '/category/noticias?articleList=table', published: 'Published' }];
+    const liveHtml = await renderApp('#/category/noticias', { articles: [article(1)], menus: live });
+    // Primeiro item publicado por ordering/id (ambos sem ordering: id menor) segue como configuração.
+    assert.match(liveHtml, /aria-current="page">Blog</, 'o item resolvido segue destacado no menu');
+    const legacy = [{ id: 1, title: 'Blog', path: '/category/noticias', published: 'Published' }, { id: 2, title: 'Lista', path: '/category/noticias?layout=list', published: 'Published' }];
+    assert.match(await renderApp('#/category/noticias', { articles: [article(1)], menus: legacy }), /aria-current="page">Blog</, 'o path exato ganha do legado layout=list');
   }
 
   // 10. módulo articles filtra por categoryAlias, que o adapter SharePoint fornece via contexto.

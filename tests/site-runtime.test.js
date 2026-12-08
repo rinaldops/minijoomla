@@ -707,6 +707,17 @@ export async function runSiteRuntimeTests() {
     menuRepository: pagingRepos.menu
   });
 
+  // 0.17.39: a lista de artigos vem do ITEM DE MENU da categoria — as provas de
+  // paginação abaixo precisam de um item de menu com lista (blog) na categoria
+  // de fixture 'noticias'. O item da demo '/category/noticias' é atualizado
+  // para o novo canônico com lista (a página segue o item de menu).
+  {
+    const rows = (await pagingRepos.menu.findMany()).items;
+    const existing = rows.find((row) => row.path === '/category/noticias');
+    if (existing) await pagingRepos.menu.update(existing.id, { path: '/category/noticias?articleList=blog' }, { etag: existing.etag });
+    else await pagingRepos.menu.create({ title: 'Notícias (blog)', path: '/category/noticias?articleList=blog', published: 'Published' });
+  }
+
   function mainHtmlOf(html) {
     const match = /<main\b[\s\S]*?<\/main>/.exec(html);
     assert.ok(match, 'expected a <main>...</main> region in the rendered html');
@@ -732,21 +743,23 @@ export async function runSiteRuntimeTests() {
   }
 
   // Page 1 (valid) must render the newest items (sorted by publishUp desc).
+  // 0.17.39: os links de paginação levam só page/pageSize (nunmais layout/articleList/filterField).
   const page1 = await renderCategoryMain('#/category/noticias?page=1');
   assert.match(page1, /<nav class="pagination"/);
   assert.match(page1, /<span>Página 1 de 4<\/span>/);
-  assert.match(page1, /<a href="#\/category\/noticias\?page=1" aria-current="page">1<\/a>/);
-  assert.match(page1, /<a href="#\/category\/noticias\?page=2">2<\/a>/);
-  assert.match(page1, /<a href="#\/category\/noticias\?page=3">3<\/a>/);
-  assert.match(page1, /<a href="#\/category\/noticias\?page=4">4<\/a>/);
+  assert.match(page1, /<a href="#\/category\/noticias\?pageSize=2&amp;page=1" aria-current="page">1<\/a>/);
+  assert.match(page1, /<a href="#\/category\/noticias\?pageSize=2&amp;page=2">2<\/a>/);
+  assert.match(page1, /<a href="#\/category\/noticias\?pageSize=2&amp;page=3">3<\/a>/);
+  assert.match(page1, /<a href="#\/category\/noticias\?pageSize=2&amp;page=4">4<\/a>/);
   assert.match(page1, /Paging Entry 5/);
   assert.match(page1, /Paging Entry 4/);
   assert.doesNotMatch(page1, /Paging Entry 1/);
+  assert.doesNotMatch(page1, /layout=list|articleList=|filterField=/, 'links do blog não levam chaves de configuração');
 
   // Page 4 (valid last page) must render only the oldest remaining item.
   const page4 = await renderCategoryMain('#/category/noticias?page=4');
   assert.match(page4, /<span>Página 4 de 4<\/span>/);
-  assert.match(page4, /<a href="#\/category\/noticias\?page=4" aria-current="page">4<\/a>/);
+  assert.match(page4, /<a href="#\/category\/noticias\?pageSize=2&amp;page=4" aria-current="page">4<\/a>/);
   // Initial demo data already has 2 published items; with 5 created above and
   // pageSize=2, the last page contains exactly one item: the oldest demo entry.
   assert.match(page4, /Bem-vindo ao MINIJOOMLA/);
@@ -760,9 +773,9 @@ export async function runSiteRuntimeTests() {
   assert.match(page999, /<nav class="pagination" aria-label="Paginação">/);
   assert.doesNotMatch(page999, /Nenhum artigo encontrado|aria-current|article-card/);
   const recovery = [...page999.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)];
-  assert.deepEqual(recovery.map((match) => match[1]), ['#/category/noticias?page=1', '#/category/noticias?page=4']);
-  assert.match(await renderCategoryMain(recovery[0][1]), /Paging Entry 5/);
-  assert.match(await renderCategoryMain(recovery[1][1]), /Bem-vindo ao MINIJOOMLA/);
+  assert.deepEqual(recovery.map((match) => match[1]), ['#/category/noticias?pageSize=2&amp;page=1', '#/category/noticias?pageSize=2&amp;page=4']);
+  assert.match(await renderCategoryMain(recovery[0][1].replaceAll('&amp;', '&')), /Paging Entry 5/);
+  assert.match(await renderCategoryMain(recovery[1][1].replaceAll('&amp;', '&')), /Bem-vindo ao MINIJOOMLA/);
   assert.doesNotMatch(page999, /Paging Entry 5/);
 
   // Page=0 / negative are normalized to 1 (Math.max(1, ...)) by the adapter.
@@ -773,19 +786,19 @@ export async function runSiteRuntimeTests() {
   assert.match(pageNeg, /<span>Página 1 de 4<\/span>/);
   assert.match(pageNeg, /Paging Entry 5/);
 
-  // Empty category: when the category exists but has no published items, the
-  // page is still 1 and the empty state is rendered.
+  // Empty category: when the category exists but has no published items and TEM
+  // item de menu com lista (blog), the page is still 1 and the empty state is rendered.
   await pagingRepos.categories.create({ title: 'Vazia', alias: 'vazia', description: 'Sem artigos', parentId: null });
+  await pagingRepos.menu.create({ title: 'Vazia (blog)', path: '/category/vazia?articleList=blog', published: 'Published' });
   const emptyCategory = await renderCategoryMain('#/category/vazia?page=2');
   assert.match(emptyCategory, /<h1>Vazia<\/h1>/);
   assert.match(emptyCategory, /Nenhum artigo encontrado\./);
   assert.doesNotMatch(emptyCategory, /<nav class="pagination"/);
   console.log('ok - pagination behavior is exercised end-to-end via createApplication + local SPMIDDLE adapter with deterministic data (page<1 normalized, out-of-range page preserved)');
 
-  // §Ordem por item de menu (0.17.35): orderBy na rota do item de menu é
-  // respeitado pelo runtime público sem nenhuma mudança no runtime. Categoria
-  // dedicada com exatamente 3 artigos de publishUp distintos, para que a
-  // ordem da rota seja observável sem interferência de outras fixture.
+  // §Ordem por item de menu (0.17.35→0.17.39): o orderBy gravado no path do item
+  // de menu é a ordem padrão da PÁGINA da categoria (sem sort/dir na URL). A
+  // tabela agora existe pelo articleList=table do item de menu.
   {
     await pagingRepos.categories.create({ title: 'Ordem', alias: 'ordem', description: 'Categoria da ordem', parentId: null });
     for (let index = 0; index < 3; index += 1) {
@@ -795,8 +808,8 @@ export async function runSiteRuntimeTests() {
         introtext: 'x', fulltext: '', publishUp: `2026-06-0${index + 1}`, tags: ''
       });
     }
-    // Item de menu de lista com ordem explícita no path, como o admin o grava (0.17.35).
-    await pagingRepos.menu.create({ title: 'Lista ordenada', path: '/category/ordem?layout=list&orderBy=publishUp-asc', published: 'Published' });
+    // Item de menu em tabela com ordem explícita no path, como o admin o grava (0.17.39).
+    await pagingRepos.menu.create({ title: 'Lista ordenada', path: '/category/ordem?orderBy=publishUp-asc&articleList=table', published: 'Published' });
     const orderDoc = documentDouble();
     const orderApp = createApplication({
       documentRef: orderDoc, autoStart: false, adapter: pagingAdapter, config: { pageSize: 50 },
@@ -812,34 +825,21 @@ export async function runSiteRuntimeTests() {
       return [...main[0].matchAll(/#\/article\/(ordem-\d+)/g)].map((match) => match[1]);
     };
     try {
-      // Lista do mais antigo ao mais novo e o inverso, respeitando o orderBy da rota.
-      // A partir da 0.17.37 a tabela da lista exige articleList=show (elemento opcional).
-      assert.deepEqual(await orderAliases('#/category/ordem?layout=list&orderBy=publishUp-asc&articleList=show'), ['ordem-1', 'ordem-2', 'ordem-3'], 'orderBy=publishUp-asc lista do mais antigo ao mais novo');
-      assert.deepEqual(await orderAliases('#/category/ordem?layout=list&orderBy=publishUp-desc&articleList=show'), ['ordem-3', 'ordem-2', 'ordem-1'], 'orderBy=publishUp-desc lista o inverso');
-      // O item de menu cujo path é /category/ordem?layout=list&orderBy=publishUp-asc sai marcado
-      // como atual (aria-current) quando a rota é essa mesma.
-      await orderApp.router.navigate('#/category/ordem?layout=list&orderBy=publishUp-asc');
-      assert.match(orderDoc.body.innerHTML, /<a href="#\/category\/ordem\?layout=list&amp;orderBy=publishUp-asc" aria-current="page">Lista ordenada<\/a>/, 'o item de menu com orderBy no path sai marcado como atual (aria-current)');
-      // Blog paginado (pageSize forçado a 1): o link da página 2 carrega sort e dir canônicos.
-      const blogPage = await orderAliases('#/category/ordem?orderBy=publishUp-asc&pageSize=1');
-      assert.equal(blogPage.length, 1, 'blog com pageSize=1 mostra um artigo na página 1');
-      const main = /<main\b[\s\S]*?<\/main>/.exec(orderDoc.body.innerHTML);
-      const page2 = /href="([^"]*page=2[^"]*)"/.exec(main[0])?.[1];
-      assert.ok(page2, 'paginação do blog com um artigo por página expõe o link da página 2');
-      const page2Params = new URLSearchParams(page2.replaceAll('&amp;', '&').split('?')[1]);
-      assert.equal(page2Params.get('sort'), 'publishUp', 'o link da página 2 carrega sort=publishUp');
-      assert.equal(page2Params.get('dir'), 'asc', 'o link da página 2 carrega dir=asc');
+      // Sem sort na URL vale o orderBy do item de menu: do mais antigo ao mais novo.
+      assert.deepEqual(await orderAliases('#/category/ordem'), ['ordem-1', 'ordem-2', 'ordem-3'], 'item de menu com orderBy=publishUp-asc lista do mais antigo ao mais novo');
+      // Com sort/dir na URL vale a URL: o inverso.
+      assert.deepEqual(await orderAliases('#/category/ordem?sort=publishUp&dir=desc'), ['ordem-3', 'ordem-2', 'ordem-1'], 'sort/dir na URL vence o orderBy do item de menu');
+      // O item de menu sai marcado como atual (aria-current) com ou sem parâmetros na rota.
+      await orderApp.router.navigate('#/category/ordem?sort=publishUp&dir=desc');
+      assert.match(orderDoc.body.innerHTML, /<a href="#\/category\/ordem\?orderBy=publishUp-asc&amp;articleList=table" aria-current="page">Lista ordenada<\/a>/, 'o item de menu com a configuração no path sai marcado como atual (aria-current)');
     } finally { orderApp.stop(); }
-    console.log('ok - ordem por item de menu: rota com orderBy ordena a lista do mais antigo ao mais novo (e o inverso) e marca o item atual, sem mudança no runtime');
+    console.log('ok - ordem por item de menu: sem sort na URL vale o orderBy do item; com sort/dir vale a URL; item atual destacado');
   }
 
-  // §Elementos opcionais da lista por item de menu (0.17.37): sem parâmetros, a
-  // lista NÃO emite tabela/formulário de filtro/paginação/mensagem de vazio — só
-  // título, descrição e subcategorias. articleList=show devolve a tabela;
-  // filterField=show (com a lista) devolve também o formulário. As escolhas são
-  // preservadas nos links de ordenação/paginação; o legado filterField=hide
-  // (0.17.36) vira o padrão oculto. As subcategorias com descrição sanitizada
-  // (0.17.36) continuam exercitadas aqui.
+  // §Lista de artigos e filtro da categoria pelo item de menu (0.17.39): Blog,
+  // Tabela e Nenhum são escolhas do item de menu (articleList), o filtro é
+  // independente (filterField) e a configuração NUNCA vem da URL — a página
+  // segue o item de menu da categoria, com ou sem parâmetros no endereço.
   {
     const estrutura = await pagingRepos.categories.create({ title: 'Estrutura', alias: 'estrutura', description: 'Categoria pai com descrição.', parentId: null });
     await pagingRepos.categories.create({ title: 'Doc', alias: 'estrutura-doc', parentId: estrutura.id, description: '<p>Descrição da subcategoria.</p><script>alert(1)</script>' });
@@ -850,93 +850,167 @@ export async function runSiteRuntimeTests() {
     for (let index = 0; index < 3; index += 1) {
       await pagingRepos.articles.create({ title: `Estrutura Entry ${index + 1}`, alias: `estrutura-${index + 1}`, state: 'Published', featured: false, categoryId: estrutura.id, introtext: 'x', fulltext: '', publishUp: `2026-05-0${index + 1}`, tags: '' });
     }
-    await pagingRepos.menu.create({ title: 'Estrutura lista completa', path: '/category/estrutura?layout=list&articleList=show&filterField=show', published: 'Published' });
+    // Um ?NICO item de menu para a categoria (como no site real): o cen?rio muda
+    // atualizando o path do item ? a p?gina SEMPRE segue o item de menu.
+    const estruturaMenu = await pagingRepos.menu.create({ title: 'Estrutura', path: '/category/estrutura?articleList=blog', published: 'Published' });
+    const setMenuPath = async (menuPath) => {
+      const current = (await pagingRepos.menu.findMany()).items.find((row) => row.id === estruturaMenu.id);
+      await pagingRepos.menu.update(estruturaMenu.id, { path: menuPath }, { etag: current.etag });
+    };
+    const renderMenuCategory = async (href) => {
+      const doc = documentDouble();
+      const app = createApplication({
+        documentRef: doc, autoStart: false, adapter: pagingAdapter, config: { pageSize: 2 },
+        getModuleInstances: async () => [],
+        getExtensions: async () => (await pagingRepos.extensions.findMany()).items,
+        getTemplate: async () => (await pagingRepos.templates.findMany()).items
+      });
+      app.router.routes = [{ name: 'category', pattern: /^\/category\/([^/]+)$/, keys: ['alias'] }];
+      try {
+        await app.router.navigate(href);
+        const main = /<main\b[\s\S]*?<\/main>/.exec(doc.body.innerHTML);
+        return { html: main ? main[0] : doc.body.innerHTML, full: doc.body.innerHTML };
+      } finally { app.stop(); }
+    };
 
-    // 5. Lista SEM os parâmetros: sem tabela, formulário, paginação e sem mensagem de vazio;
-    // título, descrição e cat-children continuam presentes.
-    const plain = await renderCategoryMain('#/category/estrutura?layout=list');
-    assert.ok(!plain.includes('category-table'), 'sem parâmetros não há tabela de artigos');
-    assert.ok(!plain.includes('filter-form'), 'sem parâmetros não há formulário de filtro');
-    assert.ok(!plain.includes('pagination'), 'sem parâmetros não há paginação');
-    assert.ok(!plain.includes('Nenhum artigo encontrado'), 'sem parâmetros não há mensagem de lista vazia');
-    assert.match(plain, /<h1>Estrutura<\/h1>/, 'o título continua');
-    assert.match(plain, /<p class="eyebrow">Categoria<\/p>/, 'o eyebrow continua');
-    assert.match(plain, /class="category-desc"/, 'a descrição da categoria continua');
-    assert.match(plain, /<div class="cat-children">/, 'as subcategorias continuam');
-    // Subcategorias: descrição visível sai sanitizada em div.subcategory-desc; sem conteúdo visível o <li> fica como antes (0.17.36).
-    assert.match(plain, /<li><a href="#\/category\/estrutura-doc">Doc<\/a> <span class="badge" title="Artigos">0<\/span><div class="subcategory-desc"><p>Descrição da subcategoria\.<\/p><\/div><\/li>/);
-    assert.match(plain, /<li><a href="#\/category\/estrutura-vazia">Vazia<\/a> <span class="badge" title="Artigos">0<\/span><\/li>/, 'descrição vazia não emite o div');
-    assert.match(plain, /<li><a href="#\/category\/estrutura-nbsp">Nbsp<\/a> <span class="badge" title="Artigos">0<\/span><\/li>/, 'só &nbsp; não emite o div');
-    assert.match(plain, /<li><a href="#\/category\/estrutura-tagvazia">TagVazia<\/a> <span class="badge" title="Artigos">0<\/span><\/li>/, 'só tags vazias não emite o div');
-    assert.match(plain, /<li><a href="#\/category\/estrutura-img">Img<\/a> <span class="badge" title="Artigos">0<\/span><div class="subcategory-desc"><p><img src="\/examples\/assets\/demo-featured\.svg" alt="Mapa"><\/p><\/div><\/li>/, 'uma <img> na descrição é conteúdo visível');
-    assert.ok(!plain.includes('<script'), 'script da descrição de subcategoria não passa');
-    assert.ok(!plain.includes('alert(1)'), 'conteúdo do script da descrição não vaza');
+    // 1. Item Blog: blog renderizado sem parâmetros de configuração; sem formulário (filtro oculto).
+    const blogPage = await renderMenuCategory('#/category/estrutura?articleList=blog');
+    assert.match(blogPage.html, /class="blog"/, 'item Blog renderiza o blog');
+    assert.ok(!blogPage.html.includes('filter-form'), 'blog sem filtro não emite formulário');
+    assert.match(blogPage.html, /Página 1 de 2/, 'blog paginado');
+    assert.match(blogPage.html, /class="category-desc"/, 'a descrição da categoria continua');
+    assert.match(blogPage.html, /<div class="cat-children">/, 'as subcategorias continuam');
+    // Subcategorias: descrição visível sai sanitizada (0.17.36) continua exercitada.
+    assert.match(blogPage.html, /<li><a href="#\/category\/estrutura-doc">Doc<\/a> <span class="badge" title="Artigos">0<\/span><div class="subcategory-desc"><p>Descrição da subcategoria\.<\/p><\/div><\/li>/);
+    assert.ok(!blogPage.html.includes('<script'), 'script da descrição de subcategoria não passa');
+    assert.match(blogPage.html, /<li><a href="#\/category\/estrutura-img">Img<\/a> <span class="badge" title="Artigos">0<\/span><div class="subcategory-desc"><p><img src="\/examples\/assets\/demo-featured\.svg" alt="Mapa"><\/p><\/div><\/li>/, 'uma <img> na descrição é conteúdo visível');
 
-    // 10. Blog com os parâmetros novos: HTML igual ao blog sem eles (blog ignora).
-    const blogPlain = await renderCategoryMain('#/category/estrutura');
-    const blogWithParams = await renderCategoryMain('#/category/estrutura?articleList=show&filterField=show');
-    assert.equal(blogWithParams, blogPlain, 'blog com articleList/filterField sai byte a byte igual ao blog sem eles');
-    assert.ok(!blogPlain.includes('filter-form'), 'blog não tem formulário de filtro');
-    assert.match(blogPlain, /<div class="subcategory-desc"><p>Descrição da subcategoria\.<\/p><\/div>/, 'blog também exibe a descrição da subcategoria');
+    // 2. Item Tabela: tabela renderizada; sem formulário.
+    await setMenuPath('/category/estrutura?articleList=table');
+    const tablePage = await renderMenuCategory('#/category/estrutura?articleList=table');
+    assert.match(tablePage.html, /<table class="category-table"/, 'item Tabela renderiza a tabela');
+    assert.ok(!tablePage.html.includes('class="blog"'), 'item Tabela não emite blog');
+    assert.ok(!tablePage.html.includes('filter-form'), 'tabela sem filtro não emite formulário');
 
-    // 6. articleList=show: tabela presente, formulário ausente; links de ordenação e
-    // paginação carregam articleList=show e não carregam filterField.
-    const withList = await renderCategoryMain('#/category/estrutura?layout=list&articleList=show');
-    assert.match(withList, /<table class="category-table"/, 'articleList=show devolve a tabela');
-    assert.ok(!withList.includes('filter-form'), 'sem filterField=show o formulário não sai');
-    assert.match(withList, /Página 1 de 2/, 'a paginação volta com articleList=show');
-    assert.match(withList, /href="#\/category\/estrutura\?layout=list&amp;sort=title&amp;dir=asc&amp;articleList=show"/, 'link de ordenação preserva articleList=show');
-    const withListPage2 = /href="([^"]*page=2[^"]*)"/.exec(withList)?.[1];
-    assert.ok(withListPage2, 'paginação expõe o link da página 2 com articleList=show');
-    assert.match(withListPage2, /articleList=show/, 'link da paginação preserva articleList=show');
-    assert.ok(!withListPage2.includes('filterField'), 'sem filterField=show o link da paginação não carrega filterField');
+    // 3. Item Nenhum (/category/estrutura casa EXATO com o item 'Estrutura nada'):
+    // sem lista, sem paginação e sem mensagem de vazio — título, descrição e cat-children.
+    await setMenuPath('/category/estrutura');
+    const nonePage = await renderMenuCategory('#/category/estrutura');
+    assert.ok(!nonePage.html.includes('category-table'), 'Nenhum não emite tabela');
+    assert.ok(!nonePage.html.includes('class="blog"'), 'Nenhum não emite blog');
+    assert.ok(!nonePage.html.includes('pagination'), 'Nenhum não emite paginação');
+    assert.ok(!nonePage.html.includes('Nenhum artigo encontrado'), 'Nenhum não emite mensagem de vazio');
+    assert.match(nonePage.html, /<h1>Estrutura<\/h1>/, 'o título continua');
+    assert.match(nonePage.html, /<p class="eyebrow">Categoria<\/p>/, 'o eyebrow continua');
+    assert.match(nonePage.html, /class="category-desc"/, 'a descrição da categoria continua');
+    assert.match(nonePage.html, /<div class="cat-children">/, 'as subcategorias continuam');
 
-    // 7. articleList=show&filterField=show: tabela e formulário; o formulário leva os
-    // campos ocultos; links de ordenação e paginação carregam as duas chaves.
-    const withBoth = await renderCategoryMain('#/category/estrutura?layout=list&articleList=show&filterField=show');
-    assert.match(withBoth, /<table class="category-table"/, 'com lista e filtro a tabela sai');
-    assert.match(withBoth, /<form class="filter-form"/, 'com filterField=show o formulário sai');
-    assert.match(withBoth, /<form class="filter-form"[^>]*>.*?<input type="hidden" name="layout" value="list"><input type="hidden" name="articleList" value="show"><input type="hidden" name="filterField" value="show">/s, 'o formulário leva os campos ocultos articleList=show e filterField=show');
-    assert.match(withBoth, /href="#\/category\/estrutura\?layout=list&amp;sort=title&amp;dir=asc&amp;articleList=show&amp;filterField=show"/, 'link de ordenação preserva as duas chaves');
-    const withBothPage2 = /href="([^"]*page=2[^"]*)"/.exec(withBoth)?.[1];
-    assert.ok(withBothPage2, 'paginação expõe o link da página 2 com as duas chaves');
-    assert.match(withBothPage2, /articleList=show/, 'link da paginação preserva articleList=show');
-    assert.match(withBothPage2, /filterField=show/, 'link da paginação preserva filterField=show');
+    // 4. A URL NÃO configura: com layout/articleList/filterField na URL continua Nenhum.
+    const urlCannot = await renderMenuCategory('#/category/estrutura?layout=list&articleList=show&filterField=show&filter=Entry');
+    assert.ok(!urlCannot.html.includes('category-table'), 'URL não configura a tabela');
+    assert.ok(!urlCannot.html.includes('filter-form'), 'URL não configura o filtro');
+    assert.ok(!urlCannot.html.includes('class="blog"'), 'URL não configura o blog');
 
-    // 9. Legado filterField=hide com articleList=show: como o padrão já é oculto, a
-    // tabela sai sem formulário e os links saem sem filterField.
-    const legacy = await renderCategoryMain('#/category/estrutura?layout=list&articleList=show&filterField=hide');
-    assert.match(legacy, /<table class="category-table"/, 'legado hide não desliga a tabela pedida por articleList=show');
-    assert.ok(!legacy.includes('filter-form'), 'legado hide não tem efeito próprio: o formulário segue oculto (padrão)');
-    assert.match(legacy, /href="#\/category\/estrutura\?layout=list&amp;sort=title&amp;dir=asc&amp;articleList=show"/, 'legado hide não vai para os links');
+    // 5. Filtro independente da lista — Blog + filtro: formulário presente E
+    // filter reduz os itens do blog.
+    await setMenuPath('/category/estrutura?articleList=blog&filterField=show');
+    const blogFiltro = await renderMenuCategory('#/category/estrutura?articleList=blog&filterField=show');
+    assert.match(blogFiltro.html, /<form class="filter-form"/, 'blog com filtro emite o formulário');
+    assert.match(blogFiltro.html, /class="blog"/, 'blog com filtro continua renderizando o blog');
+    const blogFiltered = await renderMenuCategory('#/category/estrutura?articleList=blog&filterField=show&filter=Entry%202');
+    assert.match(blogFiltered.html, /Estrutura Entry 2/, 'o filtro encontra o artigo no blog');
+    assert.ok(!blogFiltered.html.includes('Estrutura Entry 1'), 'o filtro reduz os itens do blog');
+    assert.match(blogFiltered.html, /<form class="filter-form"/, 'o formulário continua na página filtrada');
 
-    // Estado vazio com articleList=show: formulário segue oculto (sem filterField) e a mensagem de recuperação volta.
-    const listEmpty = await renderCategoryMain('#/category/vazia?page=2&articleList=show');
-    assert.ok(!listEmpty.includes('filter-form'));
-    assert.match(listEmpty, /Nenhum artigo encontrado\./, 'estado vazio da lista volta com articleList=show');
+    // 5b. Tabela + filtro: formulário presente e a tabela é filtrada.
+    await setMenuPath('/category/estrutura?articleList=table&filterField=show');
+    const tableFiltro = await renderMenuCategory('#/category/estrutura?articleList=table&filterField=show');
+    assert.match(tableFiltro.html, /<form class="filter-form"/, 'tabela com filtro emite o formulário');
+    assert.match(tableFiltro.html, /<table class="category-table"/, 'tabela com filtro continua renderizando a tabela');
+    const tableFiltered = await renderMenuCategory('#/category/estrutura?articleList=table&filterField=show&filter=Entry%203');
+    assert.match(tableFiltered.html, /Estrutura Entry 3/, 'o filtro encontra o artigo na tabela');
+    assert.ok(!tableFiltered.html.includes('Estrutura Entry 1'), 'o filtro reduz a tabela');
 
-    // 8. filterField=show SEM articleList: nada da lista aparece (filtro sem lista não faz sentido).
-    const filterOnly = await renderCategoryMain('#/category/estrutura?layout=list&filterField=show');
-    assert.ok(!filterOnly.includes('category-table'), 'filtro sem lista não emite tabela');
-    assert.ok(!filterOnly.includes('filter-form'), 'filtro sem lista não emite formulário');
-    assert.ok(!filterOnly.includes('pagination'), 'filtro sem lista não emite paginação');
-    assert.ok(!filterOnly.includes('Nenhum artigo encontrado'), 'filtro sem lista não emite mensagem de vazio');
-    assert.match(filterOnly, /<h1>Estrutura<\/h1>/, 'o título continua com filtro sem lista');
+    // 5c. Nenhum + filtro: só o formulário (sem lista, sem paginação, sem vazio).
+    await setMenuPath('/category/estrutura?filterField=show');
+    const noneFiltro = await renderMenuCategory('#/category/estrutura?filterField=show');
+    assert.match(noneFiltro.html, /<form class="filter-form"/, 'Nenhum com filtro emite só o formulário');
+    assert.ok(!noneFiltro.html.includes('category-table'), 'Nenhum com filtro não emite tabela');
+    assert.ok(!noneFiltro.html.includes('class="blog"'), 'Nenhum com filtro não emite blog');
+    assert.ok(!noneFiltro.html.includes('pagination'), 'Nenhum com filtro não emite paginação');
 
-    // 11. O item de menu com os parâmetros novos no path continua destacado
-    // (menuPathKey descarta a query, exceto layout=list).
-    const filterDoc = documentDouble();
-    const filterApp = createApplication({
-      documentRef: filterDoc, autoStart: false, adapter: pagingAdapter, config: { pageSize: 2 },
-      getModuleInstances: async () => [],
-      getExtensions: async () => (await pagingRepos.extensions.findMany()).items,
-      getTemplate: async () => (await pagingRepos.templates.findMany()).items
-    });
-    filterApp.router.routes = [{ name: 'category', pattern: /^\/category\/([^/]+)$/, keys: ['alias'] }];
-    try {
-      await filterApp.router.navigate('#/category/estrutura?layout=list&articleList=show&filterField=show');
-      assert.match(filterDoc.body.innerHTML, /<a href="#\/category\/estrutura\?layout=list&amp;articleList=show&amp;filterField=show" aria-current="page">Estrutura lista completa<\/a>/, 'item de menu com os parâmetros novos sai marcado como atual (aria-current)');
-    } finally { filterApp.stop(); }
-    console.log('ok - elementos opcionais da lista (0.17.37): sem parâmetros nada da lista sai; articleList=show devolve a tabela; filterField=show o formulário; as escolhas preservadas nos links e no menu atual');
+    // 5d. Filtro oculto com filter=abc na URL: sem formulário e sem filtragem.
+    await setMenuPath('/category/estrutura?articleList=blog');
+    const blogFiltroOculto = await renderMenuCategory('#/category/estrutura?articleList=blog&filter=Entry%202');
+    assert.ok(!blogFiltroOculto.html.includes('filter-form'), 'filtro oculto não emite formulário');
+    assert.match(blogFiltroOculto.html, /Estrutura Entry 3/, 'filtro oculto ignora o filter da URL — não filtra (página 1 do blog intacta)');
+    assert.match(blogFiltroOculto.html, /Estrutura Entry 2/, 'o artigo que casaria o filtro continua acompanhado dos demais');
+
+    // 6. O formulário não leva mais campos ocultos de configuração; o envio pelo
+    // handler real (todos os [name] do form, como index.js monta o link) gera só
+    // ?filter= na rota e a página segue o item de menu.
+    {
+      const formMarkup = /<form class="filter-form"[\s\S]*?<\/form>/.exec(tableFiltro.html)?.[0];
+      assert.ok(formMarkup, 'formulário presente na tabela com filtro');
+      assert.ok(!formMarkup.includes('name="layout"') && !formMarkup.includes('name="articleList"') && !formMarkup.includes('name="filterField"'), 'o formulário não leva campos ocultos layout/articleList/filterField');
+      const fields = [...formMarkup.matchAll(/name="([^"]+)"/g)].map((match) => match[1]);
+      assert.deepEqual(fields, ['filter'], 'o único campo do formulário é o filter');
+      const values = Object.fromEntries(fields.map((name) => [name, name === 'filter' ? 'Entry 2' : '']));
+      const route = /data-mj-route="([^"]*)"/.exec(formMarkup)?.[1];
+      assert.ok(route, 'o formulário declara data-mj-route');
+      const target = `#${route}?${new URLSearchParams(values).toString()}`;
+      assert.equal(target, '#/category/estrutura?filter=Entry+2', 'o envio gera só ?filter= na rota base');
+      // O envio NÃO carrega configuração: o link montado pelo handler é a rota
+      // base + filter; a configuração continua vindo do item de menu (tabela+filtro).
+      await setMenuPath('/category/estrutura?articleList=table&filterField=show');
+      const submitted = await renderMenuCategory('#/category/estrutura?filter=Entry%202');
+      assert.match(submitted.html, /Estrutura Entry 2/, 'o envio devolve a tabela filtrada');
+      assert.ok(!submitted.html.includes('Estrutura Entry 1'), 'filtragem aplicada após o envio');
+      assert.match(submitted.html, /<form class="filter-form"/, 'o formulário continua após o envio');
+      assert.match(submitted.html, /<table class="category-table"/, 'a tabela continua após o envio');
+
+      // 12. Item de menu destacado no endereço com o path canônico do item.
+      const marked = await renderMenuCategory('#/category/estrutura?articleList=table&filterField=show');
+      assert.match(marked.full, /<a href="#\/category\/estrutura\?articleList=table&amp;filterField=show" aria-current="page">Estrutura<\/a>/, 'item de menu com o caminho canônico novo sai marcado como atual');
+    }
+
+    // 7. Links de paginação e ordenação levam só page/pageSize/sort/dir/filter
+    // (filter só com o filtro ativo); nunca layout/articleList/filterField.
+    {
+      const links = [...tableFiltro.html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]).filter((href) => href.startsWith('#/category/estrutura?'));
+      assert.ok(links.length, 'a tabela com filtro expõe links de ordenação/paginação');
+      for (const href of links) {
+        const query = new URLSearchParams(href.replaceAll('&amp;', '&').split('?')[1]);
+        for (const forbidden of ['layout', 'articleList', 'filterField']) assert.equal(query.get(forbidden), null, `links não levam ${forbidden}: ${href}`);
+        for (const key of query.keys()) assert.ok(['page', 'pageSize', 'sort', 'dir', 'filter'].includes(key), `link só leva parâmetros de execução: ${href}`);
+      }
+      assert.ok(links.every((href) => !href.includes('filter=')), 'sem filtro na URL os links da tabela não levam filter');
+      const filteredLinks = [...tableFiltered.html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]).filter((href) => href.startsWith('#/category/estrutura?'));
+      assert.ok(filteredLinks.length, 'a tabela filtrada expõe links de ordenação/paginação');
+      for (const href of filteredLinks) {
+        const query = new URLSearchParams(href.replaceAll('&amp;', '&').split('?')[1]);
+        for (const forbidden of ['layout', 'articleList', 'filterField']) assert.equal(query.get(forbidden), null, `links filtrados não levam ${forbidden}: ${href}`);
+        for (const key of query.keys()) assert.ok(['page', 'pageSize', 'sort', 'dir', 'filter'].includes(key), `link filtrado só leva parâmetros de execução: ${href}`);
+      }
+      assert.ok(filteredLinks.some((href) => /filter=Entry(\+%20|%20)?3|filter=Entry\+3/.test(href)), 'com o filtro aplicado os links preservam o filter');
+      await setMenuPath('/category/estrutura?articleList=table');
+      const noFilterTable = await renderMenuCategory('#/category/estrutura?articleList=table');
+      const noFilterLinks = [...noFilterTable.html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]).filter((href) => href.startsWith('#/category/estrutura?'));
+      assert.ok(noFilterLinks.every((href) => !href.includes('filter=')), 'sem o filtro ativo os links não levam filter');
+    }
+
+    // 8. Categoria sem item de menu (estrutura-tagvazia é subcategoria sem item):
+    // Nenhum, sem filtro; título e subcategorias continuam.
+    const noMenu = await renderCategoryMain('#/category/estrutura-tagvazia');
+    assert.ok(!noMenu.includes('category-table') && !noMenu.includes('class="blog"'), 'sem item de menu não há lista');
+    assert.ok(!noMenu.includes('filter-form'), 'sem item de menu não há filtro');
+    assert.match(noMenu, /<h1>TagVazia<\/h1>/, 'o título continua sem item de menu');
+
+    // 9. Estado vazio com filtro ativo: o formulário continua e a mensagem de vazio volta.
+    await setMenuPath('/category/estrutura?articleList=table&filterField=show');
+    const emptyFiltered = await renderMenuCategory('#/category/estrutura?articleList=table&filterField=show&filter=zzz');
+    assert.match(emptyFiltered.html, /<form class="filter-form"/, 'o formulário continua no estado vazio');
+    assert.match(emptyFiltered.html, /Nenhum artigo encontrado\./, 'estado vazio da tabela com filtro ativo');
+    console.log('ok - lista de artigos e filtro da categoria pelo item de menu (0.17.39): Blog/Tabela/Nenhum pela escolha do item, filtro independente, URL não configura, links limpos, envio real do formulário');
   }
 }

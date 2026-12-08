@@ -25,7 +25,8 @@ import { relatedItemsModule } from '../../modules/mod_related_items/mod_related_
 import { footerModule } from '../../modules/mod_footer/mod_footer.js';
 import { articlesModule } from '../../modules/mod_articles/mod_articles.js';
 import { DEFAULT_IMPORT, createExtensionLoader, resolveModuleEntries, TEMPLATE_MODULE_POSITIONS } from './modules/dynamic-modules.js';
-import { resolveActiveMenuItemId } from './application/module-assignment.js';
+import { resolveActiveMenuItemId, menuPathKey } from './application/module-assignment.js';
+import { parseMenuPath } from '../../administrator/components/com_menus/src/Model/menu-item.js';
 import { createPluginManager } from './plugins/manager.js';
 import { emailcloakPlugin } from '../../plugins/content/emailcloak/emailcloak.js';
 import { pagebreakPlugin } from '../../plugins/content/pagebreak/pagebreak.js';
@@ -55,6 +56,9 @@ const ROUTES = [
   { name: 'archive', pattern: /^\/archive$/, keys: [] },
   { name: 'home', pattern: /^\/$/, keys: [] }
 ];
+// Mesmo critério do mod_menu: itens não publicados nunca configuram a página.
+const RUNTIME_MENU_PUBLISHED = new Set([true, 1, '1', 'Published', 'published', 'Publicado', 'publicado']);
+const isMenuItemPublishedForRuntime = (item) => item.published === undefined || RUNTIME_MENU_PUBLISHED.has(item.published);
 // Plugins nativos são opt-in: só rodam com uma linha Plugin habilitada apontando para `native:<chave>`.
 const NATIVE_PLUGINS = Object.freeze(Object.fromEntries([emailcloakPlugin, pagebreakPlugin, loadmodulePlugin, pagenavigationPlugin].map((plugin) => [`native:${plugin.name}`, plugin])));
 const LOAD_ERROR = '<section class="error-state" role="alert"><h1>Não foi possível carregar</h1><p>Tente novamente mais tarde.</p></section>';
@@ -292,6 +296,8 @@ export function createApplication({
     let componentVisible = true;
     let menuActivePath = headerScope ? (typeof activeRoute === 'string' ? activeRoute : '') : location.path;
     const componentParams = siteConfig.componentParams;
+    // 0.17.39: item de menu ativo compara só a base /category/<alias> (menuPathKey),
+    // com ou sem parâmetros no endereço — a página segue o item de menu da categoria.
     cleanupShell();
     cleanupShell = () => {};
     if (documentRef && !headerScope) documentRef.body.innerHTML = renderPage({ config: siteConfig, menus: '', breadcrumbs: '', content: body, busy: true });
@@ -425,30 +431,63 @@ export function createApplication({
         } else body = '<section class="error-state" role="alert"><h1>404</h1><p>Artigo não encontrado.</p></section>';
         crumbs.push({ label: article?.title ?? '404' });
       } else if (location.route?.name === 'category') {
-        const { layout: layoutParam, filter = '' } = location.params;
-        const layout = layoutParam === 'list' ? 'list' : 'blog';
-        // Elementos opcionais da lista (0.17.37): a lista de artigos e o campo de filtro
-        // só existem quando o item de menu habilita via path; sem os parâmetros, nada sai.
-        // Filtro sem lista não faz sentido (o formulário filtra a tabela).
-        const showArticles = layout === 'list' && location.params.articleList === 'show';
-        const showFilter = showArticles && location.params.filterField === 'show';
-        const { sort, direction } = content.queryOptions(sortOptions);
+        // 0.17.39: a configuração da página (lista de artigos, campo de filtro,
+        // ordem padrão) vem sempre do ITEM DE MENU da categoria — nunca da URL.
+        // Entre os itens publicados cujo parseMenuPath é category com o mesmo
+        // alias (decodificado), vale o de path igual ao caminho atual; se
+        // nenhum tiver, o primeiro por ordering e depois id. Desse item saem
+        // articleList, filterField e articleOrder. Sem item: Nenhum, sem
+        // filtro, sem ordem. layout/articleList/filterField/orderBy da URL não
+        // configuram nada; parâmetros de execução continuam page, pageSize,
+        // sort, dir e filter (o texto, só com o filtro ativo).
+        const decodeAlias = (value) => { try { return decodeURIComponent(value); } catch { return null; } };
+        const categoryAlias = decodeAlias(location.params.alias);
+        const orderRank = (item) => { const value = item?.item?.ordering; const number = Number(value); return value === undefined || value === null || value === '' || !Number.isFinite(number) ? Number.MAX_SAFE_INTEGER : number; };
+        const idRank = (item) => { const value = item?.item?.id; const number = Number(value); return value === undefined || value === null || value === '' || !Number.isFinite(number) ? Number.MAX_SAFE_INTEGER : number; };
+        const categoryMenuItems = [];
+        for (const item of Array.isArray(menus) ? menus : []) {
+          if (!item || !isMenuItemPublishedForRuntime(item)) continue;
+          const parsed = parseMenuPath(item.path);
+          if (parsed?.type !== 'category' || typeof parsed.category !== 'string' || typeof categoryAlias !== 'string' || parsed.category.toLowerCase() !== categoryAlias.toLowerCase()) continue;
+          categoryMenuItems.push({
+            item,
+            samePath: menuPathKey(item.path) === menuPathKey(location.path),
+            articleList: parsed.articleList ?? '',
+            filterField: parsed.filterField ?? '',
+            articleOrder: parsed.articleOrder ?? ''
+          });
+        }
+        // Vale o item de path igual ao caminho atual (menuPathKey compara só a
+        // base /category/<alias>); entre iguais (ou sem nenhum), o primeiro
+        // por ordering e depois id.
+        const configEntry = categoryMenuItems
+          .sort((left, right) => Number(right.samePath) - Number(left.samePath) || orderRank(left) - orderRank(right) || idRank(left) - idRank(right))[0];
+        const articleList = configEntry?.articleList ?? '';
+        const showFilter = (configEntry?.filterField ?? '') === 'show';
+        const filter = showFilter ? String(location.params.filter ?? '') : '';
+        // Ordinal de execução: com sort/dir/orderBy na URL vale a URL; sem
+        // eles, o articleOrder do item de menu decide o padrão.
+        const orderOptions = Object.keys(sortOptions).length ? sortOptions : (configEntry?.articleOrder ? { orderBy: configEntry.articleOrder } : {});
+        const { sort, direction } = content.queryOptions(orderOptions);
         const blog = blogSettings(componentParams?.content, siteConfig.pageSize);
-        const pageSize = queryInteger(location.params.pageSize);
-        const vm = await content.category(location.params.alias, layout === 'list'
-          ? { page: location.params.page, pageSize, sort, direction, titleContains: filter }
-          : { page: location.params.page, pageSize: normalizePageSize(pageSize, blog.pageSize), sort, direction });
-        const categoryPath = await content.categoryPath(location.params.alias);
-        const listParams = { layout: layout === 'list' ? 'list' : undefined, sort, dir: direction, filter, pageSize, articleList: showArticles ? 'show' : undefined, filterField: showFilter ? 'show' : undefined };
-        const blogParams = { ...sortParams, filter, pageSize };
+        const listPageSize = queryInteger(location.params.pageSize);
+        // Table keeps the list default (listLimit); blog/none use blog capacity
+        // (0.17.37 semantics: listLimit nunca substitui a capacidade do blog).
+        const pageSize = articleList === 'table' ? listPageSize : normalizePageSize(listPageSize, blog.pageSize);
+        const vm = await content.category(categoryAlias, {
+          page: location.params.page, pageSize, sort, direction,
+          ...(articleList && filter ? { titleContains: filter } : {})
+        });
+        const categoryPath = await content.categoryPath(categoryAlias);
+        const listParams = { sort, dir: direction, ...(filter ? { filter } : {}), ...(pageSize ? { pageSize } : {}) };
+        const blogParams = { ...sortParams, ...(filter ? { filter } : {}), ...(pageSize ? { pageSize } : {}) };
         body = '<section class="error-state" role="alert"><h1>404</h1><p>Categoria não encontrada.</p></section>';
         if (vm) {
           const children = await content.subcategories(vm.category);
           renderDeferred = async (prepare) => renderCategory(await prepare(vm), {
-            layout, settings: blog, route: location.path, sort, direction, filter,
-            showArticles, showFilter,
+            articleList, settings: blog, route: location.path, sort, direction, filter, showFilter,
             children, categoryLink: (alias) => link(`/category/${encodeURIComponent(alias)}`),
-            link: (page) => router.link(location.path, { ...(layout === 'list' ? listParams : blogParams), page }),
+            link: (page) => router.link(location.path, { ...(articleList === 'table' ? listParams : blogParams), page }),
             listLink: (changes) => router.link(location.path, { ...listParams, ...changes }),
             articleLink: (alias) => link(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
             componentParams: componentParams?.content
@@ -515,8 +554,6 @@ export function createApplication({
         crumbs.push({ label: '404' });
       }
 
-      // Blog e lista da mesma categoria são itens de menu distintos (layout=list vem na query, não no path).
-      if (location.route?.name === 'category' && location.params.layout === 'list') menuActivePath = `${location.path}?layout=list`;
       const entries = resolveModuleEntries(moduleInstances, {
         route: location.route?.name,
         categoryAlias: location.route?.name === 'category' ? location.params.alias : undefined,
