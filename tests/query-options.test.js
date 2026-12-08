@@ -102,7 +102,7 @@ async function runExplicitSortRegressionTests() {
   try {
     await app.start();
     for (const [suffix, expectedDirection, expectedAlias] of [['&sort=publishUp', 'desc', 'new'], ['', 'asc', 'old'], ['&sort=invalid', 'asc', 'old'], ['&sort=publishUp&dir=asc', 'asc', 'old']]) {
-      await app.router.navigate(`#/category/queries?layout=list${suffix}`);
+      await app.router.navigate(`#/category/queries?layout=list&articleList=show${suffix}`);
       const query = calls.findLast((options) => options.category === 'queries' && options.pageSize === 1 && Object.hasOwn(options, 'sort'));
       assert.equal(query?.sort, 'publishUp'); assert.equal(query?.direction, expectedDirection, `public route ${suffix || '(omitted sort)'} must reach strict port with the correct direction`);
       assert.ok(documentRef.body.innerHTML.includes(`#/article/${expectedAlias}`));
@@ -235,28 +235,28 @@ async function exerciseAdminReload(harness, label) {
     } finally { application.stop(); }
   };
   const list = (html) => html.match(/<table class="category-list"[\s\S]*?<\/table>/)?.[0] ?? html;
-  let rendered = await navigate('/portal/category/queries?layout=list');
+  let rendered = await navigate('/portal/category/queries?layout=list&articleList=show');
   assert.equal((list(rendered.html).match(/queryword/g) ?? []).length, 3, `${label}: unsaved list retains historical pageSize`);
   assert.equal((await navigate('/portal/search?q=queryword')).config.queryParams.search.resultsLimit, undefined);
   settings = await admin.componentOptions.get('content');
   await admin.componentOptions.save('content', { listLimit: 2, orderBy: 'title-asc' }, { etag: settings.etag });
   settings = await admin.componentOptions.get('search');
   await admin.componentOptions.save('search', { resultsLimit: 1, searchPhrases: 'all', highlightTerms: true }, { etag: settings.etag });
-  rendered = await navigate('/portal/category/queries?layout=list');
+  rendered = await navigate('/portal/category/queries?layout=list&articleList=show');
   assert.equal((list(rendered.html).match(/queryword/g) ?? []).length, 2);
   assert.ok(list(rendered.html).indexOf('Alpha queryword') < list(rendered.html).indexOf('Beta queryword'));
   assert.doesNotMatch(list(rendered.html), /Gamma queryword|Delta queryword/);
-  const ordered = await navigate('/portal/category/queries?layout=list&sort=publishUp&dir=desc&pageSize=1');
+  const ordered = await navigate('/portal/category/queries?layout=list&articleList=show&sort=publishUp&dir=desc&pageSize=1');
   assert.match(list(ordered.html), /Delta queryword/); assert.doesNotMatch(list(ordered.html), /Alpha queryword/);
-  const invalid = await navigate('/portal/category/queries?layout=list&sort=invalid&dir=bad&pageSize=2.5');
+  const invalid = await navigate('/portal/category/queries?layout=list&articleList=show&sort=invalid&dir=bad&pageSize=2.5');
   assert.equal((list(invalid.html).match(/queryword/g) ?? []).length, 2); assert.match(list(invalid.html), /Alpha queryword/);
-  const listPageTwo = await navigate('/portal/category/queries?layout=list&page=2');
+  const listPageTwo = await navigate('/portal/category/queries?layout=list&articleList=show&page=2');
   assert.match(list(listPageTwo.html), /Delta queryword/); assert.match(list(listPageTwo.html), /Gamma queryword/);
   assert.doesNotMatch(list(listPageTwo.html), /Alpha queryword|Beta queryword/);
   for (const [orderBy, first, second] of [['publishUp-desc', 'Delta queryword', 'Gamma queryword'], ['publishUp-asc', 'Alpha queryword', 'Beta queryword']]) {
     settings = await admin.componentOptions.get('content');
     await admin.componentOptions.save('content', { orderBy }, { etag: settings.etag });
-    const savedOrder = list((await navigate('/portal/category/queries?layout=list')).html);
+    const savedOrder = list((await navigate('/portal/category/queries?layout=list&articleList=show')).html);
     assert.ok(savedOrder.includes(first) && savedOrder.includes(second) && savedOrder.indexOf(first) < savedOrder.indexOf(second), `${label}: admin-saved ${orderBy} applies on fresh public list`);
   }
   settings = await admin.componentOptions.get('content');

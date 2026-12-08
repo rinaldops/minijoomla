@@ -20,8 +20,14 @@ function renderSubcategories(children = [], categoryLink) {
 }
 
 // tmpl/category/default.php: table sortable by links, filtered by title.
-function renderTable(vm, { listLink, timezone = 'America/Sao_Paulo', articleLink, sort = 'publishUp', direction = 'desc', filter = '', route, showFilter }) {
-  const form = showFilter === false ? '' : `<form class="filter-form" data-mj-route="${escapeHtml(route)}" aria-label="Filtrar artigos"><input type="hidden" name="layout" value="list"><label for="filter-search">Filtrar por título</label><input id="filter-search" name="filter" value="${escapeHtml(filter)}" maxlength="120" autocomplete="off"><button type="submit">Filtrar</button></form>`;
+// 0.17.37: "showArticles" (item de menu "Lista de artigos") passa a ser o
+// interruptor da lista inteira — sem ele não sai tabela, formulário,
+// paginação nem mensagem de lista vazia. O formulário exige também
+// showFilter (filtro sem tabela não faz sentido) e leva os parâmetros do
+// item de menu como campos ocultos para o submit não esconder a tabela.
+function renderTable(vm, { listLink, timezone = 'America/Sao_Paulo', articleLink, sort = 'publishUp', direction = 'desc', filter = '', route, showArticles, showFilter }) {
+  if (showArticles !== true) return '';
+  const form = showFilter === true ? `<form class="filter-form" data-mj-route="${escapeHtml(route)}" aria-label="Filtrar artigos"><input type="hidden" name="layout" value="list"><input type="hidden" name="articleList" value="show"><input type="hidden" name="filterField" value="show"><label for="filter-search">Filtrar por título</label><input id="filter-search" name="filter" value="${escapeHtml(filter)}" maxlength="120" autocomplete="off"><button type="submit">Filtrar</button></form>` : '';
   if (!vm.items?.length) return `${form}${renderEmptyResult(vm, (page) => listLink({ page }))}`;
   const head = COLUMNS.map(([key, label]) => {
     const active = sort === key;
@@ -39,6 +45,7 @@ export function renderCategory(viewModel = {}, options = {}) {
   const categoryAlias = typeof category.alias === 'string' && category.alias.length ? ` data-mj-category-alias="${escapeHtml(category.alias)}"` : '';
   const image = category.image ? safeUrl(String(category.image)) : '#';
   const description = category.description ? `<div class="category-desc">${image === '#' ? '' : `<img src="${image}" alt="${escapeHtml(category.imageAlt ?? '')}" loading="lazy">`}${sanitizeHtml(category.description)}</div>` : '';
+  // Lista (0.17.37): sem showArticles a tabela some; blog segue como hoje.
   const items = layout === 'list' ? renderTable(viewModel, rest)
     : layout === 'blog' ? renderBlog(viewModel, rest) : renderArticleList(viewModel, rest);
   return `<section class="category-page"${categoryAlias}><p class="eyebrow">Categoria</p><h1>${escapeHtml(category.title)}</h1>${description}${renderSubcategories(children, categoryLink)}${items}</section>`;

@@ -120,18 +120,18 @@ export async function runSiteViewsCoreTests() {
   view.app.stop();
 
   // List layout: table, sorting by links, title filter
-  view = await open('#/category/noticias?layout=list&sort=title&dir=asc');
+  view = await open('#/category/noticias?layout=list&articleList=show&sort=title&dir=asc');
   assert.match(view.html(), /<table class="category-table">/);
   assert.match(view.html(), /aria-sort="ascending"/);
   assert.match(view.html(), /sort=title&amp;dir=desc/);
   assert.ok(view.html().indexOf('Artigo 1') < view.html().indexOf('Artigo 2'));
   view.app.stop();
-  view = await open('#/category/noticias?layout=list&filter=Artigo%203');
+  view = await open('#/category/noticias?layout=list&articleList=show&filterField=show&filter=Artigo%203');
   assert.match(view.html(), /Artigo 3/);
   assert.ok(!view.html().includes('>Artigo 2<'));
   assert.match(view.html(), /data-mj-route="\/category\/noticias"/);
   view.app.stop();
-  view = await open('#/category/noticias?layout=list&filter=zzz');
+  view = await open('#/category/noticias?layout=list&articleList=show&filter=zzz');
   assert.match(view.html(), /Nenhum artigo encontrado/);
   view.app.stop();
   view = await open('#/category/inexistente');

@@ -143,7 +143,7 @@ export async function runQueryOptionsMainRegressionTests() {
     try { await app.start(); await app.router.navigate(path); return documentRef.body.innerHTML; }
     finally { app.stop(); }
   }
-  assert.equal(aliases(await publicHtml('#/portal/category/noticias?layout=list&filter=queryfixture')).length, 5);
+  assert.equal(aliases(await publicHtml('#/portal/category/noticias?layout=list&articleList=show&filter=queryfixture')).length, 5);
   assert.equal(aliases(await publicHtml('#/portal/search?q=queryfixture')).length, 5);
 
   let options = await admin.componentOptions.get('content');
@@ -154,14 +154,14 @@ export async function runQueryOptionsMainRegressionTests() {
   assert.deepEqual(saved.custom, unknown.custom);
   assert.deepEqual(saved.tags, unknown.tags);
   assert.deepEqual(saved.content.advanced, unknown.content.advanced);
-  assert.deepEqual(aliases(await publicHtml('#/portal/category/noticias?layout=list&filter=queryfixture')), ['query-1', 'query-2']);
-  const listOverride = await publicHtml('#/portal/category/noticias?layout=list&filter=queryfixture&pageSize=3&sort=publishUp&dir=desc');
+  assert.deepEqual(aliases(await publicHtml('#/portal/category/noticias?layout=list&articleList=show&filter=queryfixture')), ['query-1', 'query-2']);
+  const listOverride = await publicHtml('#/portal/category/noticias?layout=list&articleList=show&filter=queryfixture&pageSize=3&sort=publishUp&dir=desc');
   assert.deepEqual(aliases(listOverride), ['query-12', 'query-11', 'query-10']);
   // Parameter insertion order is not a routing contract: verify the complete
   // pagination query instead of main's pageSize-before-sort regex.
-  assert.deepEqual(paginationParams(listOverride, 2), { layout: 'list', sort: 'publishUp', dir: 'desc', filter: 'queryfixture', pageSize: '3', page: '2' });
+  assert.deepEqual(paginationParams(listOverride, 2), { layout: 'list', articleList: 'show', sort: 'publishUp', dir: 'desc', filter: 'queryfixture', pageSize: '3', page: '2' });
   for (const [route, expectedParams] of [
-    ['#/portal/category/noticias?layout=list&filter=queryfixture', { layout: 'list', filter: 'queryfixture' }],
+    ['#/portal/category/noticias?layout=list&articleList=show&filter=queryfixture', { layout: 'list', articleList: 'show', filter: 'queryfixture' }],
     ['#/portal/category/noticias', {}],
     ['#/portal/', {}],
     ['#/portal/tag/querytag', {}],
@@ -287,7 +287,7 @@ export async function runQueryOptionsMainSPMiddleRegressionTests() {
   assert.notEqual(fresh.repositories, composition.repositories, 'real composition must construct fresh repositories after saving');
   try {
     await fresh.application.start();
-    await fresh.application.router.navigate('#/portal/category/noticias?layout=list');
+    await fresh.application.router.navigate('#/portal/category/noticias?layout=list&articleList=show');
     assert.deepEqual(aliases(freshDocument.body.innerHTML), ['current']);
     await fresh.application.router.navigate('#/portal/search?q=energia%20solar');
     assert.deepEqual(aliases(freshDocument.body.innerHTML), ['current']);

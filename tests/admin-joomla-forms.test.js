@@ -71,14 +71,21 @@ export async function runAdminJoomlaFormsTests() {
   assert.equal(buildMenuPath({ type: 'category-blog', category: 'noticias', articleOrder: 'publishUp-asc' }), '/category/noticias?orderBy=publishUp-asc');
   assert.equal(buildMenuPath({ type: 'category-list', category: 'noticias', articleOrder: 'title-asc' }), '/category/noticias?layout=list&orderBy=title-asc');
   assert.equal(buildMenuPath({ type: 'category-blog', category: 'noticias', articleOrder: 'invalido' }), '/category/noticias', 'ordem fora das chaves não vira orderBy');
-  // Campo de filtro (0.17.36): só a lista grava, sempre após orderBy; blog ignora.
-  assert.equal(buildMenuPath({ type: 'category-list', category: 'noticias', filterField: 'hide' }), '/category/noticias?layout=list&filterField=hide');
-  assert.equal(buildMenuPath({ type: 'category-list', category: 'noticias', articleOrder: 'title-asc', filterField: 'hide' }), '/category/noticias?layout=list&orderBy=title-asc&filterField=hide');
-  assert.equal(buildMenuPath({ type: 'category-blog', category: 'noticias', filterField: 'hide' }), '/category/noticias', 'blog nunca grava filterField');
-  for (const path of ['/', '/tags', '/search', '/archive', '/category/a', '/category/a?layout=list', '/category/a?orderBy=publishUp-asc', '/category/a?layout=list&orderBy=title-asc', '/category/a?layout=list&filterField=hide', '/category/a%20b?layout=list&orderBy=title-asc&filterField=hide', '/article/b', '/tag/c%20d', 'https://x.test/y']) assert.equal(buildMenuPath({ type: parseMenuPath(path).type, ...Object.fromEntries(Object.entries(parseMenuPath(path))) }), path, path);
+  // Lista de artigos e campo de filtro (0.17.37): só a lista grava, sempre nessa ordem; blog ignora.
+  assert.equal(buildMenuPath({ type: 'category-list', category: 'noticias', articleList: 'show' }), '/category/noticias?layout=list&articleList=show');
+  assert.equal(buildMenuPath({ type: 'category-list', category: 'noticias', articleList: 'show', filterField: 'show' }), '/category/noticias?layout=list&articleList=show&filterField=show');
+  assert.equal(buildMenuPath({ type: 'category-list', category: 'noticias', articleOrder: 'title-asc', articleList: 'show', filterField: 'show' }), '/category/noticias?layout=list&orderBy=title-asc&articleList=show&filterField=show');
+  assert.equal(buildMenuPath({ type: 'category-blog', category: 'noticias', articleList: 'show', filterField: 'show' }), '/category/noticias', 'blog nunca grava articleList/filterField');
+  assert.equal(buildMenuPath({ type: 'category-list', category: 'noticias', filterField: 'show' }), '/category/noticias?layout=list&filterField=show');
+  for (const path of ['/', '/tags', '/search', '/archive', '/category/a', '/category/a?layout=list', '/category/a?orderBy=publishUp-asc', '/category/a?layout=list&orderBy=title-asc', '/category/a?layout=list&articleList=show', '/category/a?layout=list&articleList=show&filterField=show', '/category/a?layout=list&filterField=show', '/article/b', '/tag/c%20d', 'https://x.test/y']) assert.equal(buildMenuPath({ type: parseMenuPath(path).type, ...Object.fromEntries(Object.entries(parseMenuPath(path))) }), path, path);
   assert.equal(parseMenuPath('/qualquer/coisa').type, 'custom');
   for (const path of ['/category/a?orderBy=publishUp-asc&layout=list', '/category/a?orderBy=x', '/category/a?layout=list&orderBy=title-asc&x=1', '/category/a?layout=grid',
-    '/category/a?layout=list&filterField=hide&orderBy=title-asc', '/category/a?filterField=hide', '/category/a?layout=list&filterField=x']) assert.deepEqual(parseMenuPath(path), { type: 'custom' }, `não canônico preservado: ${path}`);
+    '/category/a?layout=list&articleList=show&articleList=show', '/category/a?articleList=show', '/category/a?layout=list&articleList=x',
+    '/category/a?layout=list&filterField=show&articleList=show', '/category/a?layout=list&filterField=x', '/category/a?layout=list&filterField=show&filterField=show']) assert.deepEqual(parseMenuPath(path), { type: 'custom' }, `não canônico preservado: ${path}`);
+  // Legado 0.17.36 (&filterField=hide): reconhecido como lista padrão; salvar grava o canônico sem o sufixo.
+  assert.deepEqual(parseMenuPath('/category/a?layout=list&filterField=hide'), { type: 'category-list', category: 'a' });
+  assert.deepEqual(parseMenuPath('/category/a?layout=list&orderBy=title-asc&filterField=hide'), { type: 'category-list', category: 'a', articleOrder: 'title-asc' });
+  for (const path of ['/category/a?layout=list&filterField=hide&orderBy=title-asc', '/category/a?filterField=hide', '/category/a?layout=list&filterField=hide&filterField=hide']) assert.deepEqual(parseMenuPath(path), { type: 'custom' }, `legado não canônico preservado: ${path}`);
   assert.deepEqual(MENU_TYPES.map((type) => type.key), ['home', 'category-blog', 'category-list', 'article', 'tag', 'tags', 'search', 'archive', 'url']);
 
   const repositories = createDemoRepositories({ storage: (() => { const store = new Map(); return { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) }; })() });
@@ -138,45 +145,76 @@ export async function runAdminJoomlaFormsTests() {
     assert.match(doc.documentRef.body.innerHTML, /Ordem dos artigos/);
   }
 
-  // 2c. Campo de filtro (0.17.36): o Ocultar entra só no path da lista e não é gravado como campo.
+  // 2c. Lista de artigos e campo de filtro (0.17.37): o Mostrar entra só no path da lista e não é gravado como campo.
   {
-    const { filterFieldOptions, FILTER_FIELD_KEYS } = await import('../src/administrator/components/com_menus/src/Model/menu-item.js');
-    assert.deepEqual([...FILTER_FIELD_KEYS], ['hide']);
-    assert.deepEqual(filterFieldOptions(), [{ value: 'hide', label: 'Ocultar' }]);
-    // O formulário do item de menu renderiza o campo "Campo de filtro" com a opção padrão (mostrar).
+    const { articleListOptions, filterFieldOptions, ARTICLE_LIST_KEYS, FILTER_FIELD_KEYS } = await import('../src/administrator/components/com_menus/src/Model/menu-item.js');
+    assert.deepEqual([...ARTICLE_LIST_KEYS], ['show']);
+    assert.deepEqual(articleListOptions(), [{ value: 'show', label: 'Mostrar' }]);
+    assert.deepEqual([...FILTER_FIELD_KEYS], ['show']);
+    assert.deepEqual(filterFieldOptions(), [{ value: 'show', label: 'Mostrar' }]);
+    // O formulário do item de menu renderiza "Lista de artigos" e "Campo de filtro", com o padrão oculto.
     await app.router.navigate(`#/menu/${typed.id}`);
+    assert.match(doc.documentRef.body.innerHTML, /name="articleList"/);
+    assert.match(doc.documentRef.body.innerHTML, /Ocultar \(padrão\)/);
+    assert.match(doc.documentRef.body.innerHTML, /Lista de artigos/);
     assert.match(doc.documentRef.body.innerHTML, /name="filterField"/);
-    assert.match(doc.documentRef.body.innerHTML, /Mostrar \(padrão\)/);
     assert.match(doc.documentRef.body.innerHTML, /Campo de filtro/);
-    // Enviar com Ocultar grava filterField=hide no path da lista e nunca como campo do registro.
+    // O campo "Lista de artigos" vem imediatamente antes de "Campo de filtro" no schema.
+    const { MENU_FIELDS } = await import('../src/administrator/components/com_minijoomla/field-schemas.js');
+    assert.equal(MENU_FIELDS.findIndex((field) => field.name === 'articleList'), MENU_FIELDS.findIndex((field) => field.name === 'filterField') - 1, 'articleList antes de filterField');
+    // Enviar com ambos Mostrar grava os parâmetros no path da lista e nunca como campo do registro.
     doc.inputs.set('published', element({ value: 'Published' }));
     doc.inputs.set('menuType', element({ value: 'category-list' }));
     doc.inputs.set('targetCategory', element({ value: category.alias }));
     doc.inputs.set('articleOrder', element({ value: '' }));
-    doc.inputs.set('filterField', element({ value: 'hide' }));
+    doc.inputs.set('articleList', element({ value: 'show' }));
+    doc.inputs.set('filterField', element({ value: 'show' }));
     await doc.form.dispatch('submit');
     const filtered = await service.menu.get(typed.id);
-    assert.equal(filtered.path, `/category/${category.alias}?layout=list&filterField=hide`);
-    assert.equal('filterField' in filtered, false, 'filterField nunca é persistido como campo do registro');
-    assert.equal(filtered.filterField, undefined);
-    // Voltar a "Mostrar (padrão)" devolve o path sem filterField; ordem e alvo continuam no path.
+    assert.equal(filtered.path, `/category/${category.alias}?layout=list&articleList=show&filterField=show`);
+    for (const name of ['articleList', 'filterField']) { assert.equal(name in filtered, false, `${name} nunca é persistido como campo do registro`); assert.equal(filtered[name], undefined); }
+    // Reabrir o formulário devolve os dois selects marcados com show e o caminho gerado canônico.
+    await app.router.navigate(`#/menu/${typed.id}`);
+    assert.match(doc.documentRef.body.innerHTML, /<option value="show" selected>Mostrar<\/option>/);
+    doc.inputs.set('published', element({ value: 'Published' }));
+    doc.inputs.set('menuType', element({ value: 'category-list' }));
+    doc.inputs.set('targetCategory', element({ value: category.alias }));
+    doc.inputs.set('articleOrder', element({ value: 'title-asc' }));
+    doc.inputs.set('articleList', element({ value: 'show' }));
+    doc.inputs.set('filterField', element({ value: '' }));
+    await doc.form.dispatch('submit');
+    assert.equal((await service.menu.get(typed.id)).path, `/category/${category.alias}?layout=list&orderBy=title-asc&articleList=show`, 'sem o filtro o path sai sem filterField');
+    // Voltar a "Ocultar (padrão)" devolve o path limpo; ordem e alvo continuam no path.
     await app.router.navigate(`#/menu/${typed.id}`);
     doc.inputs.set('published', element({ value: 'Published' }));
     doc.inputs.set('menuType', element({ value: 'category-list' }));
     doc.inputs.set('targetCategory', element({ value: category.alias }));
     doc.inputs.set('articleOrder', element({ value: '' }));
+    doc.inputs.set('articleList', element({ value: '' }));
     doc.inputs.set('filterField', element({ value: '' }));
     await doc.form.dispatch('submit');
-    assert.equal((await service.menu.get(typed.id)).path, `/category/${category.alias}?layout=list`, 'sem Ocultar o path sai sem filterField');
-    // Blog com Ocultar escolhido: o campo é ignorado e nunca gravado (sem layout=list não há filtro).
+    assert.equal((await service.menu.get(typed.id)).path, `/category/${category.alias}?layout=list`, 'sem Mostrar o path sai sem articleList/filterField');
+    // Blog com Mostrar escolhido: os campos são ignorados e nunca gravados (blog não tem lista).
     await app.router.navigate(`#/menu/${typed.id}`);
     doc.inputs.set('published', element({ value: 'Published' }));
     doc.inputs.set('menuType', element({ value: 'category-blog' }));
     doc.inputs.set('targetCategory', element({ value: category.alias }));
     doc.inputs.set('articleOrder', element({ value: '' }));
-    doc.inputs.set('filterField', element({ value: 'hide' }));
+    doc.inputs.set('articleList', element({ value: 'show' }));
+    doc.inputs.set('filterField', element({ value: 'show' }));
     await doc.form.dispatch('submit');
-    assert.equal((await service.menu.get(typed.id)).path, `/category/${category.alias}`, 'blog ignora filterField e nunca o grava');
+    assert.equal((await service.menu.get(typed.id)).path, `/category/${category.alias}`, 'blog ignora articleList/filterField e nunca os grava');
+    // Legado 0.17.36 (filterField=hide gravado na 0.17.36): reabrir apresenta o padrão oculto e salvar grava o canônico.
+    await service.menu.update(typed.id, { path: `/category/${category.alias}?layout=list&filterField=hide` }, { etag: (await service.menu.get(typed.id)).etag });
+    await app.router.navigate(`#/menu/${typed.id}`);
+    doc.inputs.set('published', element({ value: 'Published' }));
+    doc.inputs.set('menuType', element({ value: 'category-list' }));
+    doc.inputs.set('targetCategory', element({ value: category.alias }));
+    doc.inputs.set('articleOrder', element({ value: '' }));
+    doc.inputs.set('articleList', element({ value: '' }));
+    doc.inputs.set('filterField', element({ value: '' }));
+    await doc.form.dispatch('submit');
+    assert.equal((await service.menu.get(typed.id)).path, `/category/${category.alias}?layout=list`, 'salvar o legado grava o canônico sem o sufixo');
   }
 
   // 3. Formulário de artigo: abas, metadados editáveis, informações somente leitura.

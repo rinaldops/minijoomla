@@ -813,8 +813,9 @@ export async function runSiteRuntimeTests() {
     };
     try {
       // Lista do mais antigo ao mais novo e o inverso, respeitando o orderBy da rota.
-      assert.deepEqual(await orderAliases('#/category/ordem?layout=list&orderBy=publishUp-asc'), ['ordem-1', 'ordem-2', 'ordem-3'], 'orderBy=publishUp-asc lista do mais antigo ao mais novo');
-      assert.deepEqual(await orderAliases('#/category/ordem?layout=list&orderBy=publishUp-desc'), ['ordem-3', 'ordem-2', 'ordem-1'], 'orderBy=publishUp-desc lista o inverso');
+      // A partir da 0.17.37 a tabela da lista exige articleList=show (elemento opcional).
+      assert.deepEqual(await orderAliases('#/category/ordem?layout=list&orderBy=publishUp-asc&articleList=show'), ['ordem-1', 'ordem-2', 'ordem-3'], 'orderBy=publishUp-asc lista do mais antigo ao mais novo');
+      assert.deepEqual(await orderAliases('#/category/ordem?layout=list&orderBy=publishUp-desc&articleList=show'), ['ordem-3', 'ordem-2', 'ordem-1'], 'orderBy=publishUp-desc lista o inverso');
       // O item de menu cujo path é /category/ordem?layout=list&orderBy=publishUp-asc sai marcado
       // como atual (aria-current) quando a rota é essa mesma.
       await orderApp.router.navigate('#/category/ordem?layout=list&orderBy=publishUp-asc');
@@ -832,10 +833,13 @@ export async function runSiteRuntimeTests() {
     console.log('ok - ordem por item de menu: rota com orderBy ordena a lista do mais antigo ao mais novo (e o inverso) e marca o item atual, sem mudança no runtime');
   }
 
-  // §Descrição das subcategorias e campo de filtro (0.17.36): as subcategorias
-  // da página de categoria exibem a descrição sanitizada; o item de menu de
-  // categoria em lista pode ocultar o formulário "Filtrar por título" com
-  // filterField=hide no path, preservado nos links de ordenação/paginação.
+  // §Elementos opcionais da lista por item de menu (0.17.37): sem parâmetros, a
+  // lista NÃO emite tabela/formulário de filtro/paginação/mensagem de vazio — só
+  // título, descrição e subcategorias. articleList=show devolve a tabela;
+  // filterField=show (com a lista) devolve também o formulário. As escolhas são
+  // preservadas nos links de ordenação/paginação; o legado filterField=hide
+  // (0.17.36) vira o padrão oculto. As subcategorias com descrição sanitizada
+  // (0.17.36) continuam exercitadas aqui.
   {
     const estrutura = await pagingRepos.categories.create({ title: 'Estrutura', alias: 'estrutura', description: 'Categoria pai com descrição.', parentId: null });
     await pagingRepos.categories.create({ title: 'Doc', alias: 'estrutura-doc', parentId: estrutura.id, description: '<p>Descrição da subcategoria.</p><script>alert(1)</script>' });
@@ -846,44 +850,81 @@ export async function runSiteRuntimeTests() {
     for (let index = 0; index < 3; index += 1) {
       await pagingRepos.articles.create({ title: `Estrutura Entry ${index + 1}`, alias: `estrutura-${index + 1}`, state: 'Published', featured: false, categoryId: estrutura.id, introtext: 'x', fulltext: '', publishUp: `2026-05-0${index + 1}`, tags: '' });
     }
-    await pagingRepos.menu.create({ title: 'Estrutura lista sem filtro', path: '/category/estrutura?layout=list&filterField=hide', published: 'Published' });
+    await pagingRepos.menu.create({ title: 'Estrutura lista completa', path: '/category/estrutura?layout=list&articleList=show&filterField=show', published: 'Published' });
 
-    // Lista padrão: o formulário de filtro continua e os links ficam byte a byte como hoje (sem filterField).
-    const withFilter = await renderCategoryMain('#/category/estrutura?layout=list');
-    assert.match(withFilter, /<form class="filter-form"/, 'sem a opção, o formulário "Filtrar por título" continua');
-    assert.ok(!withFilter.includes('filterField'), 'inativo: nenhum link carrega filterField');
-    assert.match(withFilter, /href="#\/category\/estrutura\?layout=list&amp;sort=title&amp;dir=asc"/, 'link de ordenação inativo fica como hoje');
-    // Subcategorias: descrição visível sai sanitizada em div.subcategory-desc; sem conteúdo visível o <li> fica como antes.
-    assert.match(withFilter, /<li><a href="#\/category\/estrutura-doc">Doc<\/a> <span class="badge" title="Artigos">0<\/span><div class="subcategory-desc"><p>Descrição da subcategoria\.<\/p><\/div><\/li>/);
-    assert.match(withFilter, /<li><a href="#\/category\/estrutura-vazia">Vazia<\/a> <span class="badge" title="Artigos">0<\/span><\/li>/, 'descrição vazia não emite o div');
-    assert.match(withFilter, /<li><a href="#\/category\/estrutura-nbsp">Nbsp<\/a> <span class="badge" title="Artigos">0<\/span><\/li>/, 'só &nbsp; não emite o div');
-    assert.match(withFilter, /<li><a href="#\/category\/estrutura-tagvazia">TagVazia<\/a> <span class="badge" title="Artigos">0<\/span><\/li>/, 'só tags vazias não emite o div');
-    assert.match(withFilter, /<li><a href="#\/category\/estrutura-img">Img<\/a> <span class="badge" title="Artigos">0<\/span><div class="subcategory-desc"><p><img src="\/examples\/assets\/demo-featured\.svg" alt="Mapa"><\/p><\/div><\/li>/, 'uma <img> na descrição é conteúdo visível');
-    assert.ok(!withFilter.includes('<script'), 'script da descrição de subcategoria não passa');
-    assert.ok(!withFilter.includes('alert(1)'), 'conteúdo do script da descrição não vaza');
+    // 5. Lista SEM os parâmetros: sem tabela, formulário, paginação e sem mensagem de vazio;
+    // título, descrição e cat-children continuam presentes.
+    const plain = await renderCategoryMain('#/category/estrutura?layout=list');
+    assert.ok(!plain.includes('category-table'), 'sem parâmetros não há tabela de artigos');
+    assert.ok(!plain.includes('filter-form'), 'sem parâmetros não há formulário de filtro');
+    assert.ok(!plain.includes('pagination'), 'sem parâmetros não há paginação');
+    assert.ok(!plain.includes('Nenhum artigo encontrado'), 'sem parâmetros não há mensagem de lista vazia');
+    assert.match(plain, /<h1>Estrutura<\/h1>/, 'o título continua');
+    assert.match(plain, /<p class="eyebrow">Categoria<\/p>/, 'o eyebrow continua');
+    assert.match(plain, /class="category-desc"/, 'a descrição da categoria continua');
+    assert.match(plain, /<div class="cat-children">/, 'as subcategorias continuam');
+    // Subcategorias: descrição visível sai sanitizada em div.subcategory-desc; sem conteúdo visível o <li> fica como antes (0.17.36).
+    assert.match(plain, /<li><a href="#\/category\/estrutura-doc">Doc<\/a> <span class="badge" title="Artigos">0<\/span><div class="subcategory-desc"><p>Descrição da subcategoria\.<\/p><\/div><\/li>/);
+    assert.match(plain, /<li><a href="#\/category\/estrutura-vazia">Vazia<\/a> <span class="badge" title="Artigos">0<\/span><\/li>/, 'descrição vazia não emite o div');
+    assert.match(plain, /<li><a href="#\/category\/estrutura-nbsp">Nbsp<\/a> <span class="badge" title="Artigos">0<\/span><\/li>/, 'só &nbsp; não emite o div');
+    assert.match(plain, /<li><a href="#\/category\/estrutura-tagvazia">TagVazia<\/a> <span class="badge" title="Artigos">0<\/span><\/li>/, 'só tags vazias não emite o div');
+    assert.match(plain, /<li><a href="#\/category\/estrutura-img">Img<\/a> <span class="badge" title="Artigos">0<\/span><div class="subcategory-desc"><p><img src="\/examples\/assets\/demo-featured\.svg" alt="Mapa"><\/p><\/div><\/li>/, 'uma <img> na descrição é conteúdo visível');
+    assert.ok(!plain.includes('<script'), 'script da descrição de subcategoria não passa');
+    assert.ok(!plain.includes('alert(1)'), 'conteúdo do script da descrição não vaza');
 
-    // Blog: mesma renderização de subcategorias, sem formulário de filtro (blog nunca tem).
-    const blog = await renderCategoryMain('#/category/estrutura');
-    assert.ok(!blog.includes('filter-form'), 'blog não tem formulário de filtro');
-    assert.match(blog, /<div class="subcategory-desc"><p>Descrição da subcategoria\.<\/p><\/div>/, 'blog também exibe a descrição da subcategoria');
+    // 10. Blog com os parâmetros novos: HTML igual ao blog sem eles (blog ignora).
+    const blogPlain = await renderCategoryMain('#/category/estrutura');
+    const blogWithParams = await renderCategoryMain('#/category/estrutura?articleList=show&filterField=show');
+    assert.equal(blogWithParams, blogPlain, 'blog com articleList/filterField sai byte a byte igual ao blog sem eles');
+    assert.ok(!blogPlain.includes('filter-form'), 'blog não tem formulário de filtro');
+    assert.match(blogPlain, /<div class="subcategory-desc"><p>Descrição da subcategoria\.<\/p><\/div>/, 'blog também exibe a descrição da subcategoria');
 
-    // Com filterField=hide: o formulário some; tabela, estado e paginação continuam; os links preservam a opção.
-    const hidden = await renderCategoryMain('#/category/estrutura?layout=list&filterField=hide');
-    assert.ok(!hidden.includes('filter-form'), 'filterField=hide oculta o formulário de filtro');
-    assert.match(hidden, /<table class="category-table"/, 'a tabela continua com filterField=hide');
-    assert.match(hidden, /Página 1 de 2/, 'a paginação continua com filterField=hide');
-    assert.match(hidden, /href="#\/category\/estrutura\?layout=list&amp;sort=title&amp;dir=asc&amp;filterField=hide"/, 'link de ordenação das colunas preserva filterField=hide');
-    const hiddenPage2 = /href="([^"]*page=2[^"]*)"/.exec(hidden)?.[1];
-    assert.ok(hiddenPage2, 'paginação expõe o link da página 2 com filterField=hide');
-    assert.match(hiddenPage2, /layout=list/);
-    assert.match(hiddenPage2, /filterField=hide/, 'link da paginação preserva filterField=hide');
+    // 6. articleList=show: tabela presente, formulário ausente; links de ordenação e
+    // paginação carregam articleList=show e não carregam filterField.
+    const withList = await renderCategoryMain('#/category/estrutura?layout=list&articleList=show');
+    assert.match(withList, /<table class="category-table"/, 'articleList=show devolve a tabela');
+    assert.ok(!withList.includes('filter-form'), 'sem filterField=show o formulário não sai');
+    assert.match(withList, /Página 1 de 2/, 'a paginação volta com articleList=show');
+    assert.match(withList, /href="#\/category\/estrutura\?layout=list&amp;sort=title&amp;dir=asc&amp;articleList=show"/, 'link de ordenação preserva articleList=show');
+    const withListPage2 = /href="([^"]*page=2[^"]*)"/.exec(withList)?.[1];
+    assert.ok(withListPage2, 'paginação expõe o link da página 2 com articleList=show');
+    assert.match(withListPage2, /articleList=show/, 'link da paginação preserva articleList=show');
+    assert.ok(!withListPage2.includes('filterField'), 'sem filterField=show o link da paginação não carrega filterField');
 
-    // Estado vazio com filterField=hide: continua sem o formulário e com a mensagem de recuperação.
-    const hiddenEmpty = await renderCategoryMain('#/category/vazia?page=2&filterField=hide');
-    assert.ok(!hiddenEmpty.includes('filter-form'));
-    assert.match(hiddenEmpty, /Nenhum artigo encontrado\./, 'estado vazio continua igual com filterField=hide');
+    // 7. articleList=show&filterField=show: tabela e formulário; o formulário leva os
+    // campos ocultos; links de ordenação e paginação carregam as duas chaves.
+    const withBoth = await renderCategoryMain('#/category/estrutura?layout=list&articleList=show&filterField=show');
+    assert.match(withBoth, /<table class="category-table"/, 'com lista e filtro a tabela sai');
+    assert.match(withBoth, /<form class="filter-form"/, 'com filterField=show o formulário sai');
+    assert.match(withBoth, /<form class="filter-form"[^>]*>.*?<input type="hidden" name="layout" value="list"><input type="hidden" name="articleList" value="show"><input type="hidden" name="filterField" value="show">/s, 'o formulário leva os campos ocultos articleList=show e filterField=show');
+    assert.match(withBoth, /href="#\/category\/estrutura\?layout=list&amp;sort=title&amp;dir=asc&amp;articleList=show&amp;filterField=show"/, 'link de ordenação preserva as duas chaves');
+    const withBothPage2 = /href="([^"]*page=2[^"]*)"/.exec(withBoth)?.[1];
+    assert.ok(withBothPage2, 'paginação expõe o link da página 2 com as duas chaves');
+    assert.match(withBothPage2, /articleList=show/, 'link da paginação preserva articleList=show');
+    assert.match(withBothPage2, /filterField=show/, 'link da paginação preserva filterField=show');
 
-    // O item de menu com filterField=hide no path continua destacado (menuPathKey descarta a query, exceto layout=list).
+    // 9. Legado filterField=hide com articleList=show: como o padrão já é oculto, a
+    // tabela sai sem formulário e os links saem sem filterField.
+    const legacy = await renderCategoryMain('#/category/estrutura?layout=list&articleList=show&filterField=hide');
+    assert.match(legacy, /<table class="category-table"/, 'legado hide não desliga a tabela pedida por articleList=show');
+    assert.ok(!legacy.includes('filter-form'), 'legado hide não tem efeito próprio: o formulário segue oculto (padrão)');
+    assert.match(legacy, /href="#\/category\/estrutura\?layout=list&amp;sort=title&amp;dir=asc&amp;articleList=show"/, 'legado hide não vai para os links');
+
+    // Estado vazio com articleList=show: formulário segue oculto (sem filterField) e a mensagem de recuperação volta.
+    const listEmpty = await renderCategoryMain('#/category/vazia?page=2&articleList=show');
+    assert.ok(!listEmpty.includes('filter-form'));
+    assert.match(listEmpty, /Nenhum artigo encontrado\./, 'estado vazio da lista volta com articleList=show');
+
+    // 8. filterField=show SEM articleList: nada da lista aparece (filtro sem lista não faz sentido).
+    const filterOnly = await renderCategoryMain('#/category/estrutura?layout=list&filterField=show');
+    assert.ok(!filterOnly.includes('category-table'), 'filtro sem lista não emite tabela');
+    assert.ok(!filterOnly.includes('filter-form'), 'filtro sem lista não emite formulário');
+    assert.ok(!filterOnly.includes('pagination'), 'filtro sem lista não emite paginação');
+    assert.ok(!filterOnly.includes('Nenhum artigo encontrado'), 'filtro sem lista não emite mensagem de vazio');
+    assert.match(filterOnly, /<h1>Estrutura<\/h1>/, 'o título continua com filtro sem lista');
+
+    // 11. O item de menu com os parâmetros novos no path continua destacado
+    // (menuPathKey descarta a query, exceto layout=list).
     const filterDoc = documentDouble();
     const filterApp = createApplication({
       documentRef: filterDoc, autoStart: false, adapter: pagingAdapter, config: { pageSize: 2 },
@@ -893,9 +934,9 @@ export async function runSiteRuntimeTests() {
     });
     filterApp.router.routes = [{ name: 'category', pattern: /^\/category\/([^/]+)$/, keys: ['alias'] }];
     try {
-      await filterApp.router.navigate('#/category/estrutura?layout=list&filterField=hide');
-      assert.match(filterDoc.body.innerHTML, /<a href="#\/category\/estrutura\?layout=list&amp;filterField=hide" aria-current="page">Estrutura lista sem filtro<\/a>/, 'item de menu com filterField=hide sai marcado como atual (aria-current)');
+      await filterApp.router.navigate('#/category/estrutura?layout=list&articleList=show&filterField=show');
+      assert.match(filterDoc.body.innerHTML, /<a href="#\/category\/estrutura\?layout=list&amp;articleList=show&amp;filterField=show" aria-current="page">Estrutura lista completa<\/a>/, 'item de menu com os parâmetros novos sai marcado como atual (aria-current)');
     } finally { filterApp.stop(); }
-    console.log('ok - descrição das subcategorias + campo de filtro: subcategorias com texto sanitizado, filterField=hide oculta o formulário e é preservado nos links e no menu atual');
+    console.log('ok - elementos opcionais da lista (0.17.37): sem parâmetros nada da lista sai; articleList=show devolve a tabela; filterField=show o formulário; as escolhas preservadas nos links e no menu atual');
   }
 }
