@@ -39,7 +39,8 @@ export async function runEditorFormatPublicTests() {
     assert.ok(renderArchive({ items: [article], page: 1, pages: 1 }, { year: 2026, month: 3 }).includes(styledSpan), 'o arquivo preserva a formatação');
     const searched = renderSearch('formatação', { items: [article], page: 1, pages: 1, total: 1 }, { highlightQuery: 'formatação' });
     assert.ok(searched.includes(styledSpan), 'a busca preserva a formatação do teaser');
-    const category = renderCategory({ category: { title: 'Cat', alias: 'cat' }, items: [article], page: 1, pages: 1 });
+    // 0.17.39: o formato da lista vem do item de menu — o blog sai com articleList=blog.
+    const category = renderCategory({ category: { title: 'Cat', alias: 'cat' }, items: [article], page: 1, pages: 1 }, { articleList: 'blog' });
     assert.ok(category.includes(styledSpan), 'o blog da categoria preserva a formatação do teaser');
     console.log('ok - formatação do editor: artigo, teaser, busca, arquivo e categoria preservam tamanho, fonte, cor, alinhamento e entrelinha');
   }

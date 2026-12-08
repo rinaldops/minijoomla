@@ -29,8 +29,16 @@ function documentDouble() {
   const forms = [];
   return { forms, body: { innerHTML: '', querySelector: () => null, querySelectorAll: (selector) => (selector === 'form[data-mj-route]' ? forms : []) }, documentElement: {}, title: '' };
 }
+// 0.17.39: a configuração da lista vem do item de menu da categoria — o seed
+// traz itens de menu com tabela+filtro (noticias) e blog (servicos/agenda).
+const seedMenus = () => ([
+  { id: 1, title: 'Início', path: '/' },
+  { id: 2, title: 'Notícias', path: '/category/noticias?articleList=table&filterField=show' },
+  { id: 3, title: 'Serviços', path: '/category/servicos?articleList=blog' },
+  { id: 4, title: 'Agenda', path: '/category/agenda?articleList=blog' }
+]);
 async function open(path, { config = {}, doc = documentDouble() } = {}) {
-  const app = createApplication({ autoStart: false, documentRef: doc, adapter: createFakeAdapter(seed()), config, getModuleInstances: async () => [] });
+  const app = createApplication({ autoStart: false, documentRef: doc, adapter: createFakeAdapter({ ...seed(), menus: seedMenus() }), config, getModuleInstances: async () => [] });
   app.router.routes = undefined;
   await app.start();
   await app.router.navigate(path);
@@ -39,12 +47,16 @@ async function open(path, { config = {}, doc = documentDouble() } = {}) {
 
 export async function runSiteViewsCoreTests() {
   assert.equal(renderPagination, renderLayoutPagination, 'legacy export uses the shared pagination layout');
-  for (const layout of ['blog', 'list', 'article-list']) {
+  for (const articleList of ['blog', 'table', '']) {
     const html = renderCategory({ category: { title: 'Serviços', alias: 'servicos' }, items: [{ alias: 'servico', title: 'Serviço', introtext: '' }], page: 1, pages: 1 }, {
-      layout, listLink: () => '#/category/servicos?layout=list', articleLink: alias => `#/article/${alias}`,
+      articleList, listLink: () => '#/category/servicos', articleLink: alias => `#/article/${alias}`,
       link: page => `#/category/servicos?page=${page}`
     });
-    assert.match(html, /<section class="category-page" data-mj-category-alias="servicos">/, `category alias on ${layout}`);
+    assert.match(html, /<section class="category-page" data-mj-category-alias="servicos">/, `category alias on ${articleList || 'none'}`);
+    // 0.17.39: blog sai com renderBlog, table com a tabela, '' (Nenhum) sem lista.
+    if (articleList === 'blog') assert.match(html, /class="blog"/);
+    if (articleList === 'table') assert.match(html, /<table class="category-table">/);
+    if (!articleList) assert.ok(!html.includes('category-table') && !html.includes('class="blog"'), 'Nenhum não emite lista');
   }
   const escapedAlias = renderCategory({ category: { title: 'Seguro', alias: 'x" onmouseover="alert(1)&' }, items: [] });
   assert.match(escapedAlias, /data-mj-category-alias="x&quot; onmouseover=&quot;alert\(1\)&amp;"/);
@@ -98,20 +110,21 @@ export async function runSiteViewsCoreTests() {
   assert.match(renderTagList([{ name: '<b>', count: 2 }]), /&lt;b&gt;/);
   assert.match(renderTagList([]), /Nenhuma tag/);
 
-  // Category blog route: subcategories, description sanitised, tag links
+  // Category route com item de menu Tabela: subcategorias, descrição sanitizada,
+  // tag links e a tabela do item de menu (não mais da URL).
   let view = await open('#/category/noticias');
   assert.match(view.html(), /cat-children/);
   assert.match(view.html(), /href="#\/category\/filha"/);
   assert.match(view.html(), /Desc/);
   assert.ok(!view.html().includes('<script'));
-  assert.match(view.html(), /class="blog"/);
+  assert.match(view.html(), /<table class="category-table">/);
   assert.match(view.html(), /data-mj-category-alias="noticias"/);
   view.app.stop();
 
   view = await open('#/category/servicos');
   assert.match(view.html(), /data-mj-category-alias="servicos"/);
   assert.doesNotMatch(view.html(), /data-mj-category-alias="agenda"/);
-  assert.match(view.html(), /class="blog-items items-leading"/);
+  assert.match(view.html(), /class="blog-items items-leading"/, 'item de menu Blog renderiza o blog');
   view.app.stop();
   view = await open('#/category/agenda');
   assert.match(view.html(), /data-mj-category-alias="agenda"/);
@@ -119,20 +132,28 @@ export async function runSiteViewsCoreTests() {
   assert.match(view.html(), /<a href="#\/article\/evento">Evento<\/a>/, 'Agenda renders the seeded Evento article card');
   view.app.stop();
 
-  // List layout: table, sorting by links, title filter
-  view = await open('#/category/noticias?layout=list&articleList=show&sort=title&dir=asc');
+  // Lista (0.17.39): tabela e filtro vêm do item de menu; a URL só executa (sort/dir/filter).
+  view = await open('#/category/noticias?sort=title&dir=asc');
   assert.match(view.html(), /<table class="category-table">/);
   assert.match(view.html(), /aria-sort="ascending"/);
   assert.match(view.html(), /sort=title&amp;dir=desc/);
+  assert.match(view.html(), /filter-form/, 'filtro ativo no item de menu emite o formulário na tabela');
   assert.ok(view.html().indexOf('Artigo 1') < view.html().indexOf('Artigo 2'));
   view.app.stop();
-  view = await open('#/category/noticias?layout=list&articleList=show&filterField=show&filter=Artigo%203');
+  view = await open('#/category/noticias?filter=Artigo%203');
   assert.match(view.html(), /Artigo 3/);
   assert.ok(!view.html().includes('>Artigo 2<'));
   assert.match(view.html(), /data-mj-route="\/category\/noticias"/);
+  assert.ok(!view.html().includes('name="layout"') && !view.html().includes('name="articleList"') && !view.html().includes('name="filterField"'), 'o formulário não leva mais campos ocultos de configuração');
   view.app.stop();
-  view = await open('#/category/noticias?layout=list&articleList=show&filter=zzz');
+  view = await open('#/category/noticias?filter=zzz');
   assert.match(view.html(), /Nenhum artigo encontrado/);
+  view.app.stop();
+  // URL não configura: item de menu Nenhum em servicos? Não — servicos é blog.
+  // Categoria sem item de menu_a lista (filha): título/subcategorias sem lista.
+  view = await open('#/category/filha');
+  assert.match(view.html(), /data-mj-category-alias="filha"/);
+  assert.ok(!view.html().includes('category-table'), 'sem item de menu não há tabela');
   view.app.stop();
   view = await open('#/category/inexistente');
   assert.match(view.html(), /Categoria não encontrada/);

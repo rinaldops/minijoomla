@@ -60,10 +60,12 @@ export function normalizeDateTime(value, field) {
  * item de menu nesse caso raro (o módulo continua respeitando
  * `route`/`category`, se também configurados).
  */
-/* Chave de comparação de item de menu: caminho + layout=list (blog e lista da mesma categoria são itens distintos). */
+/* Chave de comparação de item de menu: caminho sem a query em /category/... (0.17.39 — a página
+   segue o item de menu da categoria com ou sem parâmetros); demais caminhos inalterados. */
 export function menuPathKey(path) {
   if (typeof path !== 'string') return undefined;
   const [base, query = ''] = path.split('?');
+  if (/^\/category\/[^/]+$/.test(base)) return base;
   return new URLSearchParams(query).get('layout') === 'list' ? `${base}?layout=list` : base;
 }
 

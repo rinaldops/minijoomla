@@ -10,6 +10,7 @@ export async function runSampleDataPackageTests() {
   assert.deepEqual(Object.fromEntries(Object.entries(pack.domains).map(([key, rows]) => [key, rows.length])), { categories: 4, tags: 4, articles: 11, menu: 8, extensions: 4, templates: 1, moduleInstances: 7, siteConfig: 1 });
   assert.equal(pack.domains.tags[3].parentRef, pack.domains.tags[2].key);
   assert.equal(pack.domains.menu.find(m => m.key === 'category-list').parentRef, 'sample-layouts');
+  assert.equal(pack.domains.menu.find(m => m.key === 'category-list').values.path, '/category/blog?articleList=table');
   assert.equal(pack.domains.articles[2].values.title, 'Welcome to your blog');
   assert.equal(pack.domains.articles[2].values.fulltext, '');
   assert.equal(JSON.parse(pack.domains.articles[2].values.attribsJson).images.image_intro, '/sites/example/sampledata/images/sampledata/cassiopeia/nasa1-1200.jpg');

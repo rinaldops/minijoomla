@@ -82,7 +82,7 @@ async function runExplicitSortRegressionTests() {
   const seed = { articles: [
     { alias: 'old', title: 'Old', category: 'queries', published: true, publishUp: '2026-01-01' },
     { alias: 'new', title: 'New', category: 'queries', published: true, publishUp: '2026-02-01' }
-  ], categories: [{ id: 1, alias: 'queries', title: 'Queries' }] };
+  ], categories: [{ id: 1, alias: 'queries', title: 'Queries' }], menus: [{ id: 1, title: 'Queries tabela', path: '/category/queries?articleList=table', published: 'Published', ordering: 1 }] };
   const fake = createFakeAdapter(seed);
   const adapter = { ...fake, async listArticles(options) {
     assert.ok(options.sort === undefined || ['publishUp', 'title', 'alias', 'id', 'author'].includes(options.sort));
@@ -101,10 +101,11 @@ async function runExplicitSortRegressionTests() {
   const app = createApplication({ adapter, config, documentRef, autoStart: false, getModuleInstances: async () => [] });
   try {
     await app.start();
-    for (const [suffix, expectedDirection, expectedAlias] of [['&sort=publishUp', 'desc', 'new'], ['', 'asc', 'old'], ['&sort=invalid', 'asc', 'old'], ['&sort=publishUp&dir=asc', 'asc', 'old']]) {
-      await app.router.navigate(`#/category/queries?layout=list&articleList=show${suffix}`);
-      const query = calls.findLast((options) => options.category === 'queries' && options.pageSize === 1 && Object.hasOwn(options, 'sort'));
-      assert.equal(query?.sort, 'publishUp'); assert.equal(query?.direction, expectedDirection, `public route ${suffix || '(omitted sort)'} must reach strict port with the correct direction`);
+    for (const [suffix, expectedDirection, expectedAlias, expectSort] of [['?sort=publishUp', 'desc', 'new', true], ['', 'asc', 'old', false], ['?sort=invalid', 'asc', 'old', false], ['?sort=publishUp&dir=asc', 'asc', 'old', true]]) {
+      await app.router.navigate(`#/category/queries${suffix}`);
+      const query = calls.findLast((options) => options.category === 'queries' && options.pageSize === 1);
+      if (expectSort) assert.equal(query?.sort, 'publishUp', `public route ${suffix} must reach strict port with sort`);
+      assert.equal(query?.direction, expectedDirection, `public route ${suffix || '(omitted sort)'} must reach strict port with the correct direction`);
       assert.ok(documentRef.body.innerHTML.includes(`#/article/${expectedAlias}`));
       assert.doesNotMatch(documentRef.body.innerHTML, /Não foi possível carregar/);
     }
@@ -223,6 +224,9 @@ async function exerciseAdminReload(harness, label) {
     ['query-d', 'Delta queryword outra', '', '04']
   ];
   for (const [alias, title, fulltext, day] of fixture) await admin.articles.create({ alias, title, categoryId: category.id, state: 'Published', introtext: '', fulltext, publishUp: `2026-01-${day}`, metaKeywords: alias === 'query-a' || alias === 'query-b' ? 'keyword-only' : '', metaDescription: `Description ${alias}`, tags: [] });
+  // 0.17.39: a tabela da categoria só existe pelo ITEM DE MENU (articleList=table),
+  // nunca pelos parâmetros da URL. Item criado pelo administrador real.
+  await admin.menu.create({ title: 'Queries em tabela', path: '/category/queries?articleList=table', published: 'Published' });
   let settings = await admin.siteConfig.get();
   await admin.siteConfig.save({ siteName: 'Query site', pageSize: 3, basePath: '/portal', homeView: 'category', homeCategory: 'queries' }, { etag: settings?.etag });
   const navigate = async (path) => {
@@ -234,34 +238,46 @@ async function exerciseAdminReload(harness, label) {
       return { html: documentRef.body.innerHTML, config: application.config, adapter };
     } finally { application.stop(); }
   };
-  const list = (html) => html.match(/<table class="category-list"[\s\S]*?<\/table>/)?.[0] ?? html;
-  let rendered = await navigate('/portal/category/queries?layout=list&articleList=show');
+  const list = (html) => html.match(/<table class="category-table"[\s\S]*?<\/table>/)?.[0] ?? html;
+  // 0.17.39: configuração vem do item de menu `/category/queries?articleList=table`;
+  // a URL não traz mais layout/articleList — só execução (sort/dir/pageSize/page).
+  let rendered = await navigate('/portal/category/queries');
   assert.equal((list(rendered.html).match(/queryword/g) ?? []).length, 3, `${label}: unsaved list retains historical pageSize`);
   assert.equal((await navigate('/portal/search?q=queryword')).config.queryParams.search.resultsLimit, undefined);
   settings = await admin.componentOptions.get('content');
   await admin.componentOptions.save('content', { listLimit: 2, orderBy: 'title-asc' }, { etag: settings.etag });
   settings = await admin.componentOptions.get('search');
   await admin.componentOptions.save('search', { resultsLimit: 1, searchPhrases: 'all', highlightTerms: true }, { etag: settings.etag });
-  rendered = await navigate('/portal/category/queries?layout=list&articleList=show');
+  rendered = await navigate('/portal/category/queries');
   assert.equal((list(rendered.html).match(/queryword/g) ?? []).length, 2);
   assert.ok(list(rendered.html).indexOf('Alpha queryword') < list(rendered.html).indexOf('Beta queryword'));
   assert.doesNotMatch(list(rendered.html), /Gamma queryword|Delta queryword/);
-  const ordered = await navigate('/portal/category/queries?layout=list&articleList=show&sort=publishUp&dir=desc&pageSize=1');
+  const ordered = await navigate('/portal/category/queries?sort=publishUp&dir=desc&pageSize=1');
   assert.match(list(ordered.html), /Delta queryword/); assert.doesNotMatch(list(ordered.html), /Alpha queryword/);
-  const invalid = await navigate('/portal/category/queries?layout=list&articleList=show&sort=invalid&dir=bad&pageSize=2.5');
+  const invalid = await navigate('/portal/category/queries?sort=invalid&dir=bad&pageSize=2.5');
   assert.equal((list(invalid.html).match(/queryword/g) ?? []).length, 2); assert.match(list(invalid.html), /Alpha queryword/);
-  const listPageTwo = await navigate('/portal/category/queries?layout=list&articleList=show&page=2');
+  const listPageTwo = await navigate('/portal/category/queries?page=2');
   assert.match(list(listPageTwo.html), /Delta queryword/); assert.match(list(listPageTwo.html), /Gamma queryword/);
   assert.doesNotMatch(list(listPageTwo.html), /Alpha queryword|Beta queryword/);
   for (const [orderBy, first, second] of [['publishUp-desc', 'Delta queryword', 'Gamma queryword'], ['publishUp-asc', 'Alpha queryword', 'Beta queryword']]) {
     settings = await admin.componentOptions.get('content');
     await admin.componentOptions.save('content', { orderBy }, { etag: settings.etag });
-    const savedOrder = list((await navigate('/portal/category/queries?layout=list&articleList=show')).html);
+    const savedOrder = list((await navigate('/portal/category/queries')).html);
     assert.ok(savedOrder.includes(first) && savedOrder.includes(second) && savedOrder.indexOf(first) < savedOrder.indexOf(second), `${label}: admin-saved ${orderBy} applies on fresh public list`);
   }
   settings = await admin.componentOptions.get('content');
   await admin.componentOptions.save('content', { orderBy: 'title-asc' }, { etag: settings.etag });
-  const blog = await navigate('/portal/category/queries');
+  // Blog na MESMA categoria: a configuração segue o item de menu da URL atual —
+  // com path `/category/queries` não há item igual ao caminho, então vale o
+  // primeiro por ordering (a tabela). Para ver o blog, cria-se um item de menu
+  // com articleList=blog apontando para outra categoria de fixture (sem mexer
+  // nos artigos de `queries`, que a home e o arquivo continuam usando).
+  const category2 = await admin.categories.create({ title: 'Queries Blog', alias: 'queries-blog', state: 'Published' });
+  await admin.menu.create({ title: 'Queries em blog', path: '/category/queries-blog?articleList=blog', published: 'Published' });
+  for (const [alias, title, day] of [['query-x', 'Xipho queryword', '05'], ['query-y', 'Ypsilon queryword', '06'], ['query-z', 'Zebra queryword', '07']]) {
+    await admin.articles.create({ alias, title, categoryId: category2.id, state: 'Published', introtext: '', fulltext: '', publishUp: `2026-01-${day}`, tags: [] });
+  }
+  const blog = await navigate('/portal/category/queries-blog');
   assert.match(blog.html, /class="blog"/); assert.match(blog.html, /items-leading/);
   assert.equal((blog.html.match(/class="article-card"/g) ?? []).length, 3, 'listLimit does not replace blog capacity');
   const home = await navigate('/portal/');

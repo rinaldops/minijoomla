@@ -143,7 +143,15 @@ export async function runQueryOptionsMainRegressionTests() {
     try { await app.start(); await app.router.navigate(path); return documentRef.body.innerHTML; }
     finally { app.stop(); }
   }
-  assert.equal(aliases(await publicHtml('#/portal/category/noticias?layout=list&articleList=show&filter=queryfixture')).length, 5);
+  // 0.17.39: a tabela da categoria vem do ITEM DE MENU; o item da demo
+  // '/category/noticias' é atualizado para o canônico com tabela+filtro.
+  {
+    const rows = (await repositories.menu.findMany()).items;
+    const existing = rows.find((row) => row.path === '/category/noticias');
+    if (existing) await repositories.menu.update(existing.id, { path: '/category/noticias?articleList=table&filterField=show' }, { etag: existing.etag });
+    else await repositories.menu.create({ title: 'Notícias tabela', path: '/category/noticias?articleList=table&filterField=show', published: 'Published' });
+  }
+  assert.equal(aliases(await publicHtml('#/portal/category/noticias?filter=queryfixture')).length, 5, 'tabela da categoria pelo item de menu com tabela+filtro');
   assert.equal(aliases(await publicHtml('#/portal/search?q=queryfixture')).length, 5);
 
   let options = await admin.componentOptions.get('content');
@@ -154,14 +162,14 @@ export async function runQueryOptionsMainRegressionTests() {
   assert.deepEqual(saved.custom, unknown.custom);
   assert.deepEqual(saved.tags, unknown.tags);
   assert.deepEqual(saved.content.advanced, unknown.content.advanced);
-  assert.deepEqual(aliases(await publicHtml('#/portal/category/noticias?layout=list&articleList=show&filter=queryfixture')), ['query-1', 'query-2']);
-  const listOverride = await publicHtml('#/portal/category/noticias?layout=list&articleList=show&filter=queryfixture&pageSize=3&sort=publishUp&dir=desc');
+  assert.deepEqual(aliases(await publicHtml('#/portal/category/noticias?filter=queryfixture')), ['query-1', 'query-2']);
+  const listOverride = await publicHtml('#/portal/category/noticias?filter=queryfixture&pageSize=3&sort=publishUp&dir=desc');
   assert.deepEqual(aliases(listOverride), ['query-12', 'query-11', 'query-10']);
   // Parameter insertion order is not a routing contract: verify the complete
   // pagination query instead of main's pageSize-before-sort regex.
-  assert.deepEqual(paginationParams(listOverride, 2), { layout: 'list', articleList: 'show', sort: 'publishUp', dir: 'desc', filter: 'queryfixture', pageSize: '3', page: '2' });
+  assert.deepEqual(paginationParams(listOverride, 2), { sort: 'publishUp', dir: 'desc', filter: 'queryfixture', pageSize: '3', page: '2' });
   for (const [route, expectedParams] of [
-    ['#/portal/category/noticias?layout=list&articleList=show&filter=queryfixture', { layout: 'list', articleList: 'show', filter: 'queryfixture' }],
+    ['#/portal/category/noticias?filter=queryfixture', { filter: 'queryfixture' }],
     ['#/portal/category/noticias', {}],
     ['#/portal/', {}],
     ['#/portal/tag/querytag', {}],
@@ -172,10 +180,18 @@ export async function runQueryOptionsMainRegressionTests() {
     assert.deepEqual(aliases(html), ['query-12', 'query-11'], 'main explicit orderBy works on each public content surface');
     assert.deepEqual(paginationParams(html, 2), { ...expectedParams, sort: 'publishUp', dir: 'desc', pageSize: '2', page: '2' }, 'explicit route ordering and filters survive canonical pagination');
   }
-  for (const route of ['#/portal/category/noticias', '#/portal/', '#/portal/tag/querytag']) {
+  for (const [route, extraTitle] of [['#/portal/category/noticias', 'blog item'], ['#/portal/', 'home'], ['#/portal/tag/querytag', 'tag']]) {
+    // 0.17.39: '/portal/category/noticias' tem item de menu NESTE ponto? Não:
+    // trocou-se o item da categoria para tabela acima; o blog exige item Blog.
+    const restore = route === '#/portal/category/noticias';
+    if (restore) {
+      const rows = (await repositories.menu.findMany()).items;
+      const existing = rows.find((row) => row.path === '/category/noticias?articleList=table&filterField=show');
+      if (existing) await repositories.menu.update(existing.id, { path: '/category/noticias?articleList=blog' }, { etag: existing.etag });
+    }
     const html = await publicHtml(route);
-    assert.equal(aliases(html).length, 5, 'blog page size must not be replaced by listLimit');
-    assert.deepEqual(aliases(html).slice(0, 2), ['query-1', 'query-2'], 'blog must use the saved sort');
+    assert.equal(aliases(html).length, 5, `page size must not be replaced by listLimit (${extraTitle})`);
+    assert.deepEqual(aliases(html).slice(0, 2), ['query-1', 'query-2'], `saved sort applies (${extraTitle})`);
   }
   assert.deepEqual(aliases(await publicHtml('#/portal/archive?year=2026&month=3')), ['query-1', 'query-2']);
   const search = await publicHtml('#/portal/search?q=energia%20a%C3%A7%C3%A3o');
@@ -199,6 +215,13 @@ export async function runQueryOptionsMainRegressionTests() {
 
   options = await admin.componentOptions.get('content');
   await admin.componentOptions.save('content', { numLeading: 1, numIntro: 1, numLinks: 1, orderBy: 'publishUp-asc' }, { etag: options.etag });
+  // 0.17.39: a configuração segue o item de menu — troca o item para Blog
+  // (o path exato '/category/noticias' é o mesmo item atualizado).
+  {
+    const rows = (await repositories.menu.findMany()).items;
+    const existing = rows.find((row) => row.path === '/category/noticias?articleList=table&filterField=show');
+    if (existing) await repositories.menu.update(existing.id, { path: '/category/noticias?articleList=blog' }, { etag: existing.etag });
+  }
   assert.deepEqual(aliases(await publicHtml('#/portal/category/noticias')), ['boas-vindas', 'organize-seu-portal', 'query-1']);
   assert.equal(aliases(await publicHtml('#/portal/category/noticias?pageSize=2&sort=publishUp&dir=desc')).length, 2, 'explicit route limit wins over saved blog counts');
   assert.equal(aliases(await publicHtml('#/portal/category/noticias?pageSize=invalid')).length, 3, 'invalid route limit must not discard saved blog counts');
@@ -219,6 +242,7 @@ export async function runQueryOptionsMainSPMiddleRegressionTests() {
     ],
     Categories: [{ Id: 1, Title: 'Notícias', Alias: 'noticias' }],
     Config: [{ Id: 1, Title: 'Config', SiteName: 'Fixture', BasePath: '/portal', PageSize: 5, TemplateKey: 'default', ComponentParamsJson: '{"custom":{"keep":true},"content":{"advanced":{"keep":true}},"tags":{"tagListLimit":17}}' }],
+    Menu: [{ Id: 1, Title: 'Notícias tabela', Path: '/category/noticias?articleList=table', Published: 'Published', Ordering: 1 }],
     Modules: [{ Id: 1, Title: 'Related', ExtensionKey: 'related-items', Position: 'sidebar-right', Enabled: true, SettingsJson: '{"limit":5}', Assignment: 'all' }]
   };
   const before = structuredClone(tables);
@@ -248,7 +272,7 @@ export async function runQueryOptionsMainSPMiddleRegressionTests() {
   const documentRef = documentDouble();
   const options = {
     autoStart: false, webUrl: '/sites/query-fixture', now: '2026-11-06',
-    lists: Object.fromEntries([['articles', 'Articles'], ['categories', 'Categories'], ['siteConfig', 'Config'], ['moduleInstances', 'Modules']].map(([key, title]) => [key, { listPath: `lists/getbytitle('${title}')` }])),
+    lists: Object.fromEntries([['articles', 'Articles'], ['categories', 'Categories'], ['siteConfig', 'Config'], ['menu', 'Menu'], ['moduleInstances', 'Modules']].map(([key, title]) => [key, { listPath: `lists/getbytitle('${title}')` }])),
     transportFactory: () => transport
   };
   const composition = await createMiniJoomlaSiteApplication({ ...options, documentRef });
@@ -287,7 +311,7 @@ export async function runQueryOptionsMainSPMiddleRegressionTests() {
   assert.notEqual(fresh.repositories, composition.repositories, 'real composition must construct fresh repositories after saving');
   try {
     await fresh.application.start();
-    await fresh.application.router.navigate('#/portal/category/noticias?layout=list&articleList=show');
+    await fresh.application.router.navigate('#/portal/category/noticias');
     assert.deepEqual(aliases(freshDocument.body.innerHTML), ['current']);
     await fresh.application.router.navigate('#/portal/search?q=energia%20solar');
     assert.deepEqual(aliases(freshDocument.body.innerHTML), ['current']);

@@ -691,12 +691,12 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
         for (const [target, name] of Object.entries(targets)) { const wrapper = field(name)?.closest?.('.admin-field'); if (wrapper) wrapper.hidden = type?.target !== target; }
         const orderWrapper = field('articleOrder')?.closest?.('.admin-field');
         if (orderWrapper) orderWrapper.hidden = type?.target !== 'category';
-        // "Lista de artigos" e "Campo de filtro" só existem para a categoria em
-        // lista (category-list): blog não tem tabela nem formulário de filtro.
+        // "Lista de artigos" e "Campo de filtro" existem só no tipo Categoria
+        // (0.17.39): Blog/Tabela/Nenhum e Mostrar/Ocultar valem para a categoria.
         const listWrapper = field('articleList')?.closest?.('.admin-field');
-        if (listWrapper) listWrapper.hidden = type?.key !== 'category-list';
+        if (listWrapper) listWrapper.hidden = type?.key !== 'category';
         const filterWrapper = field('filterField')?.closest?.('.admin-field');
-        if (filterWrapper) filterWrapper.hidden = type?.key !== 'category-list';
+        if (filterWrapper) filterWrapper.hidden = type?.key !== 'category';
         const pathInput = field('path');
         if (pathInput) pathInput.value = typeSelect.value === 'custom' ? record.path ?? '' : buildMenuPath({ type: typeSelect.value, category: field('targetCategory')?.value, article: field('targetArticle')?.value, tag: field('targetTag')?.value, url: field('targetUrl')?.value, articleOrder: field('articleOrder')?.value, articleList: field('articleList')?.value, filterField: field('filterField')?.value }) ?? '';
       };
