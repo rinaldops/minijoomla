@@ -67,7 +67,7 @@
 
 export const ARTICLE_FIELDS = [
   { name: 'title', label: 'Título', type: 'text', required: true },
-  { name: 'alias', label: 'Alias', type: 'text', required: true },
+  { name: 'alias', label: 'Alias (vazio = gerado a partir do título)', type: 'text' },
   { name: 'articletext', label: 'Texto do artigo', type: 'richtext', readMoreButton: true },
   { name: 'categoryId', label: 'Categoria', type: 'select', relation: 'categories', valueField: 'id', labelField: 'title', valueType: 'number', emptyOptionLabel: '— sem categoria —' },
   { name: 'state', label: 'Estado', type: 'select', options: ['Published', 'Draft', 'Archived', 'Trashed'] },
@@ -162,7 +162,7 @@ export const ARTICLE_EDITOR_LIMITS = 'Imagens e links podem ser inseridos no tex
 
 export const CATEGORY_FIELDS = [
   { name: 'title', label: 'Título', type: 'text', required: true },
-  { name: 'alias', label: 'Alias', type: 'text', required: true },
+  { name: 'alias', label: 'Alias (vazio = gerado a partir do título)', type: 'text' },
   { name: 'parentId', label: 'Categoria pai', type: 'select', relation: 'categories', valueField: 'id', labelField: 'title', valueType: 'number', emptyOptionLabel: '— nenhuma (raiz) —', excludeSelf: true },
   { name: 'description', label: 'Descrição (texto simples, sem formatação)', type: 'textarea' },
   { name: 'state', label: 'Estado', type: 'select', options: ['Published', 'Unpublished', 'Trashed'] }
@@ -170,7 +170,7 @@ export const CATEGORY_FIELDS = [
 
 export const TAG_FIELDS = [
   { name: 'name', label: 'Nome', type: 'text', required: true },
-  { name: 'alias', label: 'Alias', type: 'text' },
+  { name: 'alias', label: 'Alias (vazio = gerado a partir do nome)', type: 'text' },
   { name: 'parentId', label: 'Tag pai', type: 'select', relation: 'tags', valueField: 'id', labelField: 'name', valueType: 'number', emptyOptionLabel: '— nenhuma (raiz) —', excludeSelf: true },
   { name: 'description', label: 'Descrição (texto simples, sem formatação)', type: 'textarea' },
   { name: 'state', label: 'Estado', type: 'select', options: ['Published', 'Unpublished', 'Trashed'] }

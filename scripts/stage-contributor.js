@@ -322,6 +322,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'tests/admin-integrity.test.js',
   'tests/admin-joomla-content.test.js',
   'tests/admin-joomla-forms.test.js',
+  'tests/alias-auto.test.js',
   'tests/admin-layout-browser.js',
   'tests/admin-layout-dom.test.js',
   'tests/admin-layout-runner.test.js',

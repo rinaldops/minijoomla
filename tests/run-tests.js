@@ -55,6 +55,7 @@ export const TEST_SUITES = Object.freeze([
   ['extension-migration-plan.test.js', 'runExtensionMigrationPlanTests'],
   ['extension-migration-executor.test.js', 'runExtensionMigrationExecutorTests'],
   ['admin-joomla-content.test.js', 'runAdminJoomlaContentTests'],
+  ['alias-auto.test.js', 'runAliasAutoTests'],
   ['admin-menu-model.test.js', 'runAdminMenuModelTests'],
   ['admin-article-model.test.js', 'runAdminArticleModelTests'],
   ['admin-component-views.test.js', 'runAdminComponentViewsTests'],

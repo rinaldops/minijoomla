@@ -120,6 +120,54 @@ function createDomainCrud(repositories, domain, normalizeInput) {
 
 const ARTICLE_STATES = ['Published', 'Draft', 'Archived', 'Trashed'];
 
+/*
+ * Alias automático (0.17.38) — mesma regra para os três domínios que têm
+ * alias (artigos, categorias e tags). O slug segue o estilo stringURLSafe do
+ * Joomla: NFD remove os acentos, minúsculas, toda sequência fora de [a-z0-9]
+ * vira um único `-` e as pontas não ficam com `-`. Se não sobrar nada, a data
+ * e hora LOCAL AAAA-MM-DD-HH-mm-ss assume (janela de resolução do save, no
+ * relógio da chamada, nunca `toISOString`, que deslocaria a data).
+ */
+export function aliasSlug(text) {
+  const slug = String(text ?? '').toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (slug) return slug;
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+}
+
+/*
+ * Resolver o alias (vazio -> gerar do título; preenchido -> validar
+ * duplicidade case-insensitive) ANTES do normalize (de artigo/categoria/tag)
+ * e do beforeSave dos plugins. `input.alias` decide o caminho: em patch
+ * parcial sem a chave, nada é gerado nem validado (o alias não muda e
+ * nenhuma leitura de duplicidade roda). A unicidade compara com TODOS os
+ * registros do domínio, inclusive os da lixeira; na edição, o próprio
+ * registro fica de fora.
+ */
+async function resolveAlias({ input, partial, id, titleField, existing, rows, entityLabel }) {
+  if (partial && !Object.hasOwn(input, 'alias')) return input;
+  const alias = String(input.alias ?? '').trim();
+  const selfId = id === undefined ? null : Number(id);
+  const taken = (value) => rows.some((row) => (selfId === null || row.id !== selfId) && lower(row.alias) === lower(value));
+  const resolved = { ...input };
+  if (alias) {
+    if (taken(alias)) throw new ValidationError(`Já existe ${entityLabel} com o alias "${alias}". Informe outro ou deixe o campo vazio para gerá-lo automaticamente.`);
+    resolved.alias = alias;
+  } else {
+    // Título que vai ser gravado: o enviado ou, sem ele, o já gravado.
+    const title = input[titleField] !== undefined ? input[titleField] : existing?.[titleField];
+    let candidate = aliasSlug(title);
+    if (taken(candidate)) {
+      let suffix = 2;
+      while (taken(`${candidate}-${suffix}`)) suffix += 1;
+      candidate = `${candidate}-${suffix}`;
+    }
+    resolved.alias = candidate;
+  }
+  return resolved;
+}
+
 function normalizeArticleInput(input = {}, { partial }) {
   const result = {};
   if (!partial || input.title !== undefined) result.title = requireText(input.title, 'title');
@@ -838,7 +886,20 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
 
   const articleRepository = () => requireRepository(repositories, 'articles');
   async function saveArticle(input, { partial, id, etag, action }) {
-    const normalized = normalizeArticleInput(input, { partial });
+    /*
+     * Alias resolvido (0.17.38) ANTES do normalize e do beforeSave: os
+     * plugins vêem o alias final. Em patch parcial sem `alias`, nada roda
+     * (sem leitura do registro e sem leitura de duplicidade); com a chave,
+     * a unicidade é validada contra TODOS os registros, e vazio gera a
+     * partir do título que vai ser gravado (o enviado ou, sem ele, o já
+     * gravado — por isso a leitura do registro atual).
+     */
+    const aliasInput = partial && !Object.hasOwn(input, 'alias') ? null : input;
+    const existingRecord = aliasInput && partial ? await articleRepository().findById(id) : undefined;
+    const resolved = aliasInput
+      ? await resolveAlias({ input, partial, id, titleField: 'title', existing: existingRecord, rows: await articleRows(), entityLabel: 'um artigo' })
+      : input;
+    const normalized = normalizeArticleInput(resolved, { partial });
     if (!pluginManager) return partial ? articleRepository().update(id, normalized, { etag }) : articleRepository().create(normalized);
     // Optional per-write handle pins handlers/params across async persistence,
     // refresh and out-of-order completions. Legacy injected managers retain
@@ -926,15 +987,17 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
     const taxonomy = {
       ...base,
       async create(input) {
-        const normalized = normalize(input, { partial: false });
+        const resolved = await resolveAlias({ input, partial: false, titleField, existing: undefined, rows: await rowsOf(), entityLabel: domain === 'categories' ? 'uma categoria' : 'uma tag' });
+        const normalized = normalize(resolved, { partial: false });
         await guardParent(undefined, normalized.parentId);
         return requireRepository(repositories, domain).create(dropUnprovisionedDefaults(normalized, null, TAXONOMY_V2_DEFAULTS[domain]));
       },
       async update(id, input, { etag } = {}) {
         requireEtag(etag);
-        const normalized = normalize(input, { partial: true });
-        await guardParent(id, normalized.parentId);
         const record = await base.get(id);
+        const resolved = await resolveAlias({ input, partial: true, id, titleField, existing: record, rows: Object.hasOwn(input, 'alias') ? await rowsOf() : [], entityLabel: domain === 'categories' ? 'uma categoria' : 'uma tag' });
+        const normalized = normalize(resolved, { partial: true });
+        await guardParent(id, normalized.parentId);
         return requireRepository(repositories, domain).update(id, dropUnprovisionedDefaults(normalized, record, TAXONOMY_V2_DEFAULTS[domain]), { etag });
       },
       /** Linhas em ordem de árvore com profundidade e contagens; lixeira oculta por padrão. */
