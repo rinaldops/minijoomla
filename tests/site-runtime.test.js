@@ -831,4 +831,71 @@ export async function runSiteRuntimeTests() {
     } finally { orderApp.stop(); }
     console.log('ok - ordem por item de menu: rota com orderBy ordena a lista do mais antigo ao mais novo (e o inverso) e marca o item atual, sem mudança no runtime');
   }
+
+  // §Descrição das subcategorias e campo de filtro (0.17.36): as subcategorias
+  // da página de categoria exibem a descrição sanitizada; o item de menu de
+  // categoria em lista pode ocultar o formulário "Filtrar por título" com
+  // filterField=hide no path, preservado nos links de ordenação/paginação.
+  {
+    const estrutura = await pagingRepos.categories.create({ title: 'Estrutura', alias: 'estrutura', description: 'Categoria pai com descrição.', parentId: null });
+    await pagingRepos.categories.create({ title: 'Doc', alias: 'estrutura-doc', parentId: estrutura.id, description: '<p>Descrição da subcategoria.</p><script>alert(1)</script>' });
+    await pagingRepos.categories.create({ title: 'Vazia', alias: 'estrutura-vazia', parentId: estrutura.id, description: '' });
+    await pagingRepos.categories.create({ title: 'Nbsp', alias: 'estrutura-nbsp', parentId: estrutura.id, description: '&nbsp;' });
+    await pagingRepos.categories.create({ title: 'TagVazia', alias: 'estrutura-tagvazia', parentId: estrutura.id, description: '<p></p>' });
+    await pagingRepos.categories.create({ title: 'Img', alias: 'estrutura-img', parentId: estrutura.id, description: '<p><img src="/examples/assets/demo-featured.svg" alt="Mapa"></p>' });
+    for (let index = 0; index < 3; index += 1) {
+      await pagingRepos.articles.create({ title: `Estrutura Entry ${index + 1}`, alias: `estrutura-${index + 1}`, state: 'Published', featured: false, categoryId: estrutura.id, introtext: 'x', fulltext: '', publishUp: `2026-05-0${index + 1}`, tags: '' });
+    }
+    await pagingRepos.menu.create({ title: 'Estrutura lista sem filtro', path: '/category/estrutura?layout=list&filterField=hide', published: 'Published' });
+
+    // Lista padrão: o formulário de filtro continua e os links ficam byte a byte como hoje (sem filterField).
+    const withFilter = await renderCategoryMain('#/category/estrutura?layout=list');
+    assert.match(withFilter, /<form class="filter-form"/, 'sem a opção, o formulário "Filtrar por título" continua');
+    assert.ok(!withFilter.includes('filterField'), 'inativo: nenhum link carrega filterField');
+    assert.match(withFilter, /href="#\/category\/estrutura\?layout=list&amp;sort=title&amp;dir=asc"/, 'link de ordenação inativo fica como hoje');
+    // Subcategorias: descrição visível sai sanitizada em div.subcategory-desc; sem conteúdo visível o <li> fica como antes.
+    assert.match(withFilter, /<li><a href="#\/category\/estrutura-doc">Doc<\/a> <span class="badge" title="Artigos">0<\/span><div class="subcategory-desc"><p>Descrição da subcategoria\.<\/p><\/div><\/li>/);
+    assert.match(withFilter, /<li><a href="#\/category\/estrutura-vazia">Vazia<\/a> <span class="badge" title="Artigos">0<\/span><\/li>/, 'descrição vazia não emite o div');
+    assert.match(withFilter, /<li><a href="#\/category\/estrutura-nbsp">Nbsp<\/a> <span class="badge" title="Artigos">0<\/span><\/li>/, 'só &nbsp; não emite o div');
+    assert.match(withFilter, /<li><a href="#\/category\/estrutura-tagvazia">TagVazia<\/a> <span class="badge" title="Artigos">0<\/span><\/li>/, 'só tags vazias não emite o div');
+    assert.match(withFilter, /<li><a href="#\/category\/estrutura-img">Img<\/a> <span class="badge" title="Artigos">0<\/span><div class="subcategory-desc"><p><img src="\/examples\/assets\/demo-featured\.svg" alt="Mapa"><\/p><\/div><\/li>/, 'uma <img> na descrição é conteúdo visível');
+    assert.ok(!withFilter.includes('<script'), 'script da descrição de subcategoria não passa');
+    assert.ok(!withFilter.includes('alert(1)'), 'conteúdo do script da descrição não vaza');
+
+    // Blog: mesma renderização de subcategorias, sem formulário de filtro (blog nunca tem).
+    const blog = await renderCategoryMain('#/category/estrutura');
+    assert.ok(!blog.includes('filter-form'), 'blog não tem formulário de filtro');
+    assert.match(blog, /<div class="subcategory-desc"><p>Descrição da subcategoria\.<\/p><\/div>/, 'blog também exibe a descrição da subcategoria');
+
+    // Com filterField=hide: o formulário some; tabela, estado e paginação continuam; os links preservam a opção.
+    const hidden = await renderCategoryMain('#/category/estrutura?layout=list&filterField=hide');
+    assert.ok(!hidden.includes('filter-form'), 'filterField=hide oculta o formulário de filtro');
+    assert.match(hidden, /<table class="category-table"/, 'a tabela continua com filterField=hide');
+    assert.match(hidden, /Página 1 de 2/, 'a paginação continua com filterField=hide');
+    assert.match(hidden, /href="#\/category\/estrutura\?layout=list&amp;sort=title&amp;dir=asc&amp;filterField=hide"/, 'link de ordenação das colunas preserva filterField=hide');
+    const hiddenPage2 = /href="([^"]*page=2[^"]*)"/.exec(hidden)?.[1];
+    assert.ok(hiddenPage2, 'paginação expõe o link da página 2 com filterField=hide');
+    assert.match(hiddenPage2, /layout=list/);
+    assert.match(hiddenPage2, /filterField=hide/, 'link da paginação preserva filterField=hide');
+
+    // Estado vazio com filterField=hide: continua sem o formulário e com a mensagem de recuperação.
+    const hiddenEmpty = await renderCategoryMain('#/category/vazia?page=2&filterField=hide');
+    assert.ok(!hiddenEmpty.includes('filter-form'));
+    assert.match(hiddenEmpty, /Nenhum artigo encontrado\./, 'estado vazio continua igual com filterField=hide');
+
+    // O item de menu com filterField=hide no path continua destacado (menuPathKey descarta a query, exceto layout=list).
+    const filterDoc = documentDouble();
+    const filterApp = createApplication({
+      documentRef: filterDoc, autoStart: false, adapter: pagingAdapter, config: { pageSize: 2 },
+      getModuleInstances: async () => [],
+      getExtensions: async () => (await pagingRepos.extensions.findMany()).items,
+      getTemplate: async () => (await pagingRepos.templates.findMany()).items
+    });
+    filterApp.router.routes = [{ name: 'category', pattern: /^\/category\/([^/]+)$/, keys: ['alias'] }];
+    try {
+      await filterApp.router.navigate('#/category/estrutura?layout=list&filterField=hide');
+      assert.match(filterDoc.body.innerHTML, /<a href="#\/category\/estrutura\?layout=list&amp;filterField=hide" aria-current="page">Estrutura lista sem filtro<\/a>/, 'item de menu com filterField=hide sai marcado como atual (aria-current)');
+    } finally { filterApp.stop(); }
+    console.log('ok - descrição das subcategorias + campo de filtro: subcategorias com texto sanitizado, filterField=hide oculta o formulário e é preservado nos links e no menu atual');
+  }
 }

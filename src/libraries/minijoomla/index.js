@@ -427,6 +427,8 @@ export function createApplication({
       } else if (location.route?.name === 'category') {
         const { layout: layoutParam, filter = '' } = location.params;
         const layout = layoutParam === 'list' ? 'list' : 'blog';
+        // Item de menu "Campo de filtro" = Ocultar: só faz sentido na lista; o blog não tem formulário de filtro.
+        const filterHidden = layout === 'list' && location.params.filterField === 'hide';
         const { sort, direction } = content.queryOptions(sortOptions);
         const blog = blogSettings(componentParams?.content, siteConfig.pageSize);
         const pageSize = queryInteger(location.params.pageSize);
@@ -434,13 +436,14 @@ export function createApplication({
           ? { page: location.params.page, pageSize, sort, direction, titleContains: filter }
           : { page: location.params.page, pageSize: normalizePageSize(pageSize, blog.pageSize), sort, direction });
         const categoryPath = await content.categoryPath(location.params.alias);
-        const listParams = { layout: layout === 'list' ? 'list' : undefined, sort, dir: direction, filter, pageSize };
+        const listParams = { layout: layout === 'list' ? 'list' : undefined, sort, dir: direction, filter, pageSize, filterField: filterHidden ? 'hide' : undefined };
         const blogParams = { ...sortParams, filter, pageSize };
         body = '<section class="error-state" role="alert"><h1>404</h1><p>Categoria não encontrada.</p></section>';
         if (vm) {
           const children = await content.subcategories(vm.category);
           renderDeferred = async (prepare) => renderCategory(await prepare(vm), {
             layout, settings: blog, route: location.path, sort, direction, filter,
+            ...(filterHidden ? { showFilter: false } : {}),
             children, categoryLink: (alias) => link(`/category/${encodeURIComponent(alias)}`),
             link: (page) => router.link(location.path, { ...(layout === 'list' ? listParams : blogParams), page }),
             listLink: (changes) => router.link(location.path, { ...listParams, ...changes }),

@@ -4,14 +4,24 @@ import { renderBlog } from './blog.js';
 
 const COLUMNS = [['title', 'Título'], ['publishUp', 'Data de publicação'], ['author', 'Autor']];
 
+// Descrição da subcategoria só entra quando há conteúdo visível: texto que não
+// seja só espaço/`&nbsp;` depois de tirar as tags, ou uma <img>. Sem isto o <li>
+// permanece byte a byte igual ao markup anterior (0.17.35).
+function subcategoryDescription(description) {
+  const html = sanitizeHtml(description ?? '');
+  if (!html) return '';
+  const text = html.replace(/<[^>]*>/g, '');
+  return /<img\b/i.test(html) || /\S/.test(text.replace(/&nbsp;/gi, '')) ? `<div class="subcategory-desc">${html}</div>` : '';
+}
+
 function renderSubcategories(children = [], categoryLink) {
   if (!children.length || !categoryLink) return '';
-  return `<div class="cat-children"><h2>Subcategorias</h2><ul>${children.map(({ category, count }) => `<li><a href="${escapeHtml(categoryLink(category.alias))}">${escapeHtml(category.title)}</a>${count === undefined ? '' : ` <span class="badge" title="Artigos">${Number(count)}</span>`}</li>`).join('')}</ul></div>`;
+  return `<div class="cat-children"><h2>Subcategorias</h2><ul>${children.map(({ category, count }) => `<li><a href="${escapeHtml(categoryLink(category.alias))}">${escapeHtml(category.title)}</a>${count === undefined ? '' : ` <span class="badge" title="Artigos">${Number(count)}</span>`}${subcategoryDescription(category.description)}</li>`).join('')}</ul></div>`;
 }
 
 // tmpl/category/default.php: table sortable by links, filtered by title.
-function renderTable(vm, { listLink, timezone = 'America/Sao_Paulo', articleLink, sort = 'publishUp', direction = 'desc', filter = '', route }) {
-  const form = `<form class="filter-form" data-mj-route="${escapeHtml(route)}" aria-label="Filtrar artigos"><input type="hidden" name="layout" value="list"><label for="filter-search">Filtrar por título</label><input id="filter-search" name="filter" value="${escapeHtml(filter)}" maxlength="120" autocomplete="off"><button type="submit">Filtrar</button></form>`;
+function renderTable(vm, { listLink, timezone = 'America/Sao_Paulo', articleLink, sort = 'publishUp', direction = 'desc', filter = '', route, showFilter }) {
+  const form = showFilter === false ? '' : `<form class="filter-form" data-mj-route="${escapeHtml(route)}" aria-label="Filtrar artigos"><input type="hidden" name="layout" value="list"><label for="filter-search">Filtrar por título</label><input id="filter-search" name="filter" value="${escapeHtml(filter)}" maxlength="120" autocomplete="off"><button type="submit">Filtrar</button></form>`;
   if (!vm.items?.length) return `${form}${renderEmptyResult(vm, (page) => listLink({ page }))}`;
   const head = COLUMNS.map(([key, label]) => {
     const active = sort === key;

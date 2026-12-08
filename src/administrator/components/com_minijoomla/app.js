@@ -35,7 +35,7 @@ import { escapeHtml } from '../../../libraries/minijoomla/security/sanitize.js';
 import { ADMIN_DOMAINS, SITE_CONFIG_FIELDS, ARTICLE_EDITOR_LAYOUT, ARTICLE_OPTION_FIELDS, ARTICLE_IMAGE_FIELDS, ARTICLE_LINK_FIELDS } from './field-schemas.js';
 import { toArticleFormValues, prepareArticleFormValues } from '../com_content/src/Model/article.js';
 import { createContentPages } from './content-pages.js';
-import { MENU_TYPES, buildMenuPath, toMenuFormValues, menuTypeOptions, prepareMenuFormValues, articleOrderOptions } from '../com_menus/src/Model/menu-item.js';
+import { MENU_TYPES, buildMenuPath, toMenuFormValues, menuTypeOptions, prepareMenuFormValues, articleOrderOptions, filterFieldOptions } from '../com_menus/src/Model/menu-item.js';
 import { MEDIA_MIME_TYPES, MEDIA_MAX_BYTES } from '../../../libraries/minijoomla/application/media-upload-service.js';
 import { analyzeArticleAccessibility } from './article-accessibility.js';
 import { renderConfigPage } from '../com_config/tmpl/application/default.js';
@@ -642,14 +642,14 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
         if (['extensions', 'templates'].includes(domain)) return { html: renderNotFoundPage(link) };
         const relationOptions = await resolveRelationOptions(config.fields, adminService, undefined);
         const newFormValues = domain === 'menu' ? toMenuFormValues({}) : domain === 'articles' ? toArticleFormValues({}) : domain === 'moduleInstances' ? { enabled: true, ordering: 0, scopeKind: 'All', position: 'sidebar-right' } : {};
-        if (domain === 'menu') { relationOptions.menuType = menuTypeOptions(newFormValues); relationOptions.articleOrder = articleOrderOptions(); }
+        if (domain === 'menu') { relationOptions.menuType = menuTypeOptions(newFormValues); relationOptions.articleOrder = articleOrderOptions(); relationOptions.filterField = filterFieldOptions(); }
         return { html: renderDomainFormPage(domain, newFormValues, { isNew: true, link, relationOptions, imageUpload: Boolean(mediaService?.uploadImage), returnParams }) };
       }
       const record = await adminService[domain].get(Number(idSegment));
       if (!record) return { html: renderNotFoundPage(link) };
       const formValues = domain === 'menu' ? toMenuFormValues(record) : domain === 'moduleInstances' ? toModuleInstanceFormValues(record) : domain === 'templates' ? toTemplateFormValues(record) : domain === 'articles' ? toArticleFormValues(record) : record;
       const relationOptions = await resolveRelationOptions(config.fields, adminService, record?.id, formValues);
-      if (domain === 'menu') { relationOptions.menuType = menuTypeOptions(formValues); relationOptions.articleOrder = articleOrderOptions(); }
+      if (domain === 'menu') { relationOptions.menuType = menuTypeOptions(formValues); relationOptions.articleOrder = articleOrderOptions(); relationOptions.filterField = filterFieldOptions(); }
       return { html: renderDomainFormPage(domain, formValues ?? {}, { isNew: false, link, relationOptions, imageUpload: Boolean(mediaService?.uploadImage), returnParams }), etag: record?.etag, record };
     }
     return { html: renderNotFoundPage(link) };
@@ -691,11 +691,14 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
         for (const [target, name] of Object.entries(targets)) { const wrapper = field(name)?.closest?.('.admin-field'); if (wrapper) wrapper.hidden = type?.target !== target; }
         const orderWrapper = field('articleOrder')?.closest?.('.admin-field');
         if (orderWrapper) orderWrapper.hidden = type?.target !== 'category';
+        // "Campo de filtro" só existe para a categoria em lista (category-list): blog não tem formulário de filtro.
+        const filterWrapper = field('filterField')?.closest?.('.admin-field');
+        if (filterWrapper) filterWrapper.hidden = type?.key !== 'category-list';
         const pathInput = field('path');
-        if (pathInput) pathInput.value = typeSelect.value === 'custom' ? record.path ?? '' : buildMenuPath({ type: typeSelect.value, category: field('targetCategory')?.value, article: field('targetArticle')?.value, tag: field('targetTag')?.value, url: field('targetUrl')?.value, articleOrder: field('articleOrder')?.value }) ?? '';
+        if (pathInput) pathInput.value = typeSelect.value === 'custom' ? record.path ?? '' : buildMenuPath({ type: typeSelect.value, category: field('targetCategory')?.value, article: field('targetArticle')?.value, tag: field('targetTag')?.value, url: field('targetUrl')?.value, articleOrder: field('articleOrder')?.value, filterField: field('filterField')?.value }) ?? '';
       };
       if (typeSelect) {
-        for (const name of ['menuType', 'articleOrder', ...Object.values(targets)]) { field(name)?.addEventListener?.('change', sync); field(name)?.addEventListener?.('input', sync); }
+        for (const name of ['menuType', 'articleOrder', 'filterField', ...Object.values(targets)]) { field(name)?.addEventListener?.('change', sync); field(name)?.addEventListener?.('input', sync); }
         sync();
       }
     }

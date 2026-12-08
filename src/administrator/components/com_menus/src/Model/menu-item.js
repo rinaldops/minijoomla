@@ -16,6 +16,14 @@ export function articleOrderOptions() {
   return ARTICLE_ORDER_KEYS.map((key) => ({ value: key, ...(options.find((option) => option.value === key) ?? {}) }));
 }
 
+export const FILTER_FIELD_KEYS = Object.freeze(['hide']);
+const FILTER_FIELD_LABELS = Object.freeze({ hide: 'Ocultar' });
+
+/** Rotulagem canônica do campo de filtro por item de menu, no mesmo estilo de articleOrderOptions. */
+export function filterFieldOptions() {
+  return FILTER_FIELD_KEYS.map((key) => ({ value: key, label: FILTER_FIELD_LABELS[key] }));
+}
+
 export const MENU_TYPES = Object.freeze([
   { key: 'home', label: 'Início (página inicial)' },
   { key: 'category-blog', label: 'Categoria — blog', target: 'category' },
@@ -31,19 +39,20 @@ export const MENU_TYPES = Object.freeze([
 const SIMPLE = { home: '/', tags: '/tags', search: '/search', archive: '/archive' };
 const segment = (value) => encodeURIComponent(String(value ?? '').trim());
 
-/** Gera o caminho a partir de { type, category, article, tag, url, articleOrder }; null quando falta o alvo. */
-export function buildMenuPath({ type, category, article, tag, url, articleOrder } = {}) {
+/** Gera o caminho a partir de { type, category, article, tag, url, articleOrder, filterField }; null quando falta o alvo. */
+export function buildMenuPath({ type, category, article, tag, url, articleOrder, filterField } = {}) {
   const order = ARTICLE_ORDER_KEYS.includes(articleOrder) ? `?orderBy=${articleOrder}` : '';
+  const filter = filterField === 'hide' ? '&filterField=hide' : '';
   if (Object.hasOwn(SIMPLE, type)) return SIMPLE[type];
   if (type === 'category-blog' && category) return `/category/${segment(category)}${order ? `?orderBy=${articleOrder}` : ''}`;
-  if (type === 'category-list' && category) return `/category/${segment(category)}?layout=list${order ? `&orderBy=${articleOrder}` : ''}`;
+  if (type === 'category-list' && category) return `/category/${segment(category)}?layout=list${order ? `&orderBy=${articleOrder}` : ''}${filter}`;
   if (type === 'article' && article) return `/article/${segment(article)}`;
   if (type === 'tag' && tag) return `/tag/${segment(tag)}`;
   if (type === 'url' && /^https?:\/\/[^\s]+$/i.test(String(url ?? '').trim())) return String(url).trim();
   return null;
 }
 
-/** Inverso de buildMenuPath: { type, category, article, tag, url, articleOrder }; type 'custom' quando não reconhecido. */
+/** Inverso de buildMenuPath: { type, category, article, tag, url, articleOrder, filterField }; type 'custom' quando não reconhecido. */
 export function parseMenuPath(path) {
   const text = String(path ?? '');
   const simple = Object.entries(SIMPLE).find(([, value]) => value === text);
@@ -54,12 +63,14 @@ export function parseMenuPath(path) {
     const query = new URLSearchParams((match[2] ?? '').replace(/^\?/, ''));
     const layout = query.get('layout');
     const order = query.get('orderBy');
+    const filter = query.get('filterField');
     const isList = layout === 'list';
-    if ([...query.keys()].every((key) => key === 'layout' || key === 'orderBy') && (layout === null || isList) && (order === null || ARTICLE_ORDER_KEYS.includes(order)) && query.getAll('layout').length <= 1 && query.getAll('orderBy').length <= 1) {
+    if ([...query.keys()].every((key) => key === 'layout' || key === 'orderBy' || key === 'filterField') && (layout === null || isList) && (order === null || ARTICLE_ORDER_KEYS.includes(order)) && (filter === null || (filter === 'hide' && isList)) && query.getAll('layout').length <= 1 && query.getAll('orderBy').length <= 1 && query.getAll('filterField').length <= 1) {
       const parsed = { type: isList ? 'category-list' : 'category-blog', category: decode(match[1]) };
       if (order) parsed.articleOrder = order;
+      if (filter) parsed.filterField = filter;
       // Só reconhece quando o caminho é exatamente o que buildMenuPath geraria; o resto é preservado como custom.
-      if (buildMenuPath({ type: parsed.type, category: parsed.category, articleOrder: parsed.articleOrder }) === text) return parsed;
+      if (buildMenuPath({ type: parsed.type, category: parsed.category, articleOrder: parsed.articleOrder, filterField: parsed.filterField }) === text) return parsed;
     }
     return { type: 'custom' };
   }
@@ -74,7 +85,7 @@ export function parseMenuPath(path) {
 export function toMenuFormValues(record = {}) {
   const parsed = parseMenuPath(record.path ?? '/category/noticias');
   const type = record.path === undefined ? 'category-blog' : parsed.type;
-  return { ...record, menuType: type, targetCategory: parsed.category ?? '', targetArticle: parsed.article ?? '', targetTag: parsed.tag ?? '', targetUrl: parsed.url ?? '', articleOrder: parsed.articleOrder ?? '' };
+  return { ...record, menuType: type, targetCategory: parsed.category ?? '', targetArticle: parsed.article ?? '', targetTag: parsed.tag ?? '', targetUrl: parsed.url ?? '', articleOrder: parsed.articleOrder ?? '', filterField: parsed.filterField ?? '' };
 }
 
 export function menuTypeOptions(values) {
@@ -84,9 +95,10 @@ export function menuTypeOptions(values) {
 }
 
 export function prepareMenuFormValues(rawValues, record = {}) {
-  const { menuType, targetCategory, targetArticle, targetTag, targetUrl, articleOrder, ...input } = rawValues;
+  const { menuType, targetCategory, targetArticle, targetTag, targetUrl, articleOrder, filterField, ...input } = rawValues;
   if (articleOrder !== undefined && articleOrder !== '' && !ARTICLE_ORDER_KEYS.includes(articleOrder)) throw new ValidationError('Ordem dos artigos inválida.');
-  const path = menuType === 'custom' ? record.path : buildMenuPath({ type: menuType, category: targetCategory, article: targetArticle, tag: targetTag, url: targetUrl, articleOrder });
+  if (filterField !== undefined && filterField !== '' && !FILTER_FIELD_KEYS.includes(filterField)) throw new ValidationError('Campo de filtro inválido.');
+  const path = menuType === 'custom' ? record.path : buildMenuPath({ type: menuType, category: targetCategory, article: targetArticle, tag: targetTag, url: targetUrl, articleOrder, filterField });
   if (!path) throw new ValidationError('Escolha o destino do item de menu (categoria, artigo, tag ou URL http/https).');
   return { ...input, path };
 }
