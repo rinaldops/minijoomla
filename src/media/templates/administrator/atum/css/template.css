@@ -415,7 +415,11 @@ body{margin:0;background:var(--atum-bg-light)}
 .admin-list thead th.admin-col-check,
 .admin-list tbody td.admin-col-check{position:sticky;left:0;z-index:3;background:#fff}
 .admin-list thead th.admin-col-title,
-.admin-list tbody th.admin-col-title{position:sticky;left:var(--admin-check-col-width);z-index:3;background:#fff}
+.admin-list tbody th.admin-col-title{position:sticky;left:0;z-index:3;background:#fff}
+/* Só desloca o Título quando a linha TEM a coluna de seleção antes dele; nas listas sem seleção (Templates,
+ * Extensões) o Título é a primeira coluna e um left de 4rem o empurrava por cima da coluna seguinte. */
+.admin-list thead th.admin-col-check~th.admin-col-title,
+.admin-list tbody td.admin-col-check~th.admin-col-title{left:var(--admin-check-col-width)}
 .admin-list thead th.admin-col-check,
 .admin-list thead th.admin-col-title{z-index:4}
 .admin-list tbody tr:hover td.admin-col-check,

@@ -220,7 +220,11 @@ function checkStickyListChrome(css) {
   // A largura da coluna de seleção é declarada UMA vez, em `.admin-shell`:
   // repetir o número literal no `left` faria as duas medidas divergirem em
   // qualquer ajuste posterior.
-  assert.match(titleCell, /left:\s*var\(--admin-check-col-width\)/, 'o Título encosta depois da coluna de seleção');
+  // Sem coluna de seleção na linha (Templates, Extensões), o Título é a primeira coluna: left 0. Um left fixo de
+  // 4rem empurrava o Título por cima da coluna seguinte nessas listas.
+  assert.match(titleCell, /left:\s*0/, 'sem coluna de seleção, o Título fica no limite esquerdo');
+  const titleAfterCheck = rule('.admin-list thead th.admin-col-check~th.admin-col-title, .admin-list tbody td.admin-col-check~th.admin-col-title');
+  assert.match(titleAfterCheck, /left:\s*var\(--admin-check-col-width\)/, 'com coluna de seleção, o Título encosta depois dela');
   // A largura é declarada UMA vez, como custom property, e o próprio `left`
   // acima a consome — é isso que impede as duas medidas de divergirem.
   assert.match(css, /--admin-check-col-width:\s*4rem/, 'a largura reservada é medida em `.admin-shell`');
