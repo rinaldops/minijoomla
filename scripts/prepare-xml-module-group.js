@@ -13,7 +13,7 @@ import { collectAdaptationDependencies } from './prepare-editorial-adaptation.js
 
 const PROJECT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const APPROVED_DEPS = 'tmp/step2/camap-source';
-export const XML_GROUP_LIMITS = Object.freeze({ minMembers: 2, maxMembers: 7, files: 500, bytes: 10 * 1024 * 1024, manifestBytes: 64 * 1024 });
+export const XML_GROUP_LIMITS = Object.freeze({ minMembers: 2, maxMembers: 16, files: 500, bytes: 10 * 1024 * 1024, manifestBytes: 64 * 1024 });
 export const XML_GROUP_LICENSE_PATH = 'docs/licenses/GPL-2.0.txt';
 export const XML_GROUP_LICENSE_HASH = '189b1af95d661151e054cea10c91b3d754e4de4d3fecfb074c1fb29476f7167b';
 const CONTROL = ['MANIFEST-SHA256.json', 'host-config.json'];
@@ -77,7 +77,7 @@ export function validateXmlGroupPlan(input) {
   if (plan.format !== 'minijoomla-xml-module-group-plan-v1') throw new Error('Unknown group plan format.');
   baseToken(plan.base); versionToken(plan.version);
   if (typeof plan.groupId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(plan.groupId)) throw new Error('groupId must be an ASCII root-id token.');
-  if (!Array.isArray(plan.packages) || plan.packages.length < 2 || plan.packages.length > 7) throw new Error('Select explicitly 2..7 prepared packages.');
+  if (!Array.isArray(plan.packages) || plan.packages.length < 2 || plan.packages.length > XML_GROUP_LIMITS.maxMembers) throw new Error(`Select explicitly 2..${XML_GROUP_LIMITS.maxMembers} prepared packages.`);
   const paths = [], names = new Set(), keys = new Set();
   for (const ref of plan.packages) {
     exactKeys(ref, ['path', 'inventoryHash', 'module', 'key', 'version', 'libraryPrefix', 'sharedPaths'], 'package reference');
@@ -400,7 +400,7 @@ export function parseXmlModuleGroupArgs(argv = process.argv.slice(2)) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const args = parseXmlModuleGroupArgs();
-    if (args.help) console.log('Usage: node scripts/prepare-xml-module-group.js --plan tmp/explicit-plan.json --output tmp/xml-group-new --deps tmp/step2/camap-source. Plan requires base/groupId/version and 2..7 exact pinned inputs. No install/network/publish.');
+    if (args.help) console.log('Usage: node scripts/prepare-xml-module-group.js --plan tmp/explicit-plan.json --output tmp/xml-group-new --deps tmp/step2/camap-source. Plan requires base/groupId/version and 2..16 exact pinned inputs. No install/network/publish.');
     else { const result = await prepareXmlModuleGroup(args); console.log(`Prepared ${result.descriptors.length} XML modules; ${result.files.size} files; inventory ${xmlGroupHash(result.files.get(CONTROL[0]))}; ${result.output}. Not installed or rights/publication/privacy approved.`); }
   } catch (error) { console.error(`prepare-xml-module-group: ${error.message}`); process.exitCode = 1; }
 }

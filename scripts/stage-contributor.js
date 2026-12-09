@@ -439,6 +439,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'tests/fixtures/hybrid-canvas-sanitized.html',
   'tests/fixtures/hybrid-canvas-two-mse-sanitized.html',
   'tests/hybrid-scope-runtime.test.js',
+  'tests/module-bind.test.js',
   'tests/host-multi-root.test.js',
   'tests/installation-config-continuity.test.js',
   'tests/sharepoint-media-folder.test.js',

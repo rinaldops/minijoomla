@@ -6,7 +6,20 @@ export { menuModule };
 export function createModuleRegistry() {
   const modules = new Map();
   return {
-    register(name, module) { if (!name || !module || typeof module.render !== 'function' || !module.settings || (module.settingsSchema && typeof module.settingsSchema !== 'object')) throw new TypeError(`Módulo inválido: ${name}`); modules.set(name, { name, ...module, settings: { ...module.settings }, settingsSchema: module.settingsSchema ? { ...module.settingsSchema } : module.settingsSchema }); return this; },
+    register(name, module) { if (!name || !module || typeof module.render !== 'function' || !module.settings || (module.settingsSchema && typeof module.settingsSchema !== 'object') || (module.bind !== undefined && typeof module.bind !== 'function')) throw new TypeError(`Módulo inválido: ${name}`); modules.set(name, { name, ...module, settings: { ...module.settings }, settingsSchema: module.settingsSchema ? { ...module.settingsSchema } : module.settingsSchema }); return this; },
+    // Comportamento de módulo no navegador (0.18.0): módulo ausente, desabilitado
+    // ou sem `bind` devolve noop; falha/retorno inválido do `bind` é isolado.
+    bind(name, root, context = {}) {
+      const module = modules.get(name);
+      try {
+        if (!module || module.enabled === false || typeof module.bind !== 'function') return () => {};
+        const cleanup = module.bind(root, context);
+        return typeof cleanup === 'function' ? cleanup : () => {};
+      } catch {
+        console.warn('MINIJOOMLA: falha ao ligar o comportamento de um módulo.');
+        return () => {};
+      }
+    },
     render(name, context = {}) { const module = modules.get(name); if (!module || module.enabled === false) return ''; try { return module.render(context); } catch { return context.error ?? '<p class="module-error" role="alert">Não foi possível carregar este módulo.</p>'; } },
     renderPosition(position, entries = [], context = {}) {
       const items = Array.isArray(entries) ? entries : [];

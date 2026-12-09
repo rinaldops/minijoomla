@@ -92,6 +92,10 @@ export function createContentService(adapter, config) {
     subcategories: async (parent) => Promise.all(childrenOf(await rows(), parent).map(async (row) => ({ category: row, count: await countIn(row.alias) }))),
     // Nested category tree with article counts (/categories).
     categoriesTree: async () => { const all = await rows(); const ids = new Set(all.map((row) => String(row.id))); const roots = all.filter((row) => row.parentId == null || !ids.has(String(row.parentId))); return Promise.all(roots.map(async (row) => ({ category: row, count: await countIn(row.alias), children: await tree(all, row, new Set([row.id])) }))); },
+    // Flat category list WITHOUT per-category article counts (0.18.0):
+    // one listCategories call, no countIn queries — the module context
+    // delivers this everywhere except when articles-categories is on the page.
+    categoriesFlat: async () => rows(),
     // Tags with usage counts (/tags) and articles of one tag (/tag/:alias); null when the tag is unknown.
     tags: async () => { const list = typeof safeAdapter.listTags === 'function' ? await safeAdapter.listTags({ popular: true }) : []; return (Array.isArray(list) ? list : []).map((tag) => (typeof tag === 'string' ? { name: tag } : tag)).filter((tag) => tag?.name); },
     tag: async (name, options = {}) => {

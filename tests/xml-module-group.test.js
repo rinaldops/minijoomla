@@ -177,8 +177,8 @@ export async function runXmlModuleGroupTests() {
   reject(f => { f.plan.packages[1].path = f.plan.packages[0].path.toUpperCase(); });
   reject(f => { f.plan.packages[1].module = f.plan.packages[0].module; }, /Duplicate/);
   reject(f => { f.plan.packages[1].key = f.plan.packages[0].key.toUpperCase(); }, /Duplicate/);
-  reject(f => { f.plan.packages = f.plan.packages.slice(0, 1); }, /2\.\.7/);
-  reject(f => { f.plan.packages = Array(8).fill(f.plan.packages[0]); }, /2\.\.7/);
+  reject(f => { f.plan.packages = f.plan.packages.slice(0, 1); }, /2\.\.16/);
+  reject(f => { f.plan.packages = Array(17).fill(f.plan.packages[0]); }, /2\.\.16/);
   reject(f => { f.plan.version = '01.0.0'; }, /Version/);
   reject(f => { f.plan.groupId = 'bad root'; }, /ASCII/);
   reject(f => { f.plan.base = '/bad/../path'; });
@@ -208,7 +208,7 @@ export async function runXmlModuleGroupTests() {
   const target = join(tmp, 'target'); await mkdir(target);
   try { await symlink(target, join(tmp, 'linked'), process.platform === 'win32' ? 'junction' : 'dir'); await assert.rejects(prepareXmlModuleGroup({ plan: planPath, output: `${relativeTmp}/linked/group`, deps: 'tmp/step2/camap-source' }), /Symlink\/junction/); }
   catch (error) { if (!['EPERM', 'EACCES', 'ENOTSUP'].includes(error.code)) throw error; }
-  assert.equal(XML_GROUP_LIMITS.maxMembers, 7); assert.equal(validateXmlGroupPlan(fixture.plan).packages.length, 2);
+  assert.equal(XML_GROUP_LIMITS.maxMembers, 16); assert.equal(validateXmlGroupPlan(fixture.plan).packages.length, 2);
   console.log(`ok - XML group: 2 OWN modules, 2 retained revisions, ${rejections} engine rejection cases, real discovery full-union integrity, root budget 8+2=10, no input rewrites/overwrite/implicit parsers`);
   return { rejectionCases: rejections, files: result.files.size, inventoriedFiles: result.inventory.files.length, directory: relativeTmp };
 }

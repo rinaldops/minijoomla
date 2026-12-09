@@ -119,6 +119,17 @@ export function createApplication({
     return nodes.flatMap(({ category, count, children = [] }) => [{ ...category, parentId, count }, ...flattenCategories(children, category.id)]);
   }
 
+  // 0.18.0: `categories` faz parte do contexto de módulos em todos os escopos.
+  // Com `articles-categories` na página mantém a árvore com contagens
+  // (comportamento anterior); nos demais casos usa a lista plana barata
+  // (UM listCategories, sem countIn) de content.categoriesFlat(). O resultado
+  // é resolvido uma vez por navegação e compartilhado pelos três caminhos.
+  async function moduleCategories(needsCounts) {
+    try {
+      return needsCounts ? flattenCategories(await content.categoriesTree()) : (await content.categoriesFlat()).map(({ count, ...category }) => category);
+    } catch { return []; }
+  }
+
   const pluginContext = (article, field, moduleContext, renderedModules) => ({
     article, field,
     renderModule: (name) => (modules.has(name) ? modules.render(name, moduleContext) : ''),
@@ -232,10 +243,11 @@ export function createApplication({
       await extensionLoader.ensurePluginsRegistered(plugins, extensions, {});
       if (navigationId !== latestNavigation) return;
       const moduleContext = {
-        menus: menuRows, activePath: menuActivePath, sanitizeEditorHtml,
+        menus: menuRows, activePath: menuActivePath, sanitizeEditorHtml, webUrl,
         articleLink: (alias) => routeLink(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
         link: (path, params) => routeLink(path, params),
-        siteName: siteConfig.siteName, session: siteConfig.session, componentParams: siteConfig.componentParams?.content
+        siteName: siteConfig.siteName, session: siteConfig.session, componentParams: siteConfig.componentParams?.content,
+        categories: await moduleCategories(Object.values(entries).flat().some((entry) => entry.name === 'articles-categories'))
       };
       const footerModules = {};
       // Chaves de extensão efetivamente renderizadas nas posições de rodapé
@@ -267,7 +279,11 @@ export function createApplication({
       // O bind do template só é chamado quando o template declara supportsFooter
       // (o markup do fallback não pertence ao contrato do template).
       const cleanupTemplate = selectedTemplate.supportsFooter === true ? selectedTemplate.bind?.(documentRef.body) ?? (() => {}) : () => {};
-      cleanupShell = () => { cleanupTemplate(); };
+      // 0.18.0: comportamento de módulo no navegador por chave renderizada,
+      // depois do template, como no site completo.
+      const footerContext = { webUrl, link: moduleContext.link, articleLink: moduleContext.articleLink, sanitizeEditorHtml, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
+      const footerCleanups = [...footerModuleKeys].map((key) => modules.bind(key, documentRef.body, footerContext));
+      cleanupShell = () => { footerCleanups.forEach((cleanup) => { try { cleanup(); } catch { /* limpeza de módulo também não pode derrubar o host */ } }); cleanupTemplate(); };
     } catch (error) {
       console.warn('MINIJOOMLA: falha ao renderizar o rodapé.', error instanceof TypeError ? 'invalid-contract' : 'load-failed');
       documentRef.body.innerHTML = `<footer class="minijoomla-footer" data-template-scope="footer"></footer>`;
@@ -347,10 +363,11 @@ export function createApplication({
         await extensionLoader.ensurePluginsRegistered(plugins, extensions, {});
         if (navigationId !== latestNavigation) return;
         const moduleContext = {
-          menus, activePath: menuActivePath, sanitizeEditorHtml,
+          menus, activePath: menuActivePath, sanitizeEditorHtml, webUrl,
           articleLink: (alias) => routeLink(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
           link: (path, params) => routeLink(path, params),
-          siteName: siteConfig.siteName, session: siteConfig.session, componentParams: siteConfig.componentParams?.content
+          siteName: siteConfig.siteName, session: siteConfig.session, componentParams: siteConfig.componentParams?.content,
+          categories: await moduleCategories(Object.values(entries).flat().some((entry) => entry.name === 'articles-categories'))
         };
         const headerModules = {};
         // Chaves de extensão efetivamente renderizadas (entry.name), como o
@@ -393,7 +410,11 @@ export function createApplication({
         documentRef.body.innerHTML = toHomeHashLink(headerHtml);
         const cleanupTemplate = selectedTemplate.bind?.(documentRef.body) ?? (() => {});
         const cleanupMenu = bindMenuTree(documentRef.body);
-        cleanupShell = () => { cleanupMenu(); cleanupTemplate(); };
+        // 0.18.0: comportamento de módulo no navegador por chave renderizada,
+        // na mesma ordem do site completo (template, menu, depois módulos).
+        const headerContext = { webUrl, link: moduleContext.link, articleLink: moduleContext.articleLink, sanitizeEditorHtml, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
+        const headerCleanups = [...headerModuleKeys].map((key) => modules.bind(key, documentRef.body, headerContext));
+        cleanupShell = () => { cleanupMenu(); cleanupTemplate(); headerCleanups.forEach((cleanup) => { try { cleanup(); } catch { /* limpeza de módulo também não pode derrubar o host */ } }); };
         if (internalHomeUrl) {
           const root = documentRef.body;
           for (const form of root.querySelectorAll?.('form[role="search"]') ?? []) {
@@ -577,6 +598,7 @@ export function createApplication({
         // `sanitizeEditorHtml(valor)`; HTML cru de módulo nunca é
         // sanitizado pelo host (o contrato é da própria extensão).
         sanitizeEditorHtml,
+        webUrl,
         articles: await withCategoryAlias(await listAllModuleArticles()),
         featuredArticles: await listAllModuleArticles({ featured: true }),
         articleLink: (alias) => link(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
@@ -591,7 +613,7 @@ export function createApplication({
         articleLink: (alias) => link(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
         componentParams: componentParams?.content,
         siteName: siteConfig.siteName, session: siteConfig.session, article: pendingArticle,
-        categories: Object.values(entries).flat().some((entry) => entry.name === 'articles-categories') ? flattenCategories(await content.categoriesTree()) : []
+        categories: await moduleCategories(Object.values(entries).flat().some((entry) => entry.name === 'articles-categories'))
       };
       for (const [position, positionEntries] of Object.entries(entries)) {
         const ordered = positionEntries.filter((entry) => availability.get(entry.name)).sort((left, right) => left.order - right.order);
@@ -646,7 +668,12 @@ export function createApplication({
       });
       const cleanupTemplate = selectedTemplate?.bind?.(documentRef.body) ?? (() => {});
       const cleanupMenu = bindMenuTree(documentRef.body);
-      cleanupShell = () => { cleanupMenu(); cleanupTemplate(); };
+      // 0.18.0: `bind` por chave de módulo renderizada nesta navegação (o
+      // `link` do moduleContext vive dentro do try; aqui segue o menu,
+      // com o router puro, sem homeUrl).
+      const bindContext = { webUrl, link: (path, params) => router.link(path, params), articleLink: (alias) => router.link(`/article/${encodeURIComponent(alias)}`), sanitizeEditorHtml, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
+      const moduleCleanups = [...activeModuleKeys].map((key) => modules.bind(key, documentRef.body, bindContext));
+      cleanupShell = () => { cleanupMenu(); cleanupTemplate(); moduleCleanups.forEach((cleanup) => { try { cleanup(); } catch { /* limpeza de módulo também não pode derrubar o host */ } }); };
       const searchForms = documentRef.body.querySelectorAll?.('form[role="search"]')
         ?? [documentRef.body.querySelector?.('form[role="search"]')].filter(Boolean);
       for (const form of searchForms) {

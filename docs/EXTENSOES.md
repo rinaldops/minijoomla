@@ -50,10 +50,14 @@ instancia sao etapas distintas (como no Joomla classico).
 </extension>
 ```
 
-O entrypoint exporta o contrato JS existente (`default` com `render`). Arquivos de
-`files` ficam na pasta instalada do modulo; os de `media` em `media/<destination>/`.
-Imports/dependencias precisam estar no pacote aprovado; descobrir nao copia nem
-importa JS.
+O entrypoint exporta o contrato JS existente (`default` com `render`); desde a
+MiniJoomla 0.18.0 pode exportar também o campo opcional `bind(root, context)`
+para comportamento no navegador, chamado pelo host por chave renderizada com
+limpeza antes da próxima renderização — contrato completo em
+`docs/CONTRATOS.md`, seção **"Comportamento de módulo no navegador: `bind`
+(0.18.0)"**. Arquivos de `files` ficam na pasta instalada do módulo; os de
+`media` em `media/<destination>/`. Imports/dependencias precisam estar no
+pacote aprovado; descobrir nao copia nem importa JS.
 
 | Recurso | Suporte |
 | --- | --- |
@@ -427,7 +431,7 @@ aplicar o estilo mais novo.
 
 ## Agrupamento XML finito
 
-`scripts/prepare-xml-module-group.js` combina **2 a 7 pacotes individuais
+`scripts/prepare-xml-module-group.js` combina **2 a 16 pacotes individuais
 explicitamente selecionados** em uma raiz nova, sem mover raizes instaladas,
 configurar o host atual, instalar modulos, restaurar dados ou publicar. O
 artefato e proposta imutavel por pin SHA-256 — nao e permissao de instalacao.
