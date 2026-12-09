@@ -1,0 +1,173 @@
+/* mod-mj-quick-links-pro — todos os seletores nascem da raiz .mod-mj-quick-links-pro */
+.mod-mj-quick-links-pro {
+  font-family: var(--mj-font, inherit);
+  padding: 20px;
+}
+
+.mod-mj-quick-links-pro__description {
+  color: var(--mj-muted, #5f6b7a);
+  margin: 0 0 16px;
+}
+
+.mod-mj-quick-links-pro__grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ícone (imagem de introdução ou inicial) */
+.mod-mj-quick-links-pro__icon {
+  font-size: 28px;
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  color: var(--mj-accent, #0b6e4f);
+  flex-shrink: 0;
+}
+
+.mod-mj-quick-links-pro__icon--initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--mj-accent, #0b6e4f);
+  color: var(--mj-surface, #ffffff);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+/* ===== CARDS ===== */
+.mod-mj-quick-links-pro__grid--cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 20px;
+}
+
+.mod-mj-quick-links-pro__card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background-color: var(--mj-surface, #ffffff);
+  border: 1px solid var(--mj-line, #d9dee5);
+  border-radius: 10px;
+  padding: 20px;
+  text-decoration: none;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
+}
+
+.mod-mj-quick-links-pro__card:hover {
+  transform: translateY(-4px) scale(1.02);
+  box-shadow: 0 8px 14px rgba(0, 0, 0, 0.15);
+  border-color: var(--mj-accent, #0b6e4f);
+}
+
+.mod-mj-quick-links-pro__card-icon {
+  margin-bottom: 10px;
+}
+
+.mod-mj-quick-links-pro__card-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mod-mj-quick-links-pro__card-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--mj-ink, #1f2933);
+  margin-bottom: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mod-mj-quick-links-pro__summary {
+  font-size: 13px;
+  color: var(--mj-muted, #5f6b7a);
+  line-height: 1.4;
+}
+
+/* ===== BUTTONS ===== */
+.mod-mj-quick-links-pro__grid--buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.mod-mj-quick-links-pro__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  background: linear-gradient(90deg, var(--mj-accent, #0b6e4f), var(--mj-accent-dark, #084f39));
+  color: #fff;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.mod-mj-quick-links-pro__button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+}
+
+.mod-mj-quick-links-pro__button .mod-mj-quick-links-pro__icon {
+  font-size: 16px;
+  width: 20px;
+  height: 20px;
+  color: #fff;
+  background: transparent;
+  margin-bottom: 0;
+}
+
+.mod-mj-quick-links-pro__button .mod-mj-quick-links-pro__icon--initial {
+  background: transparent;
+  font-size: 14px;
+}
+
+.mod-mj-quick-links-pro__text {
+  white-space: nowrap;
+}
+
+/* ===== LIST ===== */
+.mod-mj-quick-links-pro__grid--list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 320px;
+}
+
+.mod-mj-quick-links-pro__list-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  text-decoration: none;
+  transition: padding-left 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+  color: var(--mj-ink, #1f2933);
+  background-color: var(--mj-surface, #ffffff);
+  border-left: 3px solid transparent;
+}
+
+.mod-mj-quick-links-pro__list-item:hover {
+  background-color: rgba(11, 110, 79, 0.08);
+  color: var(--mj-accent, #0b6e4f);
+  border-left-color: var(--mj-accent, #0b6e4f);
+  padding-left: 16px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.mod-mj-quick-links-pro__list-item .mod-mj-quick-links-pro__icon {
+  font-size: 18px;
+  width: 24px;
+  height: 24px;
+  margin-bottom: 0;
+}
+
+.mod-mj-quick-links-pro__list-item .mod-mj-quick-links-pro__icon--initial {
+  font-size: 13px;
+}

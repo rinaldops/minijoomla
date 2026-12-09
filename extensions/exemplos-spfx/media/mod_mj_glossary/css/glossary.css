@@ -1,0 +1,259 @@
+/* mod_mj_glossary — glossário A–Z em acordeão (porta do react-modern-glossary). */
+
+.mod-mj-glossary {
+  font-family: var(--mj-font, inherit);
+  color: var(--mj-ink, #1f2933);
+}
+
+.mod-mj-glossary__heading {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--mj-ink, #1f2933);
+  margin: 0 0 1rem;
+}
+
+/* Índice A–Z (pills + letras). */
+.mod-mj-glossary__index {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.9rem 1rem;
+  margin-bottom: 1rem;
+  background-color: color-mix(in srgb, var(--mj-muted, #5f6b7a) 6%, var(--mj-surface, #ffffff));
+  border: 1px solid var(--mj-line, #d9dee5);
+}
+
+.mod-mj-glossary__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 1.9rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--mj-line, #d9dee5);
+  border-radius: 1rem;
+  background-color: var(--mj-surface, #ffffff);
+  color: var(--mj-ink, #1f2933);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mod-mj-glossary__pill:hover:not(:disabled) {
+  border-color: var(--mj-accent, #0b6e4f);
+  color: var(--mj-accent, #0b6e4f);
+}
+
+.mod-mj-glossary__pill--active {
+  background-color: var(--mj-accent, #0b6e4f);
+  border-color: var(--mj-accent, #0b6e4f);
+  color: var(--mj-surface, #ffffff);
+}
+
+.mod-mj-glossary__pill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mod-mj-glossary__divider {
+  width: 1px;
+  align-self: stretch;
+  background-color: var(--mj-line, #d9dee5);
+}
+
+.mod-mj-glossary__letters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 1 1 auto;
+}
+
+.mod-mj-glossary__letter {
+  width: 1.9rem;
+  height: 1.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mj-ink, #1f2933);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mod-mj-glossary__letter:hover:not(:disabled) {
+  border-color: var(--mj-line, #d9dee5);
+  background-color: var(--mj-surface, #ffffff);
+}
+
+.mod-mj-glossary__letter:disabled {
+  color: var(--mj-line, #d9dee5);
+  cursor: default;
+}
+
+.mod-mj-glossary__letter[aria-selected="true"] {
+  background-color: var(--mj-accent, #0b6e4f);
+  color: var(--mj-surface, #ffffff);
+}
+
+/* Busca. */
+.mod-mj-glossary__search {
+  margin-bottom: 1rem;
+}
+
+.mod-mj-glossary__search-label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--mj-muted, #5f6b7a);
+  margin-bottom: 0.3rem;
+}
+
+.mod-mj-glossary__search-input {
+  width: min(100%, 16rem);
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--mj-line, #d9dee5);
+  border-radius: 4px;
+  background-color: var(--mj-surface, #ffffff);
+  color: var(--mj-ink, #1f2933);
+  font-size: 0.9rem;
+}
+
+.mod-mj-glossary__search-input:focus-visible {
+  outline: 2px solid var(--mj-accent, #0b6e4f);
+  outline-offset: 1px;
+}
+
+/* Grupos e itens. */
+.mod-mj-glossary__group {
+  margin-bottom: 1.4rem;
+}
+
+.mod-mj-glossary__group:last-child {
+  margin-bottom: 0;
+}
+
+.mod-mj-glossary__group-heading {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mj-accent, #0b6e4f);
+  margin: 0 0 0.5rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 2px solid var(--mj-line, #d9dee5);
+}
+
+.mod-mj-glossary__group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.mod-mj-glossary__item {
+  border: 1px solid var(--mj-line, #d9dee5);
+  background-color: var(--mj-surface, #ffffff);
+}
+
+.mod-mj-glossary__item:hover {
+  border-color: var(--mj-muted, #5f6b7a);
+}
+
+.mod-mj-glossary__summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1rem;
+  cursor: pointer;
+  font-size: 0.95rem;
+  color: var(--mj-ink, #1f2933);
+}
+
+.mod-mj-glossary__summary:hover {
+  background-color: color-mix(in srgb, var(--mj-muted, #5f6b7a) 6%, var(--mj-surface, #ffffff));
+}
+
+.mod-mj-glossary__term {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.mod-mj-glossary__chevron {
+  flex: 0 0 auto;
+  color: var(--mj-muted, #5f6b7a);
+  font-size: 0.9rem;
+  transition: transform 0.15s ease;
+}
+
+.mod-mj-glossary__item[open] .mod-mj-glossary__chevron {
+  transform: rotate(90deg);
+  color: var(--mj-accent, #0b6e4f);
+}
+
+.mod-mj-glossary__panel {
+  padding: 0.15rem 1rem 1.1rem;
+  border-top: 1px solid var(--mj-line, #d9dee5);
+  background-color: color-mix(in srgb, var(--mj-muted, #5f6b7a) 6%, var(--mj-surface, #ffffff));
+}
+
+.mod-mj-glossary__definition {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--mj-muted, #5f6b7a);
+  margin: 0.7rem 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.mod-mj-glossary__definition :where(p) {
+  margin: 0 0 0.5rem;
+}
+
+.mod-mj-glossary__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.4rem 0 0.6rem;
+}
+
+.mod-mj-glossary__tag {
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--mj-line, #d9dee5);
+  border-radius: 0.7rem;
+  font-size: 0.75rem;
+  color: var(--mj-muted, #5f6b7a);
+}
+
+.mod-mj-glossary__link {
+  font-size: 0.9rem;
+  color: var(--mj-accent, #0b6e4f);
+}
+
+.mod-mj-glossary__link:hover {
+  text-decoration: underline;
+}
+
+/* Estado vazio da busca/filtro. */
+.mod-mj-glossary__empty {
+  padding: 2.2rem 1rem;
+  border: 1px dashed var(--mj-line, #d9dee5);
+  color: var(--mj-muted, #5f6b7a);
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .mod-mj-glossary__index {
+    padding: 0.6rem;
+  }
+
+  .mod-mj-glossary__pill {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

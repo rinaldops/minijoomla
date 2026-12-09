@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Links rápidos em hierarquia</name>
+  <description>Árvore recolhível de subcategorias de uma categoria raiz, com os artigos publicados de cada categoria como links, no estilo do exemplo SPFx react-quick-links-hierarchy.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_quick_links_hierarchy">module.js</filename>
+  </files>
+  <media destination="mod_mj_quick_links_hierarchy">
+    <filename>css/quick-links-hierarchy.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="categoryAlias" type="text" label="Alias da categoria raiz" default="" />
+    <field name="orderBy" type="list" label="Ordem dos links (sem ordering no artigo)" default="title">
+      <option value="title">Título</option>
+      <option value="publishUp">Data de publicação (mais recentes primeiro)</option>
+    </field>
+    <field name="showCount" type="radio" label="Mostrar contagem de links no resumo do nó" default="0">
+      <option value="1">Sim</option>
+      <option value="0">Não</option>
+    </field>
+    <field name="startExpanded" type="radio" label="Abrir a árvore expandida" default="0">
+      <option value="1">Sim</option>
+      <option value="0">Não</option>
+    </field>
+  </fieldset></fields></config>
+</extension>

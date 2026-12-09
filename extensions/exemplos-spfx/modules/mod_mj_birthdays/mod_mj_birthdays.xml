@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Aniversários</name>
+  <description>Mostra os próximos aniversários da equipe lidos de uma lista do próprio site (leitura only, pelo SharePoint REST) nos layouts cartões ou linha do tempo, com dia e mês — nunca o ano.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_birthdays">module.js</filename>
+  </files>
+  <media destination="mod_mj_birthdays">
+    <filename>css/birthdays.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="title" type="text" label="Título próprio da seção (vazio oculta)" default="" />
+    <field name="layout" type="list" label="Layout" default="cards">
+      <option value="cards">Cartões</option>
+      <option value="timeline">Linha do tempo</option>
+    </field>
+    <field name="listTitle" type="text" label="Título da lista do site com os aniversários" default="Birthdays" />
+    <field name="fieldNameEmail" type="text" label="Nome interno do campo de e-mail" default="email" />
+    <field name="fieldNameBirthday" type="text" label="Nome interno do campo de data de aniversário" default="Birthday" />
+    <field name="fieldNameJobTitle" type="text" label="Nome interno do campo de cargo" default="JobTitle" />
+    <field name="numberDays" type="number" label="Janela de próximos dias (1 a 60)" min="1" max="60" default="30" />
+    <field name="pageSize" type="number" label="Aniversariantes por página (6 a 12)" min="6" max="12" default="6" />
+    <field name="gridHeight" type="number" label="Altura da área dos cartões, em px (400 a 800)" min="400" max="800" default="600" />
+    <field name="todayBirthdaysMessage" type="text" label="Mensagem para os aniversariantes de hoje" default="Congratulations !" />
+    <field name="upcomingBirthdaysMessage" type="text" label="Mensagem para os próximos aniversariantes" default="Upcoming Birthdays" />
+    <field name="noBirthdaysMessage" type="text" label="Mensagem quando não há aniversários" default="No Upcoming Birthdays" />
+    <field name="todayBirthdaysColor" type="text" label="Cor do texto da mensagem de hoje (#rgb, #rrggbb, rgb() ou rgba())" default="" />
+    <field name="upcomingBirthdaysColor" type="text" label="Cor do texto da mensagem de próximos (#rgb, #rrggbb, rgb() ou rgba())" default="" />
+    <field name="todayImage" type="text" label="URL da imagem de fundo dos cartões de hoje (vazio usa neutro)" default="" />
+    <field name="upcomingImage" type="text" label="URL da imagem de fundo dos cartões de próximos (vazio usa neutro)" default="" />
+  </fieldset></fields></config>
+</extension>

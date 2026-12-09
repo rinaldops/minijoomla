@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Links rápidos em grade</name>
+  <description>Grade responsiva de ícone e título alimentada pelos artigos publicados de uma categoria, no estilo do exemplo SPFx react-quick-links-grid.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_quick_links_grid">module.js</filename>
+  </files>
+  <media destination="mod_mj_quick_links_grid">
+    <filename>css/quick-links-grid.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="categoryAlias" type="text" label="Alias da categoria dos links" default="" />
+    <field name="listTitle" type="text" label="Título da grade (vazio oculta)" default="" />
+    <field name="orderBy" type="list" label="Ordem dos links (sem ordering no artigo)" default="title">
+      <option value="title">Título</option>
+      <option value="publishUp">Data de publicação (mais recentes primeiro)</option>
+    </field>
+  </fieldset></fields></config>
+</extension>

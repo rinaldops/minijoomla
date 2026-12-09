@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Agregador de conteúdo</name>
+  <description>Lista os artigos publicados mais recentes do site ou de uma categoria, filtrados por texto, em quatro layouts.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_content_rollup">module.js</filename>
+  </files>
+  <media destination="mod_mj_content_rollup">
+    <filename>css/content-rollup.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="title" type="text" label="Título da seção" default="Notícias da organização" />
+    <field name="categoryAlias" type="text" label="Alias da categoria (vazio = todas)" default="" />
+    <field name="query" type="text" label="Filtrar por texto (título + resumo)" default="" />
+    <field name="layout" type="list" label="Layout" default="card">
+      <option value="card">Card</option>
+      <option value="minimal">Minimal</option>
+      <option value="bold">Bold</option>
+      <option value="compact">Compact</option>
+    </field>
+    <field name="maxItems" type="number" label="Quantidade máxima de itens" min="1" max="15" default="6" />
+    <field name="showTitle" type="radio" label="Mostrar título da seção" default="1">
+      <option value="1">Sim</option><option value="0">Não</option>
+    </field>
+    <field name="showBorder" type="radio" label="Mostrar borda na moldura" default="0">
+      <option value="1">Sim</option><option value="0">Não</option>
+    </field>
+    <field name="backgroundMode" type="list" label="Fundo da moldura" default="transparent">
+      <option value="transparent">Transparente (padrão)</option>
+      <option value="white">Branco</option>
+      <option value="neutral">Cinza claro</option>
+      <option value="accent">Tom do destaque</option>
+      <option value="custom">Cor personalizada</option>
+    </field>
+    <field name="backgroundColor" type="text" label="Cor personalizada (#rgb, #rrggbb ou rgb()/rgba())" default="#eef3f8" />
+  </fieldset></fields></config>
+</extension>

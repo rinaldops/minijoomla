@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Hero</name>
+  <description>Vitrine em estilo hero com os artigos publicados de uma categoria: imagem de introdução, resumo e link para o artigo.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_hero">module.js</filename>
+  </files>
+  <media destination="mod_mj_hero">
+    <filename>css/hero.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="categoryAlias" type="text" label="Alias da categoria dos artigos" default="" />
+    <field name="title" type="text" label="Título" default="" />
+    <field name="showCollage" type="radio" label="Mostrar em colagem (grade de itens)" default="0">
+      <option value="1">Sim</option><option value="0">Não</option>
+    </field>
+    <field name="showAllHero" type="radio" label="Mostrar todos os artigos da categoria" default="0">
+      <option value="1">Sim</option><option value="0">Não</option>
+    </field>
+    <field name="isPaginated" type="radio" label="Paginar a lista" default="0">
+      <option value="1">Sim</option><option value="0">Não</option>
+    </field>
+    <field name="totalShow" type="number" label="Itens por página/por vitrine" min="1" max="50" default="5" />
+    <field name="hideFirstPageJump" type="radio" label="Esconder botão Primeira página" default="0">
+      <option value="1">Sim</option><option value="0">Não</option>
+    </field>
+    <field name="hideLastPageJump" type="radio" label="Esconder botão Última página" default="0">
+      <option value="1">Sim</option><option value="0">Não</option>
+    </field>
+  </fieldset></fields></config>
+</extension>

@@ -1,0 +1,27 @@
+/* mod_mj_enhanced_button — todos os seletores nascem da raiz .mod-mj-enhanced-button */
+.mod-mj-enhanced-button {
+  font-family: var(--mj-font, inherit);
+  display: flex;
+}
+
+.mod-mj-enhanced-button__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 8px 16px;
+  background-color: var(--mj-accent, #0b6e4f);
+  color: var(--mj-surface, #ffffff);
+  cursor: pointer;
+}
+
+.mod-mj-enhanced-button__link:hover {
+  background-color: var(--mj-accent-dark, #084f39);
+}
+
+.mod-mj-enhanced-button__link:focus-visible {
+  outline: 2px solid var(--mj-accent, #0b6e4f);
+  outline-offset: 2px;
+}

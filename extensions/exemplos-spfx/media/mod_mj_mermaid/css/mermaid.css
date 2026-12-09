@@ -1,0 +1,47 @@
+/* mod_mj_mermaid — diagrama Mermaid (porta do js-mermaid-diagram). */
+
+.mod-mj-mermaid {
+  font-family: var(--mj-font, inherit);
+  color: var(--mj-ink, #1f2933);
+  padding: 1em;
+}
+
+.mod-mj-mermaid__heading {
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--mj-ink, #1f2933);
+  margin: 0 0 0.75rem;
+}
+
+/* Código-fonte Mermaid: visível até o desenho terminar (ou quando falha). */
+.mod-mj-mermaid__source {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--mj-line, #d9dee5);
+  background-color: color-mix(in srgb, var(--mj-muted, #5f6b7a) 6%, var(--mj-surface, #ffffff));
+  color: var(--mj-muted, #5f6b7a);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.mod-mj-mermaid__target {
+  padding: 0.5rem 0;
+}
+
+.mod-mj-mermaid__target svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mod-mj-mermaid__error {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--mj-line, #d9dee5);
+  border-left: 3px solid var(--mj-accent, #0b6e4f);
+  color: var(--mj-muted, #5f6b7a);
+  font-size: 0.9rem;
+}

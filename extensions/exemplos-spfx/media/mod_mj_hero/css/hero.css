@@ -1,0 +1,186 @@
+/* mod_mj_hero — vitrine hero (porta do react-hero-webpart). */
+
+.mod-mj-hero {
+  font-family: var(--mj-font, inherit);
+  color: var(--mj-ink, #1f2933);
+}
+
+.mod-mj-hero__heading {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--mj-ink, #1f2933);
+  margin: 0 0 0.75rem;
+}
+
+/* Grade hero (não-colagem): 1 item grande + até 4 menores, como o original. */
+.mod-mj-hero__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-auto-rows: minmax(180px, auto);
+  gap: 0.5rem;
+}
+
+.mod-mj-hero__grid--one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mod-mj-hero__grid--three {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+
+/* Colagem: grade fluida de itens equivalentes (heroCollage do original). */
+.mod-mj-hero__collage {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.5rem;
+}
+
+.mod-mj-hero__item {
+  position: relative;
+  display: flex;
+  min-height: 320px;
+  padding: 0;
+  border: 0;
+  background-color: rgba(31, 41, 51, 0.35);
+  text-decoration: none;
+  overflow: hidden;
+}
+
+.mod-mj-hero__item--collage {
+  min-height: 220px;
+}
+
+/* Paginação: o [hidden] precisa vencer o display:flex do item
+ * (a regra do UA perde na cascata para regras de autor). */
+.mod-mj-hero__item[hidden] {
+  display: none;
+}
+
+.mod-mj-hero__item:first-child {
+  grid-row: span 2;
+  min-height: 420px;
+}
+
+.mod-mj-hero__collage .mod-mj-hero__item:first-child {
+  grid-row: auto;
+  min-height: 220px;
+}
+
+.mod-mj-hero__title {
+  align-self: flex-end;
+  width: 100%;
+  padding: 1.75rem 0.75rem 0.25rem;
+  background-image: linear-gradient(180deg, transparent 15%, rgba(0, 0, 0, 0.7));
+  color: #ffffff;
+  font-size: 1.4rem;
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+.mod-mj-hero__item--collage .mod-mj-hero__title {
+  font-size: 1rem;
+  padding: 1.25rem 0.5rem 0.25rem;
+}
+
+/* Overlay de descrição: some por padrão, aparece no hover/foco (igual ao original). */
+.mod-mj-hero__overlay {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 1rem 0.75rem;
+  background: rgba(0, 0, 0, 0);
+  color: #ffffff;
+  font-size: 0.95rem;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.4s ease, background 0.4s ease;
+  pointer-events: none;
+}
+
+.mod-mj-hero__overlay-title {
+  font-size: 1.15rem;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.mod-mj-hero__info {
+  overflow-wrap: break-word;
+}
+
+.mod-mj-hero__item:hover,
+.mod-mj-hero__item:focus-visible {
+  background-size: cover;
+  transform: scale(1.02);
+  transition: transform 0.4s ease;
+  outline: 2px solid var(--mj-accent, #0b6e4f);
+  outline-offset: -2px;
+}
+
+.mod-mj-hero__item:hover .mod-mj-hero__title,
+.mod-mj-hero__item:focus-visible .mod-mj-hero__title {
+  opacity: 0;
+}
+
+.mod-mj-hero__item:hover .mod-mj-hero__overlay,
+.mod-mj-hero__item:focus-visible .mod-mj-hero__overlay {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.9);
+}
+
+/* Paginação (botões primeira/anterior/próxima/última do bind). */
+.mod-mj-hero__pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.mod-mj-hero__page-jump,
+.mod-mj-hero__page-nav {
+  min-width: 2.25rem;
+  min-height: 2rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--mj-line, #d9dee5);
+  border-radius: 4px;
+  background-color: var(--mj-surface, #ffffff);
+  color: var(--mj-ink, #1f2933);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mod-mj-hero__page-jump:hover:not(:disabled),
+.mod-mj-hero__page-nav:hover:not(:disabled) {
+  border-color: var(--mj-accent, #0b6e4f);
+  color: var(--mj-accent, #0b6e4f);
+}
+
+.mod-mj-hero__page-jump:disabled,
+.mod-mj-hero__page-nav:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mod-mj-hero__page-status {
+  color: var(--mj-muted, #5f6b7a);
+  font-size: 0.9rem;
+}
+
+/* Responsivo (igual ao original: coluna única ≤768px). */
+@media (max-width: 768px) {
+  .mod-mj-hero__grid,
+  .mod-mj-hero__grid--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mod-mj-hero__item:first-child {
+    grid-row: auto;
+    min-height: 260px;
+  }
+}

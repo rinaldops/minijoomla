@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Feed de notícias</name>
+  <description>Feed de artigos publicados do site com seis layouts, altura e linhas configuráveis, marquee e reordenação por arraste.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_news">module.js</filename>
+  </files>
+  <media destination="mod_mj_news">
+    <filename>css/news.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="source" type="list" label="Fonte" default="all">
+      <option value="all">Todos os artigos</option>
+      <option value="featured">Somente destaques</option>
+      <option value="category">Por categorias</option>
+    </field>
+    <field name="categoryAliases" type="text" label="Aliases de categoria (vírgula; usa com fonte Por categorias)" default="" />
+    <field name="maxNews" type="number" label="Número máximo de notícias" min="1" max="100" default="10" />
+    <field name="layout" type="list" label="Layout" default="feature">
+      <option value="feature">Destaque</option>
+      <option value="filmstrip">Tira de filme</option>
+      <option value="grid">Grade</option>
+      <option value="list">Lista</option>
+      <option value="marquee">Letreiro</option>
+      <option value="masonry">Alvenaria</option>
+    </field>
+    <field name="height" type="text" label="Altura do card (ex.: 320px, 100%, 80vh)" default="100%" />
+    <field name="headlineLines" type="number" label="Linhas do título" min="1" max="5" default="2" />
+    <field name="bodyLines" type="number" label="Linhas da descrição (0 = oculta)" min="0" max="4" default="2" />
+    <field name="marqueeDirection" type="list" label="Direção do letreiro" default="vertical">
+      <option value="vertical">Vertical</option>
+      <option value="horizontal">Horizontal</option>
+    </field>
+    <field name="allowDrag" type="radio" label="Permitir reordenar arrastando" default="0">
+      <option value="1">Sim</option><option value="0">Não</option>
+    </field>
+    <field name="showAuthorDate" type="radio" label="Mostrar autor e data" default="1">
+      <option value="1">Sim</option><option value="0">Não</option>
+    </field>
+    <field name="showShare" type="radio" label="Mostrar botão de compartilhar" default="1">
+      <option value="1">Sim</option><option value="0">Não</option>
+    </field>
+  </fieldset></fields></config>
+</extension>

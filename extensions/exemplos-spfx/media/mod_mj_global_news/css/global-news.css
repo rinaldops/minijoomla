@@ -1,0 +1,108 @@
+/* mod_mj_global_news — notícias no formato newsapi (porta do react-global-news-sp2019). */
+
+.mod-mj-global-news {
+  font-family: var(--mj-font, inherit);
+  color: var(--mj-ink, #1f2933);
+  padding: 0.625rem;
+}
+
+.mod-mj-global-news__heading {
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--mj-ink, #1f2933);
+  margin: 0 0 0.9rem;
+}
+
+.mod-mj-global-news__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Cartões (tiles): grade fluida como cardsTiles do original. */
+.mod-mj-global-news--tiles .mod-mj-global-news__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.mod-mj-global-news__item {
+  display: flex;
+  gap: 0.9rem;
+  padding: 0.6rem;
+  border: 1px solid var(--mj-line, #d9dee5);
+  background-color: var(--mj-surface, #ffffff);
+}
+
+.mod-mj-global-news--tiles .mod-mj-global-news__item {
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.mod-mj-global-news__image {
+  flex: 0 0 auto;
+  width: 180px;
+  height: 120px;
+  object-fit: cover;
+}
+
+.mod-mj-global-news--tiles .mod-mj-global-news__image {
+  width: 100%;
+  height: 160px;
+}
+
+.mod-mj-global-news__image--empty {
+  display: block;
+  background-color: color-mix(in srgb, var(--mj-muted, #5f6b7a) 15%, var(--mj-surface, #ffffff));
+}
+
+.mod-mj-global-news__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.mod-mj-global-news__title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.mod-mj-global-news__title a {
+  color: var(--mj-ink, #1f2933);
+  text-decoration: none;
+}
+
+.mod-mj-global-news__title a:hover,
+.mod-mj-global-news__title a:focus-visible {
+  color: var(--mj-accent, #0b6e4f);
+  text-decoration: underline;
+}
+
+.mod-mj-global-news__description {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--mj-muted, #5f6b7a);
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.mod-mj-global-news__meta {
+  font-size: 0.8rem;
+  color: var(--mj-muted, #5f6b7a);
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .mod-mj-global-news__item {
+    flex-direction: column;
+  }
+
+  .mod-mj-global-news__image {
+    width: 100%;
+    height: auto;
+  }
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Links personalizados</name>
+  <description>Lista de links vindos dos artigos publicados de uma categoria, com cores, tamanho de fonte e dimensões configuráveis, no estilo do exemplo SPFx react-custom-links.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_custom_links">module.js</filename>
+  </files>
+  <media destination="mod_mj_custom_links">
+    <filename>css/custom-links.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="categoryAlias" type="text" label="Alias da categoria dos links" default="" />
+    <field name="title" type="text" label="Título exibido no bloco (vazio oculta)" default="" />
+    <field name="orderBy" type="list" label="Ordem dos links (sem ordering no artigo)" default="title">
+      <option value="title">Título</option>
+      <option value="publishUp">Data de publicação (mais recentes primeiro)</option>
+    </field>
+    <field name="backgroundColor" type="text" label="Cor de fundo (#rgb, #rrggbb, rgb() ou rgba(); inválida usa o padrão)" default="" />
+    <field name="color" type="text" label="Cor do texto e ícones (#rgb, #rrggbb, rgb() ou rgba(); inválida usa o padrão)" default="" />
+    <field name="fontSize" type="number" label="Tamanho da fonte (8 a 30)" default="16" min="8" max="30" />
+    <field name="maxWidth" type="number" label="Largura máxima (280 a 1200)" default="280" min="280" max="1200" />
+    <field name="maxHeight" type="number" label="Altura máxima (400 a 800)" default="400" min="400" max="800" />
+  </fieldset></fields></config>
+</extension>

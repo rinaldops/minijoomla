@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Organograma</name>
+  <description>Monta o organograma do usuário atual (gerentes acima, você, subordinados diretos abaixo) a partir dos perfis de usuário do SharePoint, somente leitura.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_org_chart">module.js</filename>
+  </files>
+  <media destination="mod_mj_org_chart">
+    <filename>css/org-chart.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="title" type="text" label="Título próprio da seção (vazio oculta)" default="Meu organograma" />
+  </fieldset></fields></config>
+</extension>

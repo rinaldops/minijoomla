@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Links rápidos pro</name>
+  <description>Links rápidos em três estilos de exibição (cartões, botões ou lista), alimentados pelos artigos publicados de uma categoria, no estilo do exemplo SPFx react-quick-links-pro.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_quick_links_pro">module.js</filename>
+  </files>
+  <media destination="mod_mj_quick_links_pro">
+    <filename>css/quick-links-pro.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="categoryAlias" type="text" label="Alias da categoria dos links" default="" />
+    <field name="description" type="textarea" label="Texto introdutório da seção (vazio oculta)" default="" />
+    <field name="displayStyle" type="list" label="Estilo de exibição" default="cards">
+      <option value="cards">Cartões</option>
+      <option value="buttons">Botões</option>
+      <option value="list">Lista</option>
+    </field>
+    <field name="orderBy" type="list" label="Ordem dos links (sem ordering no artigo)" default="title">
+      <option value="title">Título</option>
+      <option value="publishUp">Data de publicação (mais recentes primeiro)</option>
+    </field>
+  </fieldset></fields></config>
+</extension>

@@ -1,0 +1,325 @@
+/*
+ * CSS do módulo `mod_mj-birthdays` (layouts cards + timeline).
+ * Todos os seletores começam pela raiz .mod-mj-birthdays.
+ * Sem urls externas, imports nem prioridade forçada. Imagens de fundo chegam
+ * inline, validadas por safeUrl.
+ */
+
+.mod-mj-birthdays{
+  font-family:var(--mj-font,inherit);
+  color:var(--mj-ink,#1f2933);
+  max-width:100%;
+}
+
+.mod-mj-birthdays__title{
+  margin:0 0 14px;
+  font-size:20px;
+  font-weight:600;
+  color:var(--mj-ink,#1f2933);
+}
+
+.mod-mj-birthdays__loading,
+.mod-mj-birthdays__empty,
+.mod-mj-birthdays__error{
+  margin:0;
+  padding:10px 12px;
+  font-size:14px;
+  color:var(--mj-muted,#5f6b7a);
+}
+
+.mod-mj-birthdays__error{
+  color:var(--mj-ink,#1f2933);
+  border:1px solid var(--mj-line,#d9dee5);
+}
+
+.mod-mj-birthdays__empty--timeline{
+  border:1px solid var(--mj-line,#d9dee5);
+  background:var(--mj-surface,#ffffff);
+}
+
+/* ---------- layout cards (web part Birthdays) ---------- */
+
+.mod-mj-birthdays__scroll{
+  position:relative;
+  overflow-y:auto;
+  overflow-x:hidden;
+  border:1px solid var(--mj-line,#d9dee5);
+  background:var(--mj-surface,#ffffff);
+}
+
+.mod-mj-birthdays__grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,256px),1fr));
+  gap:10px;
+  padding:10px;
+}
+
+.mod-mj-birthdays__card{
+  position:relative;
+  min-width:0;
+  min-height:330px;
+  border:1px solid var(--mj-line,#d9dee5);
+  background:var(--mj-surface,#ffffff);
+  overflow:hidden;
+  display:flex;
+  flex-direction:column;
+}
+
+.mod-mj-birthdays__card--today{
+  border-color:var(--mj-accent,#0b6e4f);
+}
+
+.mod-mj-birthdays__card-image{
+  height:150px;
+  background-size:cover;
+  background-position:center;
+  background-color:var(--mj-line,#d9dee5);
+}
+
+.mod-mj-birthdays__card--today .mod-mj-birthdays__card-image{
+  background-color:color-mix(in srgb,var(--mj-accent,#0b6e4f) 15%,var(--mj-surface,#ffffff));
+}
+
+.mod-mj-birthdays__card-message{
+  margin:0;
+  padding:10px 12px 0;
+  min-height:45px;
+  font-family:"Segoe Script","Dancing Script",cursive;
+  font-size:24px;
+  font-weight:600;
+  line-height:1.2;
+  text-align:center;
+  overflow:hidden;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+}
+
+.mod-mj-birthdays__card--today .mod-mj-birthdays__card-message{
+  color:var(--mj-accent,#0b6e4f);
+}
+
+.mod-mj-birthdays__card:not(.mod-mj-birthdays__card--today) .mod-mj-birthdays__card-message{
+  color:var(--mj-muted,#5f6b7a);
+}
+
+.mod-mj-birthdays__card-user{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:6px;
+  padding:10px 12px 16px;
+  text-align:center;
+}
+
+.mod-mj-birthdays__photo{
+  width:85px;
+  height:85px;
+  border-radius:50%;
+  border:5px solid var(--mj-surface,#ffffff);
+  background:var(--mj-surface,#ffffff);
+  object-fit:cover;
+  box-shadow:0 0 0 1px var(--mj-line,#d9dee5);
+}
+
+.mod-mj-birthdays__photo--initials{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  font-size:28px;
+  font-weight:600;
+  color:var(--mj-muted,#5f6b7a);
+  background:var(--mj-line,#d9dee5);
+}
+
+.mod-mj-birthdays__name{
+  font-size:16px;
+  font-weight:600;
+}
+
+.mod-mj-birthdays__job{
+  font-size:12px;
+  color:var(--mj-muted,#5f6b7a);
+}
+
+.mod-mj-birthdays__date{
+  font-size:14px;
+  font-weight:600;
+  color:var(--mj-muted,#5f6b7a);
+}
+
+.mod-mj-birthdays__date--today{
+  color:var(--mj-accent,#0b6e4f);
+}
+
+.mod-mj-birthdays__nav{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:12px;
+  padding:8px 2px;
+}
+
+.mod-mj-birthdays__count{
+  font-size:13px;
+  color:var(--mj-muted,#5f6b7a);
+}
+
+.mod-mj-birthdays__more{
+  border:1px solid var(--mj-line,#d9dee5);
+  background:var(--mj-surface,#ffffff);
+  color:var(--mj-ink,#1f2933);
+  border-radius:16px;
+  padding:4px 14px;
+  font-size:13px;
+  cursor:pointer;
+}
+
+.mod-mj-birthdays__more:hover{
+  border-color:var(--mj-accent,#0b6e4f);
+  color:var(--mj-accent,#0b6e4f);
+}
+
+/* ---------- layout timeline (web part BirthdaysTimeline) ---------- */
+
+.mod-mj-birthdays__timeline{
+  list-style:none;
+  margin:0;
+  padding:14px;
+  border:1px solid var(--mj-line,#d9dee5);
+  background:var(--mj-surface,#ffffff);
+  max-width:420px;
+}
+
+.mod-mj-birthdays__tl-item{
+  position:relative;
+  display:flex;
+  gap:12px;
+  padding:8px 0 14px;
+}
+
+.mod-mj-birthdays__tl-item::before{
+  content:"";
+  position:absolute;
+  left:11px;
+  top:28px;
+  bottom:-2px;
+  border-left:2px solid var(--mj-line,#d9dee5);
+}
+
+.mod-mj-birthdays__tl-item:last-child::before{
+  display:none;
+}
+
+.mod-mj-birthdays__tl-bullet{
+  flex:none;
+  width:24px;
+  height:24px;
+  border-radius:50%;
+  border:2px solid var(--mj-line,#d9dee5);
+  background:var(--mj-surface,#ffffff);
+  margin-top:2px;
+}
+
+.mod-mj-birthdays__tl-bullet--today{
+  width:36px;
+  height:36px;
+  margin-left:-6px;
+  border-color:var(--mj-accent,#0b6e4f);
+  background:color-mix(in srgb,var(--mj-accent,#0b6e4f) 25%,var(--mj-surface,#ffffff));
+}
+
+.mod-mj-birthdays__tl-body{
+  min-width:0;
+  flex:1;
+}
+
+.mod-mj-birthdays__tl-title{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  padding-top:4px;
+}
+
+.mod-mj-birthdays__tl-date{
+  font-size:14px;
+  font-weight:600;
+  color:var(--mj-muted,#5f6b7a);
+}
+
+.mod-mj-birthdays__tl-message{
+  font-family:"Segoe Script","Dancing Script",cursive;
+  font-size:24px;
+  font-weight:600;
+  line-height:1.2;
+}
+
+.mod-mj-birthdays__tl-today{
+  font-size:14px;
+  font-weight:600;
+  color:var(--mj-accent,#0b6e4f);
+}
+
+.mod-mj-birthdays__tl-people{
+  list-style:none;
+  margin:6px 0 0;
+  padding:0;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+
+.mod-mj-birthdays__tl-person{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:5px 8px;
+  min-width:0;
+}
+
+.mod-mj-birthdays__tl-person:hover{
+  background:color-mix(in srgb,var(--mj-line,#d9dee5) 35%,var(--mj-surface,#ffffff));
+}
+
+.mod-mj-birthdays__tl-photo{
+  flex:none;
+  width:40px;
+  height:40px;
+  border-radius:50%;
+  border:2px solid var(--mj-surface,#ffffff);
+  background:var(--mj-surface,#ffffff);
+  object-fit:cover;
+  box-shadow:0 0 0 1px var(--mj-line,#d9dee5);
+}
+
+.mod-mj-birthdays__tl-photo--initials{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  font-size:15px;
+  font-weight:600;
+  color:var(--mj-muted,#5f6b7a);
+  background:var(--mj-line,#d9dee5);
+}
+
+.mod-mj-birthdays__tl-person-info{
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+}
+
+.mod-mj-birthdays__tl-name{
+  font-size:14px;
+  font-weight:600;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.mod-mj-birthdays__tl-job{
+  font-size:12px;
+  color:var(--mj-muted,#5f6b7a);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}

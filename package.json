@@ -13,6 +13,7 @@
     "release:zip": "node scripts/stage-installation-zip.js",
     "test:release-stage": "node tests/release-stage.test.js",
     "test:standalone-examples": "node scripts/test-standalone-examples.js",
-    "test:admin-layout": "node scripts/test-admin-layout.js"
+    "test:admin-layout": "node scripts/test-admin-layout.js",
+    "test:exemplos-spfx": "node --test \"tests/exemplos-spfx/*.test.js\""
   }
 }

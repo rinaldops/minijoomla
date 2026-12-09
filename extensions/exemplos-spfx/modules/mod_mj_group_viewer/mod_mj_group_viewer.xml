@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Visualizador de grupos do site</name>
+  <description>Busca e explora os grupos do SharePoint do site atual: detalhes do grupo escolhido, lista de membros e exportação em CSV. Somente leitura.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_group_viewer">module.js</filename>
+  </files>
+  <media destination="mod_mj_group_viewer">
+    <filename>css/group-viewer.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="title" type="text" label="Título próprio da seção (vazio oculta)" default="" />
+    <field name="description" type="textarea" label="Texto de apoio exibido abaixo do título (vazio oculta)" default="" />
+  </fieldset></fields></config>
+</extension>

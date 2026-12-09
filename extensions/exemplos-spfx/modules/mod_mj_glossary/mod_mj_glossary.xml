@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Glossário</name>
+  <description>Glossário A–Z em acordeão com busca, montado a partir dos artigos publicados de uma categoria.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_glossary">module.js</filename>
+  </files>
+  <media destination="mod_mj_glossary">
+    <filename>css/glossary.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="categoryAlias" type="text" label="Alias da categoria dos termos" default="" />
+    <field name="title" type="text" label="Título" default="" />
+  </fieldset></fields></config>
+</extension>

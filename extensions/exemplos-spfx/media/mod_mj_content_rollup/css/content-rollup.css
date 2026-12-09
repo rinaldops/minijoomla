@@ -1,0 +1,108 @@
+/* mod_mj_content_rollup — 4 layouts (card, minimal, bold, compact), réplica
+ * das variáveis do _layoutVariants.scss original. Todos os seletores começam
+ * pela raiz .mod-mj-content-rollup; cores por tokens com fallback neutro. */
+
+.mod-mj-content-rollup {
+  font-family: var(--mj-font, inherit);
+  color: var(--mj-ink, #1f2933);
+  box-sizing: border-box;
+}
+
+.mod-mj-content-rollup * { box-sizing: border-box; }
+
+/* Layouts do _layoutVariants.scss original em regras diretas (o empacotador
+ * recusa custom properties declaradas): card é o padrão; minimal, bold e
+ * compact sobrepõem título e item. */
+.mod-mj-content-rollup__heading {
+  margin: 0 0 8px 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: inherit;
+}
+
+.mod-mj-content-rollup--minimal .mod-mj-content-rollup__heading { font-size: 18px; }
+.mod-mj-content-rollup--bold .mod-mj-content-rollup__heading { font-size: 22px; font-weight: 700; }
+.mod-mj-content-rollup--compact .mod-mj-content-rollup__heading { font-size: 16px; }
+
+.mod-mj-content-rollup__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mod-mj-content-rollup__item {
+  padding: 20px;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.mod-mj-content-rollup--minimal .mod-mj-content-rollup__item {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.mod-mj-content-rollup--bold .mod-mj-content-rollup__item {
+  padding: 24px;
+  border: none;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--mj-accent, #0b6e4f) 9%, transparent);
+}
+
+.mod-mj-content-rollup--compact .mod-mj-content-rollup__item {
+  padding: 12px;
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.mod-mj-content-rollup__thumb {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+  margin: 0 0 8px 0;
+  border-radius: 6px;
+}
+
+.mod-mj-content-rollup__item-title {
+  margin: 0 0 3px 0;
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mod-mj-content-rollup__link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.mod-mj-content-rollup__link:hover {
+  color: var(--mj-accent, #0b6e4f);
+  text-decoration: underline;
+}
+
+.mod-mj-content-rollup__meta {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.72;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mod-mj-content-rollup__site {
+  font-weight: 600;
+  color: var(--mj-accent, #0b6e4f);
+  opacity: 0.9;
+}
+
+.mod-mj-content-rollup__date { color: var(--mj-muted, #5f6b7a); }

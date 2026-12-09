@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Banner de notícias</name>
+  <description>Banner de destaque com imagem dos artigos mais recentes de uma categoria, com lista lateral clicável.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_news_banner">module.js</filename>
+  </files>
+  <media destination="mod_mj_news_banner">
+    <filename>css/news-banner.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="title" type="text" label="Título da seção" default="Banner de notícias" />
+    <field name="categoryAlias" type="text" label="Alias da categoria dos artigos" default="" />
+    <field name="numberItems" type="number" label="Quantidade máxima de itens" min="3" max="20" default="6" />
+    <field name="titleLink" type="radio" label="Destino do título (Link A do artigo)" default="1">
+      <option value="1">Link A do artigo</option><option value="0">Página do artigo</option>
+    </field>
+  </fieldset></fields></config>
+</extension>

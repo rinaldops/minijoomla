@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Botão aprimorado</name>
+  <description>Botão único configurável (rótulo, link, comportamento, alinhamento, dimensões, raio e estilos livres por allowlist), no estilo do exemplo SPFx react-enhanced-button.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_enhanced_button">module.js</filename>
+  </files>
+  <media destination="mod_mj_enhanced_button">
+    <filename>css/enhanced-button.css</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="label" type="text" label="Texto do botão" default="" />
+    <field name="link" type="text" label="Link (URL https:, caminho relativo ou #hash)" default="" />
+    <field name="linkBehaviour" type="list" label="Comportamento do link" default="_blank">
+      <option value="_blank">Abrir em nova aba</option>
+      <option value="_self">Abrir na mesma aba</option>
+    </field>
+    <field name="buttonAlignment" type="list" label="Alinhamento do botão" default="flex-start">
+      <option value="flex-start">Esquerda</option>
+      <option value="center">Centro</option>
+      <option value="flex-end">Direita</option>
+    </field>
+    <field name="borderRadius" type="list" label="Raio da borda" default="4px">
+      <option value="0">Nenhum</option>
+      <option value="4px">Pequeno</option>
+      <option value="9999px">Médio</option>
+      <option value="100%">Cheio</option>
+    </field>
+    <field name="width" type="text" label="Largura (px, %, em ou rem; vazio usa auto)" default="" />
+    <field name="height" type="text" label="Altura (px, %, em ou rem; vazio usa auto)" default="" />
+    <field name="containerStyles" type="textarea" label="Estilos do container (CSS livre filtrado por allowlist)" default="" />
+    <field name="buttonStyles" type="textarea" label="Estilos do botão (CSS livre filtrado por allowlist)" default="" />
+    <field name="buttonOnHoverStyles" type="textarea" label="Estilos do botão no hover (CSS livre filtrado por allowlist)" default="" />
+  </fieldset></fields></config>
+</extension>

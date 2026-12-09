@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Diagrama Mermaid</name>
+  <description>Desenha um diagrama a partir de um texto Mermaid configurado no módulo, usando a biblioteca Mermaid incluída no pacote.</description>
+  <version>0.1.0</version>
+  <files>
+    <filename module="mod_mj_mermaid">module.js</filename>
+  </files>
+  <media destination="mod_mj_mermaid">
+    <filename>css/mermaid.css</filename>
+    <filename>js/mermaid.min.js</filename>
+  </media>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="title" type="text" label="Título" default="" />
+    <field name="mermaidText" type="textarea" label="Definição do diagrama Mermaid" default="" />
+  </fieldset></fields></config>
+</extension>

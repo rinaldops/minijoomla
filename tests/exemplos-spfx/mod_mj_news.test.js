@@ -1,0 +1,321 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..', '..');
+const moduleDir = join(root, 'extensions', 'exemplos-spfx', 'modules', 'mod_mj_news');
+
+const mod = await import('file://' + join(moduleDir, 'module.js').replace(/\\/g, '/'));
+const {
+  default: modMjNews, selectNews, newsCard, clampNumber, validHeight, shortDate, reorderElements, renderNews
+} = mod;
+
+const xmlText = readFileSync(join(moduleDir, 'mod_mj_news.xml'), 'utf8');
+const cssText = readFileSync(join(root, 'extensions', 'exemplos-spfx', 'media', 'mod_mj_news', 'css', 'news.css'), 'utf8');
+const { parseJoomlaManifest } = await import('file://' + join(root, 'src', 'libraries', 'minijoomla', 'application', 'joomla-manifest.js').replace(/\\/g, '/'));
+
+const descriptor = parseJoomlaManifest(xmlText, {
+  baseUrl: '/sites/example/SiteAssets/packages/exemplos-spfx',
+  manifestPath: 'modules/mod_mj_news/mod_mj_news.xml'
+});
+
+test('XML valido no parser real', () => {
+  assert.equal(descriptor.key, 'mod_mj_news');
+  assert.equal(descriptor.type, 'Module');
+  assert.equal(descriptor.version, '0.1.0');
+  assert.ok(descriptor.styles.length === 1, 'CSS do modulo declarado no media');
+});
+
+test('defaults do XML = settings do module.js', () => {
+  for (const definition of modMjNews.settingsSchema) {
+    const xmlParam = descriptor.params.find((param) => param.name === definition.name);
+    assert.ok(xmlParam, `parametro ${definition.name} existe no XML`);
+    const xmlDefault = typeof xmlParam.default === 'boolean' ? (xmlParam.default ? '1' : '0') : String(xmlParam.default ?? '');
+    assert.equal(xmlDefault, String(modMjNews.settings[definition.name] ?? ''), `default de ${definition.name} igual`);
+  }
+});
+
+function fixtureArticles() {
+  return [
+    { id: 301, title: 'Plano diretor publicado <script>alert(1)</script>', alias: 'plano-diretor', introtext: '<p>Detalhes do plano diretor.</p>', categoryAlias: 'noticias', featured: true, publishUp: '2026-12-08T07:00:00Z', created: '2026-12-08T07:00:00Z', authorAlias: 'Pessoa Exemplo 1', attribsJson: JSON.stringify({ images: { image_intro: 'https://exemplo.invalid/p1.jpg' }, urls: { urla: 'https://exemplo.invalid/plano' } }) },
+    { id: 302, title: 'Destaques de novembro', alias: 'destaques-novembro', introtext: 'Resumo do mes.', categoryAlias: 'noticias', featured: false, publishUp: '2026-12-05T09:00:00Z', created: '2026-12-05T09:00:00Z', authorAlias: 'Pessoa Exemplo 2', attribsJson: JSON.stringify({ images: { image_intro: 'javascript:alert(1)' } }) },
+    { id: 303, title: 'Nota da engenharia', alias: 'nota-engenharia', introtext: 'Nota técnica.', categoryAlias: 'engenharia', featured: false, publishUp: '2026-12-07T12:00:00Z', created: '2026-12-07T12:00:00Z', author: 'Pessoa Exemplo 3', attribsJson: '' },
+    { id: 304, title: 'Edital em destaque', alias: 'edital-destaque', introtext: 'Edital publicado.', categoryAlias: 'noticias', featured: true, publishUp: '2026-12-01T08:00:00Z', created: '2026-12-01T08:00:00Z', authorAlias: 'Pessoa Exemplo 1', attribsJson: JSON.stringify({ urls: { urla: 'javascript:alert(1)' } }) }
+  ];
+}
+
+const CONTEXT = { articleLink: (alias) => `#/article/${alias}`, timezone: 'America/Sao_Paulo', categories: [
+  { id: '1', title: 'Notícias', alias: 'noticias' }, { id: '2', title: 'Engenharia', alias: 'engenharia' }
+] };
+
+test('selectNews: all/featured/category, mais recentes primeiro, maxNews', () => {
+  const all = selectNews({ settings: { source: 'all', maxNews: '10' }, articles: fixtureArticles() });
+  assert.deepEqual(all.map((a) => a.id), [301, 303, 302, 304], 'mais recentes primeiro');
+  const featured = selectNews({ settings: { source: 'featured' }, articles: fixtureArticles() });
+  assert.deepEqual(featured.map((a) => a.id), [301, 304], 'somente destaques');
+  const category = selectNews({ settings: { source: 'category', categoryAliases: 'engenharia' }, articles: fixtureArticles() });
+  assert.deepEqual(category.map((a) => a.id), [303], 'categoria por alias');
+  const multi = selectNews({ settings: { source: 'category', categoryAliases: 'noticias, engenharia' }, articles: fixtureArticles() });
+  assert.equal(multi.length, 4, 'multiplos aliases por virgula');
+  const limited = selectNews({ settings: { source: 'all', maxNews: '2' }, articles: fixtureArticles() });
+  assert.equal(limited.length, 2, 'maxNews limita');
+  const invalid = selectNews({ settings: { source: 'estranho' }, articles: fixtureArticles() });
+  assert.equal(invalid.length, 4, 'source invalido cai em all');
+});
+
+test('clampNumber e validHeight', () => {
+  assert.equal(clampNumber('3', 2, 1, 5), 3);
+  assert.equal(clampNumber('99', 2, 1, 5), 5, 'clamp no maximo');
+  assert.equal(clampNumber('0', 2, 1, 5), 1, 'clamp no minimo');
+  assert.equal(clampNumber('abc', 2, 1, 5), 2, 'fallback');
+  assert.equal(validHeight('320px'), '320px');
+  assert.equal(validHeight('100%'), '100%');
+  assert.equal(validHeight('80vh'), '80vh');
+  assert.equal(validHeight('calc(100vh - 60px)'), 'calc(100vh - 60px)');
+  assert.equal(validHeight('javascript:x'), '100%', 'altura valida cai no padrao');
+  assert.equal(validHeight('', 'auto'), 'auto');
+});
+
+test('newsCard: mapeia artigo com Link A, imagem, autor e rota; javascript: descartado', () => {
+  const [card1, card2, card3, card4] = fixtureArticles().map((a) => newsCard(a, CONTEXT, CONTEXT.categories));
+  assert.equal(card1.linkUrl, 'https://exemplo.invalid/plano', 'Link A valido');
+  assert.equal(card1.articleUrl, '#/article/plano-diretor');
+  assert.equal(card1.author, 'Pessoa Exemplo 1');
+  assert.equal(card1.category, 'Notícias', 'titulo da categoria');
+  assert.equal(card2.imageUrl, '', 'imagem javascript: descartada');
+  assert.equal(card3.author, 'Pessoa Exemplo 3', 'author com fallback author');
+  assert.equal(card4.linkUrl, '', 'Link A javascript: descartado');
+  assert.equal(card4.articleUrl, '#/article/edital-destaque', 'sem Link A usa a rota do artigo');
+  assert.equal(card1.description, 'Detalhes do plano diretor.', 'resumo em texto puro');
+});
+
+test('shortDate: data curta pt-BR e vazia para invalida', () => {
+  assert.equal(shortDate('', 'UTC'), '');
+  assert.equal(shortDate('nao-data', 'UTC'), '');
+  assert.ok(shortDate('2026-12-08T07:00:00Z', 'UTC').length > 0);
+});
+
+test('render: cada layout com a classe certa e cards', () => {
+  for (const [layout, marker] of [
+    ['feature', 'mod-mj-news--feature'], ['filmstrip', 'mod-mj-news--filmstrip'],
+    ['grid', 'mod-mj-news--grid'], ['list', 'mod-mj-news--list'],
+    ['marquee', 'mod-mj-news--marquee'], ['masonry', 'mod-mj-news--masonry']
+  ]) {
+    const html = renderNews({ settings: { ...modMjNews.settings, layout }, articles: fixtureArticles(), ...CONTEXT });
+    assert.ok(html.includes(marker), `layout ${layout}`);
+    assert.ok(html.includes('data-mj-module="mod_mj_news"'));
+    assert.ok(html.includes('mod-mj-news-card__title'));
+  }
+});
+
+test('render: marquee vertical e horizontal aplicam a direcao', () => {
+  const vertical = renderNews({ settings: { ...modMjNews.settings, layout: 'marquee', marqueeDirection: 'vertical' }, articles: fixtureArticles(), ...CONTEXT });
+  assert.ok(vertical.includes('mod-mj-news-marquee--vertical'));
+  const horizontal = renderNews({ settings: { ...modMjNews.settings, layout: 'marquee', marqueeDirection: 'horizontal' }, articles: fixtureArticles(), ...CONTEXT });
+  assert.ok(horizontal.includes('mod-mj-news-marquee--horizontal'));
+});
+
+test('render: showAuthorDate=0 omite autor/data; bodyLines=0 omite corpo; showShare=0 omite botao', () => {
+  const off = renderNews({ settings: { ...modMjNews.settings, showAuthorDate: '0', bodyLines: '0', showShare: '0' }, articles: fixtureArticles(), ...CONTEXT });
+  assert.ok(!off.includes('mod-mj-news-card__author'), 'sem autor');
+  assert.ok(!off.includes('mod-mj-news-card__date'), 'sem data');
+  assert.ok(!off.includes('mod-mj-news-card__body'), 'sem corpo');
+  assert.ok(!off.includes('mod-mj-news-card__share'), 'sem botao de compartilhar');
+  const on = renderNews({ settings: modMjNews.settings, articles: fixtureArticles(), ...CONTEXT });
+  assert.ok(on.includes('mod-mj-news-card__author'));
+  assert.ok(on.includes('mod-mj-news-card__share'));
+});
+
+test('render: allowDrag=1 marca cards draggable e guarda ordem inicial', () => {
+  const html = renderNews({ settings: { ...modMjNews.settings, allowDrag: '1' }, articles: fixtureArticles(), ...CONTEXT });
+  assert.ok(html.includes('draggable="true"'));
+  assert.ok(html.includes('data-mj-drag="1"'));
+  const off = renderNews({ settings: modMjNews.settings, articles: fixtureArticles(), ...CONTEXT });
+  assert.ok(off.includes('draggable="false"'));
+});
+
+test('render: escape de <script> no titulo e bloqueio de javascript: no href', () => {
+  const html = renderNews({ settings: modMjNews.settings, articles: fixtureArticles(), ...CONTEXT });
+  assert.ok(!html.includes('<script>alert(1)'));
+  assert.ok(html.includes('Plano diretor publicado &lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(!html.includes('href="javascript:'), 'javascript: nunca vira href');
+  assert.ok(!html.includes('src="javascript:'), 'javascript: nunca vira src');
+});
+
+test('render sem artigos devolve string vazia', () => {
+  assert.equal(renderNews({ settings: modMjNews.settings, articles: [], ...CONTEXT }), '');
+  assert.equal(renderNews({ settings: { ...modMjNews.settings, source: 'category', categoryAliases: 'nao-existe' }, articles: fixtureArticles(), ...CONTEXT }), '');
+});
+
+test('reorderElements: ordem persistida reaplica cards novos por id', () => {
+  const cards = [301, 302, 303].map((id) => fakeCardElement(id));
+  const reordered = reorderElements(cards, ['303', '301', '302']);
+  assert.deepEqual(reordered.map((card) => card.getAttribute('data-mj-id')), ['303', '301', '302']);
+  // Ids desconhecidos ficam no fim; ordem parcial preserva o resto.
+  const partial = reorderElements(cards, ['302']);
+  assert.deepEqual(partial.map((card) => card.getAttribute('data-mj-id')), ['302', '301', '303']);
+  const unknown = reorderElements(cards, ['999']);
+  assert.deepEqual(unknown.map((card) => card.getAttribute('data-mj-id')), ['301', '302', '303']);
+});
+
+test('bind: compartilhar usa navigator.share quando existe, senao clipboard', () => {
+  const html = renderNews({ settings: modMjNews.settings, articles: fixtureArticles(), ...CONTEXT });
+  const dom = fakeNewsRoot(html);
+  const calls = [];
+  dom.ownerDocument.defaultView.navigator = {
+    share: (payload) => { calls.push(['share', payload]); return Promise.resolve(); }
+  };
+  const cleanup = modMjNews.bind(dom);
+  const share = dom.shareButtons[0];
+  share.listeners.click[0]();
+  assert.equal(calls.length, 1, 'navigator.share chamado');
+  assert.ok(calls[0][1].url.includes('#/article/'), 'URL absoluta montada com o hash do artigo');
+  cleanup();
+  // Sem navigator.share: usa clipboard.
+  const dom2 = fakeNewsRoot(html);
+  const copied = [];
+  dom2.ownerDocument.defaultView.navigator = { clipboard: { writeText: (text) => { copied.push(text); return Promise.resolve(); } } };
+  const cleanup2 = modMjNews.bind(dom2);
+  dom2.shareButtons[0].listeners.click[0]();
+  assert.equal(copied.length, 1, 'clipboard.writeText chamado');
+  cleanup2();
+});
+
+test('bind: drag reordena e chama persistencia; limpeza remove listeners', () => {
+  // Layout grid: cards filhos diretos na ordem mais-recentes-primeiro [301, 303, 302, 304].
+  const html = renderNews({ settings: { ...modMjNews.settings, allowDrag: '1', layout: 'grid' }, articles: fixtureArticles(), ...CONTEXT });
+  const dom = fakeNewsRoot(html);
+  assert.deepEqual(dom.cards.map((card) => card.getAttribute('data-mj-id')), ['301', '303', '302', '304']);
+  const saved = [];
+  const storage = {
+    getItem: () => null,
+    setItem: (key, value) => { saved.push([key, value]); }
+  };
+  const original = globalThis.localStorage;
+  globalThis.localStorage = storage;
+  const cleanup = modMjNews.bind(dom);
+  const first = dom.cards[0];
+  const second = dom.cards[1];
+  first.listeners.dragstart[0]({ dataTransfer: null });
+  const dropEvent = { preventDefault: () => {}, dataTransfer: null, clientY: 999 };
+  second.listeners.drop[0](dropEvent);
+  first.listeners.dragend[0]();
+  assert.equal(saved.length, 1, 'ordem persistida apos o drop');
+  const order = JSON.parse(saved[0][1]);
+  assert.deepEqual(order, ['303', '301', '302', '304'], 'card 301 ficou depois do 303');
+  cleanup();
+  globalThis.localStorage = original;
+});
+
+/* ---- DOM falso: so o que o bind usa ---- */
+
+function fakeElement(classes = []) {
+  const element = {
+    fakeClasses: new Set(classes),
+    attributes: {},
+    listeners: {},
+    innerText: '',
+    parentNode: null,
+    ownerDocument: { defaultView: { navigator: {}, location: { origin: 'https://site.exemplo', pathname: '/' } } },
+    get className() { return [...element.fakeClasses].join(' '); },
+    set className(value) { element.fakeClasses = new Set(String(value).split(/\s+/).filter(Boolean)); },
+    get textContent() { return element.innerText; },
+    set textContent(value) { element.innerText = String(value); },
+    getAttribute(name) { return element.attributes[name] ?? null; },
+    setAttribute(name, value) { element.attributes[name] = String(value); },
+    addEventListener(type, handler) { (element.listeners[type] ??= []).push(handler); },
+    removeEventListener(type, handler) { element.listeners[type] = (element.listeners[type] ?? []).filter((h) => h !== handler); },
+    classList: null,
+    contains() { return true; },
+    focus() {},
+    getBoundingClientRect() { return { top: 0, height: 100, left: 0, width: 100 }; },
+    get nextSibling() {
+      if (!element.parentNode || !Array.isArray(element.parentNode.children)) return null;
+      const index = element.parentNode.children.indexOf(element);
+      return index >= 0 ? element.parentNode.children[index + 1] ?? null : null;
+    }
+  };
+  element.classList = {
+    add: (name) => element.fakeClasses.add(name),
+    remove: (name) => element.fakeClasses.delete(name),
+    toggle: (name, force) => {
+      const want = force === undefined ? !element.fakeClasses.has(name) : Boolean(force);
+      if (want) element.fakeClasses.add(name);
+      else element.fakeClasses.delete(name);
+    }
+  };
+  return element;
+}
+
+function fakeCardElement(id) {
+  const card = fakeElement(['mod-mj-news-card']);
+  card.attributes['data-mj-id'] = String(id);
+  return card;
+}
+
+function fakeNewsRoot(html) {
+  const rawItems = html.match(/data-mj-news-items="([^"]*)"/)?.[1] ?? '[]';
+  const decode = (value) => value.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const items = JSON.parse(decode(rawItems));
+  const cardIds = [...html.matchAll(/data-mj-id="([^"]*)"/g)].map((match) => match[1]);
+  const cards = cardIds.map((id) => fakeCardElement(id));
+  const shareButtons = [];
+  const shareAttrs = [...html.matchAll(/data-mj-share="([^"]*)"/g)].map((match) => match[1]);
+  for (const attr of shareAttrs) {
+    const button = fakeElement(['mod-mj-news-card__share']);
+    button.attributes['data-mj-share'] = attr;
+    shareButtons.push(button);
+  }
+  const container = fakeElement(['mod-mj-news']);
+  const root = fakeElement(['mod-mj-news-root']);
+  root.attributes['data-mj-module'] = 'mod_mj_news';
+  root.attributes['data-mj-news-items'] = decode(rawItems);
+  root.attributes['data-mj-layout'] = html.match(/data-mj-layout="([^"]*)"/)?.[1] ?? 'feature';
+  root.attributes['data-mj-drag'] = html.match(/data-mj-drag="([^"]*)"/)?.[1] ?? '0';
+  root.cards = cards;
+  root.shareButtons = shareButtons;
+  // drag parentNode real para insertBefore
+  const parent = {
+    children: [...cards],
+    insertBefore: (node, ref) => {
+      const existing = parent.children.indexOf(node);
+      if (existing >= 0) parent.children.splice(existing, 1);
+      const index = ref ? parent.children.indexOf(ref) : -1;
+      if (index >= 0) parent.children.splice(index, 0, node);
+      else parent.children.push(node);
+      for (const card of parent.children) card.parentNode = parent;
+    },
+    appendChild: (node) => { parent.children.push(node); node.parentNode = parent; },
+    querySelectorAll: () => [...parent.children]
+  };
+  for (const card of cards) card.parentNode = parent;
+  container.querySelectorAll = () => [...parent.children];
+  root.querySelectorAll = (selector) => {
+    if (selector === '[data-mj-module="mod_mj_news"]') return [root];
+    if (selector === '.mod-mj-news-card__share') return shareButtons;
+    if (selector === '.mod-mj-news-card') return cards;
+    return [];
+  };
+  root.querySelector = (selector) => (selector === '.mod-mj-news' ? container : null);
+  root.items = items;
+  root.parent = parent;
+  return root;
+}
+
+test('CSS sem url(, @import, !important; seletores comecam pela raiz', () => {
+  assert.ok(!cssText.includes('url('));
+  assert.ok(!cssText.includes('@import'));
+  assert.ok(!cssText.includes('!important'));
+  for (const line of cssText.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('/*') || trimmed.startsWith('*') || trimmed.startsWith('//') || trimmed === '}' || trimmed === '},') continue;
+    if (trimmed.endsWith('{')) {
+      const selector = trimmed.replace(/\{$/, '').trim();
+      if (selector.startsWith('@media') || selector.startsWith('@keyframes') || /^[0-9.]+%$/.test(selector)) continue;
+      if (selector) assert.ok(selector.startsWith('.mod-mj-news'), `seletor fora da raiz: ${selector}`);
+    }
+  }
+});
