@@ -8,9 +8,11 @@
  * Dados: artigos PUBLICADOS da categoria `categoryAlias` (regra comum): rótulo
  * = título; destino = Link A (`attribsJson.urls.urla` por `safeUrl`) ou a rota
  * do artigo; nova aba quando `urls.targeta` pede nova janela ou destino externo.
- * Ícone do item (IconName Fluent no original) ⇒ imagem de introdução do artigo
- * (`attribsJson.images.image_intro`), ou a inicial do título em quadrado de
- * destaque ("adaptada"). Descrição do card ⇒ resumo em texto puro do introtext.
+ * Ícone do item (IconName Fluent no original) ⇒ imagem do artigo (mesma regra
+ * do camap-v3-news-band): `attribsJson.images.image_intro` com conteúdo vence;
+ * vazio, a primeira `<img>` do texto do artigo (introtext; senão fulltext);
+ * sem imagem, a inicial do título em quadrado de destaque ("adaptada").
+ * Descrição do card ⇒ resumo em texto puro do introtext.
  * `description` do parâmetro é o texto introdutório da seção (como o campo do
  * web part original).
  *
@@ -49,6 +51,55 @@ function plainText(html) {
     .replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 }
 
+/* ---- imagem-ícone do artigo: image_intro vence; senão a primeira <img> do texto ---- */
+
+/* `(?<![\w:-])` impede que `data-src`, `xlink:href` ou `ng-src` sejam lidos como
+ * `src`: `\b` sozinho NÃO separa `-`/`:` (`-` conta como fronteira em regex). */
+const IMG_TAG = /<img\b[^>]*>/i;
+const IMG_SRC = /(?<![\w:-])src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+const IMG_ALT = /(?<![\w:-])alt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+
+/* Primeiro valor com conteúdo real (não vazio/só espaços): `'' ?? x` manteria
+ * o vazio e esconderia a imagem derivada do texto. */
+function firstNonBlank(...values) {
+  for (const value of values) {
+    const text = String(value ?? '').trim();
+    if (text) return text;
+  }
+  return '';
+}
+
+/* Entidades HTML mínimas para o src/alt da <img> embutida no texto do artigo:
+ * decodificadas ANTES de validar a URL (`&#106;avascript:` tem de ser recusado). */
+function decodeEntities(value = '') {
+  return String(value ?? '').replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match, entity) => {
+    if (entity[0] === '#') {
+      const code = entity[1] === 'x' || entity[1] === 'X'
+        ? Number.parseInt(entity.slice(2), 16)
+        : Number.parseInt(entity.slice(1), 10);
+      if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return match;
+      try { return String.fromCodePoint(code); } catch { return match; }
+    }
+    const named = { amp: '&', quot: '"', apos: "'", nbsp: ' ' }[entity];
+    return named === undefined ? match : named;
+  });
+}
+
+/* Primeira <img> embutida no HTML (introtext; vazio, fulltext): lê só src/alt
+ * por regex restrita e devolve '' quando o src falha no safeUrl. */
+function firstEmbeddedImage(html, fallbackAlt = '') {
+  const tag = String(html ?? '').match(IMG_TAG);
+  if (!tag) return { image: '', imageAlt: '' };
+  const pick = (regex) => {
+    const match = tag[0].match(regex);
+    if (!match) return '';
+    return decodeEntities(match[1] ?? match[2] ?? match[3] ?? '');
+  };
+  const src = pick(IMG_SRC);
+  if (safeUrl(src) === '#') return { image: '', imageAlt: '' };
+  return { image: src, imageAlt: plainText(pick(IMG_ALT)) || String(fallbackAlt ?? '').trim() };
+}
+
 const DATE_FIELDS = ['publishUp', 'publishDown', 'created'];
 function isPublished(article) {
   if (!article || typeof article !== 'object') return false;
@@ -77,14 +128,22 @@ function articleRoute(alias, articleLink) {
   return `#/article/${encodeURIComponent(clean)}`;
 }
 
-/* Imagem de introdução sanitizada (mesma regra do renderIntroImage do core). */
+/* Imagem do artigo usada como ícone (mesma regra do camap-v3-news-band):
+ * `image_intro` com conteúdo vence; vazio, a primeira <img> do introtext
+ * (senão do fulltext). Alt = `image_intro_alt` → alt da <img> → título.
+ * Rejeita mailto/data/blob/javascript/file: e `#`, depois `safeUrl`. */
 export function introImage(article) {
   const images = parseJsonObject(article.attribsJson).images;
   const data = images && typeof images === 'object' ? images : {};
-  const raw = typeof data.image_intro === 'string' ? data.image_intro.trim() : '';
+  const declaredImage = typeof data.image_intro === 'string' ? data.image_intro.trim() : '';
+  const title = plainText(article.title);
+  const embedded = declaredImage
+    ? { image: '', imageAlt: '' }
+    : firstEmbeddedImage(firstNonBlank(article.introtext, article.fulltext), title);
+  const raw = firstNonBlank(declaredImage, embedded.image);
   if (!raw || /^(?:mailto|data|blob|javascript|file):/i.test(raw) || raw.startsWith('#')) return '';
   const src = safeUrl(raw);
-  return src === '#' ? '' : { src, alt: String(data.image_intro_alt ?? '').trim() };
+  return src === '#' ? '' : { src, alt: firstNonBlank(data.image_intro_alt, embedded.imageAlt) };
 }
 
 /* Links resolvidos: rótulo, destino (Link A/rota), ícone (imagem/inicial), resumo. */

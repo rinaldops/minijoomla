@@ -24,7 +24,7 @@ export function runModMjQuickLinksGridTests() {
   const xml = readFileSync(resolve(repoRoot, xmlPath), 'utf8');
   const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_grid/mod_mj_quick_links_grid.xml' });
   assert.equal(manifest.key, 'mod_mj_quick_links_grid');
-  assert.equal(manifest.version, '0.1.0');
+  assert.equal(manifest.version, '0.1.1');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-grid.css')));
 
   // 2. Defaults do XML = settings; schema casa.
@@ -66,10 +66,58 @@ export function runModMjQuickLinksGridTests() {
   assert.ok(!escaped.includes('<script>alert'));
   assert.match(escaped, /&lt;script&gt;/);
 
-  // 6. Imagem de introdução: data: e javascript: rejeitadas; alt escapa.
+  // 6. Imagem do artigo: data: e javascript: rejeitadas; alt escapa.
   assert.equal(introImage(article({ attribsJson: { images: { image_intro: 'data:image/png;base64,xxx' } } })), '', 'data: rejeitada');
   assert.equal(introImage(article({ attribsJson: { images: { image_intro: 'javascript:alert(1)' } } })), '', 'javascript: rejeitada');
   assert.equal(introImage(article({})), '', 'sem imagem');
+
+  // 6b. Imagem embutida no texto quando image_intro vazio; image_intro declarado vence.
+  assert.equal(introImage(article({
+    introtext: '<p>Texto <img src="/uploads/no-texto.jpg" alt="Foto do atalho"></p>',
+    attribsJson: {}
+  })).src, '/uploads/no-texto.jpg', 'primeira <img> do introtext vira ícone');
+  assert.equal(introImage(article({
+    introtext: '<p>Texto <img src="/uploads/no-texto.jpg" alt="Foto do atalho"></p>',
+    attribsJson: {}
+  })).alt, 'Foto do atalho', 'alt da <img> embutida');
+  assert.equal(introImage(article({
+    introtext: '', fulltext: '<p><img src="/uploads/full.jpg" alt="Do texto completo"></p>',
+    attribsJson: {}
+  })).src, '/uploads/full.jpg', 'introtext vazio cai no fulltext');
+  assert.equal(introImage(article({
+    introtext: '<p><img src="/uploads/no-texto.jpg" alt="ignorada"></p>',
+    attribsJson: { images: { image_intro: '/uploads/capa.jpg', image_intro_alt: 'Capa' } }
+  })).src, '/uploads/capa.jpg', 'image_intro declarado vence');
+  assert.equal(introImage(article({
+    introtext: '<p><img src="/uploads/no-texto.jpg" alt="ignorada"></p>',
+    attribsJson: { images: { image_intro: '/uploads/capa.jpg', image_intro_alt: 'Capa' } }
+  })).alt, 'Capa', 'image_intro_alt declarado vence');
+  assert.equal(introImage(article({
+    introtext: '<p><img src="/uploads/no-texto.jpg" alt="alt declarado"></p>',
+    attribsJson: { images: { image_intro: '   ' } }
+  })).alt, 'alt declarado', 'image_intro em branco: a <img> do texto prevalece');
+  assert.equal(introImage(article({
+    introtext: '<p><img src="/uploads/no-texto.jpg"></p>', attribsJson: {}
+  })).alt, 'Portal exemplo', 'alt da <img> vazio cai no título do artigo');
+  assert.equal(introImage(article({
+    introtext: '<p>Sem img</p>', attribsJson: { images: {} }
+  })), '', 'images sem image_intro e sem <img> ⇒ sem ícone');
+
+  // 6c. data-src nao e lido como src; entidades ⇒ sem imagem; sem imagem em lugar nenhum.
+  assert.equal(introImage(article({
+    introtext: '<p><img data-src="/uploads/lazy.jpg" alt="tardio"></p>', attribsJson: {}
+  })), '', 'data-src nunca vira src');
+  assert.equal(introImage(article({
+    introtext: '<p><img src="&#106;avascript:alert(1)" alt="x"></p>', attribsJson: {}
+  })), '', 'entidade decodificada e recusada');
+  assert.equal(introImage(article({ introtext: 'Somente texto.', fulltext: '', attribsJson: {} })), '', 'sem imagem ⇒ sem <img>');
+
+  // 6d. Render usa a <img> do texto como ícone.
+  const embeddedHtml = modMjQuickLinksGrid.render({
+    settings: { ...modMjQuickLinksGrid.settings, categoryAlias: 'links' },
+    articles: [article({ title: 'Atalho com foto', introtext: '<p><img src="/uploads/icone.jpg" alt="Ícone"></p>', attribsJson: {} })]
+  });
+  assert.match(embeddedHtml, /<img class="mod-mj-quick-links-grid__icon" src="\/uploads\/icone\.jpg" alt="Ícone"/, '<img> do texto vira ícone');
 
   // 7. Estado vazio ⇒ '' (sem alias, sem artigos, outra categoria, não publicado).
   assert.equal(modMjQuickLinksGrid.render({ settings: { ...modMjQuickLinksGrid.settings, categoryAlias: 'links' }, articles: [] }), '');

@@ -24,7 +24,7 @@ export function runModMjCustomLinksTests() {
   const xml = readFileSync(resolve(repoRoot, xmlPath), 'utf8');
   const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_custom_links/mod_mj_custom_links.xml' });
   assert.equal(manifest.key, 'mod_mj_custom_links');
-  assert.equal(manifest.version, '0.1.0');
+  assert.equal(manifest.version, '0.1.1');
   assert.ok(manifest.styles.some((style) => style.includes('custom-links.css')), 'CSS do módulo declarado no media');
 
   // 2. Defaults do XML = settings do módulo (mesmos nomes/valores).

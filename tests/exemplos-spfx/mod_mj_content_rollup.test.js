@@ -27,7 +27,7 @@ const descriptor = parseJoomlaManifest(xmlText, {
 test('XML valido no parser real', () => {
   assert.equal(descriptor.key, 'mod_mj_content_rollup');
   assert.equal(descriptor.type, 'Module');
-  assert.equal(descriptor.version, '0.1.0');
+  assert.equal(descriptor.version, '0.1.1');
   assert.ok(descriptor.requiredFiles.some((file) => file.endsWith('modules/mod_mj_content_rollup/module.js')));
 });
 
@@ -147,6 +147,59 @@ test('rollupItemHtml usa categoria com titulo e data publishUp', () => {
   const item = rollupItemHtml(fixtureArticles()[0], CONTEXT, CATS);
   assert.ok(item.includes('Comunicações'), 'titulo da categoria resolvido');
   assert.ok(item.includes('href="#/article/abertura-salas"'), 'rota do artigo como destino');
+});
+
+test('imagem embutida no texto vira miniatura quando image_intro esta vazio', () => {
+  const article = {
+    id: 111, title: 'Divulgação com foto no texto', alias: 'divulgacao-foto-texto', categoryAlias: 'comunicacoes',
+    publishUp: '2026-12-09T09:00:00Z', created: '2026-12-09T09:00:00Z', attribsJson: '',
+    introtext: '<p>A carte completa. <img src="/teams/camap-agp/SiteAssets/minijoomla/uploads/img-3a9b.jpg" alt="Cartaz do evento"></p>', fulltext: ''
+  };
+  const item = rollupItemHtml(article, CONTEXT, CATS);
+  assert.ok(item.includes('mod-mj-content-rollup__thumb'), 'miniatura renderizada');
+  assert.ok(item.includes('src="/teams/camap-agp/SiteAssets/minijoomla/uploads/img-3a9b.jpg"'), 'src da primeira <img> do introtext');
+});
+
+test('image_intro declarado vence a <img> do texto', () => {
+  const article = {
+    id: 112, title: 'Com image_intro', alias: 'com-image-intro', categoryAlias: 'comunicacoes',
+    publishUp: '2026-12-09T10:00:00Z', created: '2026-12-09T10:00:00Z',
+    attribsJson: JSON.stringify({ images: { image_intro: '/uploads/capa.jpg' } }),
+    introtext: '<p><img src="/uploads/no-texto.jpg" alt="ignorada"></p>', fulltext: ''
+  };
+  const item = rollupItemHtml(article, CONTEXT, CATS);
+  assert.ok(item.includes('src="/uploads/capa.jpg"'), 'image_intro declarado vence');
+  assert.ok(!item.includes('/uploads/no-texto.jpg'), '<img> do texto ignorada');
+});
+
+test('data-src nao e lido; entidades ⇒ sem miniatura; sem imagem ⇒ sem <img>', () => {
+  const lazy = rollupItemHtml({
+    id: 113, title: 'Só data-src', alias: 'so-data-src', categoryAlias: 'comunicacoes',
+    publishUp: '2026-12-09T11:00:00Z', created: '2026-12-09T11:00:00Z', attribsJson: '',
+    introtext: '<p><img data-src="/uploads/lazy.jpg" alt="tardio"></p>', fulltext: ''
+  }, CONTEXT, CATS);
+  assert.ok(!lazy.includes('<img'), 'data-src nunca vira miniatura');
+  const hostile = rollupItemHtml({
+    id: 114, title: 'Entidade hostil', alias: 'entidade-hostil', categoryAlias: 'comunicacoes',
+    publishUp: '2026-12-09T12:00:00Z', created: '2026-12-09T12:00:00Z', attribsJson: '',
+    introtext: '<p><img src="&#106;avascript:alert(1)" alt="x"></p>', fulltext: ''
+  }, CONTEXT, CATS);
+  assert.ok(!hostile.includes('<img'), 'entidade decodificada e recusada pelo safeUrl');
+  const none = rollupItemHtml({
+    id: 115, title: 'Sem imagem', alias: 'sem-imagem', categoryAlias: 'comunicacoes',
+    publishUp: '2026-12-09T13:00:00Z', created: '2026-12-09T13:00:00Z', attribsJson: '',
+    introtext: 'Somente texto.', fulltext: ''
+  }, CONTEXT, CATS);
+  assert.ok(!none.includes('<img'), 'sem imagem real nao renderiza <img>');
+});
+
+test('introtext vazio cai no fulltext para a miniatura', () => {
+  const item = rollupItemHtml({
+    id: 116, title: 'Foto no fulltext', alias: 'foto-fulltext', categoryAlias: 'comunicacoes',
+    publishUp: '2026-12-09T14:00:00Z', created: '2026-12-09T14:00:00Z', attribsJson: '',
+    introtext: '', fulltext: '<p><img src="/uploads/full.jpg" alt="Do texto completo"></p>'
+  }, CONTEXT, CATS);
+  assert.ok(item.includes('src="/uploads/full.jpg"'), 'primeira <img> do fulltext');
 });
 
 // ---------- CSS ----------

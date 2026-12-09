@@ -9,7 +9,9 @@
  * `bind`: botão de compartilhar (navigator.share, senão clipboard),
  * reordenação por arraste (allowDrag; ordem em localStorage por instância)
  * e letreiro (marquee) com animação CSS (pausa no hover; desligada quando
- * o usuário pede movimento reduzido). showViewsLikes/showComments e
+ * o usuário pede movimento reduzido). Imagem do card = `image_intro` ou, se
+ * vazio, a primeira `<img>` do texto do artigo (introtext/fulltext).
+ * showViewsLikes/showComments e
  * atualização automática não existem no MiniJoomla.
  */
 
@@ -54,6 +56,55 @@ function decodeEntities(value = '') {
 
 function plainText(html) {
   return decodeEntities(String(html ?? '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+}
+
+/* ---- imagem do artigo: image_intro vence; senão a primeira <img> do texto ---- */
+
+/* `(?<![\w:-])` impede que `data-src`, `xlink:href` ou `ng-src` sejam lidos como
+ * `src`: `\b` sozinho NÃO separa `-`/`:` (`-` conta como fronteira em regex). */
+const IMG_TAG = /<img\b[^>]*>/i;
+const IMG_SRC = /(?<![\w:-])src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+const IMG_ALT = /(?<![\w:-])alt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+
+/* Primeiro valor com conteúdo real (não vazio/só espaços): `'' ?? x` manteria
+ * o vazio e esconderia a imagem derivada do texto. */
+function firstNonBlank(...values) {
+  for (const value of values) {
+    const text = String(value ?? '').trim();
+    if (text) return text;
+  }
+  return '';
+}
+
+/* Primeira <img> embutida no HTML (introtext; vazio, fulltext): lê só src/alt
+ * por regex restrita, decodifica entidades ANTES de validar (`&#106;avascript:`
+ * tem de ser recusado) e devolve '' quando o src falha no safeUrl. */
+function firstEmbeddedImage(html, fallbackAlt = '') {
+  const tag = String(html ?? '').match(IMG_TAG);
+  if (!tag) return { image: '', imageAlt: '' };
+  const pick = (regex) => {
+    const match = tag[0].match(regex);
+    if (!match) return '';
+    return decodeEntities(match[1] ?? match[2] ?? match[3] ?? '');
+  };
+  const src = pick(IMG_SRC);
+  if (safeUrl(src) === '#') return { image: '', imageAlt: '' };
+  return { image: src, imageAlt: plainText(pick(IMG_ALT)) || String(fallbackAlt ?? '').trim() };
+}
+
+/* Imagem do artigo (mesma regra do camap-v3-news-band): `image_intro` com
+ * conteúdo vence; vazio, a primeira <img> do introtext (senão do fulltext).
+ * Alt = `image_intro_alt` → alt da <img> → título. Só a URL validada e o alt
+ * em texto puro saem daqui — nunca HTML cru. */
+function articleImage(article) {
+  const images = parseJsonObject(article.attribsJson).images;
+  const data = images && typeof images === 'object' ? images : {};
+  const declaredImage = typeof data.image_intro === 'string' ? data.image_intro.trim() : '';
+  const title = plainText(article.title);
+  const embedded = declaredImage
+    ? { image: '', imageAlt: '' }
+    : firstEmbeddedImage(firstNonBlank(article.introtext, article.fulltext), title);
+  return { image: firstNonBlank(declaredImage, embedded.image), imageAlt: firstNonBlank(data.image_intro_alt, embedded.imageAlt) };
 }
 
 function parseJsonObject(value) {
@@ -109,10 +160,9 @@ export function selectNews({ settings = {}, articles = [] } = {}) {
 
 export function newsCard(article, context = {}, categories = []) {
   const urls = parseJsonObject(article.attribsJson).urls;
-  const images = parseJsonObject(article.attribsJson).images;
+  const resolvedImage = articleImage(article);
   const linkA = typeof urls?.urla === 'string' ? urls.urla.trim() : '';
-  const imageIntro = typeof images?.image_intro === 'string' ? images.image_intro.trim() : '';
-  const imageSafe = imageIntro ? safeUrl(imageIntro) : '';
+  const imageSafe = resolvedImage.image ? safeUrl(resolvedImage.image) : '';
   const linkSafe = linkA ? safeUrl(linkA) : '';
   const category = categories.find((row) => String(row.alias ?? '').toLowerCase() === String(article.categoryAlias ?? '').toLowerCase());
   const alias = String(article.alias ?? '').trim();
@@ -125,6 +175,7 @@ export function newsCard(article, context = {}, categories = []) {
     author: String(article.authorAlias || article.author || '').trim(),
     category: category ? String(category.title ?? '') : String(article.categoryAlias ?? ''),
     imageUrl: imageSafe && imageSafe !== '#' ? imageSafe : '',
+    imageAlt: plainText(resolvedImage.imageAlt),
     linkUrl: linkSafe && linkSafe !== '#' ? linkSafe : '',
     articleUrl: articleHref
   };
@@ -164,7 +215,7 @@ function cardHtml(item, settings, timezone) {
   }
   const meta = metaParts.length ? `<p class="mod-mj-news-card__meta">${metaParts.join('')}</p>` : '';
   const image = item.imageUrl
-    ? `<img class="mod-mj-news-card__image" src="${item.imageUrl}" alt="" loading="lazy">`
+    ? `<img class="mod-mj-news-card__image" src="${item.imageUrl}" alt="${escapeHtml(item.imageAlt)}" loading="lazy">`
     : `<div class="mod-mj-news-card__image mod-mj-news-card__image--empty" role="presentation"></div>`;
   const bodyLines = clampNumber(settings.bodyLines, 2, 0, 4);
   const body = bodyLines > 0 && item.description

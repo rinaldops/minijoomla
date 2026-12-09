@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Notícias globais</name>
   <description>Exibe notícias recebidas de um endereço https no formato JSON newsapi (por exemplo um proxy corporativo), com filtros opcionais por texto, categoria, país, idioma e fontes.</description>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
   <files>
     <filename module="mod_mj_global_news">module.js</filename>
   </files>

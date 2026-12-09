@@ -25,7 +25,7 @@ const descriptor = parseJoomlaManifest(xmlText, {
 test('XML valido no parser real', () => {
   assert.equal(descriptor.key, 'mod_mj_news');
   assert.equal(descriptor.type, 'Module');
-  assert.equal(descriptor.version, '0.1.0');
+  assert.equal(descriptor.version, '0.1.1');
   assert.ok(descriptor.styles.length === 1, 'CSS do modulo declarado no media');
 });
 
@@ -90,6 +90,64 @@ test('newsCard: mapeia artigo com Link A, imagem, autor e rota; javascript: desc
   assert.equal(card4.linkUrl, '', 'Link A javascript: descartado');
   assert.equal(card4.articleUrl, '#/article/edital-destaque', 'sem Link A usa a rota do artigo');
   assert.equal(card1.description, 'Detalhes do plano diretor.', 'resumo em texto puro');
+});
+
+test('newsCard: imagem embutida no texto aparece quando image_intro esta vazio', () => {
+  const article = {
+    id: 305, title: 'Evento com foto no texto', alias: 'evento-foto-texto', categoryAlias: 'noticias',
+    publishUp: '2026-12-09T09:00:00Z', created: '2026-12-09T09:00:00Z', authorAlias: 'Pessoa Exemplo 1', attribsJson: '',
+    introtext: '<p>A programmeção completa. <img src="/teams/camap-agp/SiteAssets/minijoomla/uploads/img-7c2e.jpg" alt="Palestrante no palco"></p>', fulltext: ''
+  };
+  const card = newsCard(article, CONTEXT, CONTEXT.categories);
+  assert.equal(card.imageUrl, '/teams/camap-agp/SiteAssets/minijoomla/uploads/img-7c2e.jpg', 'primeira <img> do introtext');
+  assert.equal(card.imageAlt, 'Palestrante no palco', 'alt da <img> embutida');
+});
+
+test('newsCard: image_intro declarado vence a <img> do texto', () => {
+  const article = {
+    id: 306, title: 'Com image_intro', alias: 'com-image-intro', categoryAlias: 'noticias',
+    publishUp: '2026-12-09T10:00:00Z', created: '2026-12-09T10:00:00Z', authorAlias: '', attribsJson: '',
+    introtext: '', fulltext: '',
+    attribsJson: JSON.stringify({ images: { image_intro: '/uploads/capa.jpg', image_intro_alt: 'Capa declarada' } })
+  };
+  article.introtext = '<p><img src="/uploads/no-texto.jpg" alt="Não deve ser usada"></p>';
+  const card = newsCard(article, CONTEXT, CONTEXT.categories);
+  assert.equal(card.imageUrl, '/uploads/capa.jpg', 'image_intro declarado vence');
+  assert.equal(card.imageAlt, 'Capa declarada');
+});
+
+test('newsCard: data-src nao e lido; entidades ⇒ sem imagem; sem imagem ⇒ sem <img>', () => {
+  const lazy = newsCard({
+    id: 307, title: 'Só data-src', alias: 'so-data-src', categoryAlias: 'noticias',
+    publishUp: '2026-12-09T11:00:00Z', created: '2026-12-09T11:00:00Z', attribsJson: '',
+    introtext: '<p><img data-src="/uploads/lazy.jpg" alt="tardio"></p>', fulltext: ''
+  }, CONTEXT, CONTEXT.categories);
+  assert.equal(lazy.imageUrl, '', 'data-src nunca vira src');
+  const hostile = newsCard({
+    id: 308, title: 'Entidade hostil', alias: 'entidade-hostil', categoryAlias: 'noticias',
+    publishUp: '2026-12-09T12:00:00Z', created: '2026-12-09T12:00:00Z', attribsJson: '',
+    introtext: '<p><img src="&#106;avascript:alert(1)" alt="x"></p>', fulltext: ''
+  }, CONTEXT, CONTEXT.categories);
+  assert.equal(hostile.imageUrl, '', 'entidade decodificada e recusada');
+  const none = newsCard({
+    id: 309, title: 'Sem imagem', alias: 'sem-imagem', categoryAlias: 'noticias',
+    publishUp: '2026-12-09T13:00:00Z', created: '2026-12-09T13:00:00Z', attribsJson: '',
+    introtext: 'Somente texto.', fulltext: ''
+  }, CONTEXT, CONTEXT.categories);
+  assert.equal(none.imageUrl, '');
+  const html = renderNews({ settings: modMjNews.settings, articles: [none], ...CONTEXT });
+  assert.ok(!html.includes('<img'), 'sem imagem real nao renderiza <img>');
+  assert.ok(html.includes('mod-mj-news-card__image--empty'), 'fallback de imagem vazia');
+});
+
+test('newsCard: introtext vazio cai no fulltext para a imagem', () => {
+  const card = newsCard({
+    id: 310, title: 'Foto no fulltext', alias: 'foto-fulltext', categoryAlias: 'noticias',
+    publishUp: '2026-12-09T14:00:00Z', created: '2026-12-09T14:00:00Z', attribsJson: '',
+    introtext: '', fulltext: '<p><img src="/uploads/full.jpg" alt="Do texto completo"></p>'
+  }, CONTEXT, CONTEXT.categories);
+  assert.equal(card.imageUrl, '/uploads/full.jpg');
+  assert.equal(card.imageAlt, 'Do texto completo');
 });
 
 test('shortDate: data curta pt-BR e vazia para invalida', () => {

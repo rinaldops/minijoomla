@@ -20,7 +20,7 @@ const manifest = parseJoomlaManifest(xml, manifestOptions);
 test('mod_mj_hero: XML válido no parser real', () => {
   assert.equal(manifest.key, 'mod_mj_hero');
   assert.equal(manifest.type, 'Module');
-  assert.equal(manifest.version, '0.1.0');
+  assert.equal(manifest.version, '0.1.1');
   assert.equal(manifest.entryPointUrl, '/x/modules/mod_mj_hero/module.js');
   assert.deepEqual([...manifest.styles], ['/x/media/mod_mj_hero/css/hero.css']);
   assert.ok(manifest.requiredFiles.includes('modules/mod_mj_hero/module.js'));
@@ -102,6 +102,42 @@ test('mod_mj_hero: sem imagem de introdução, fundo neutro (sem url() inválida
   const html = module.render({ ...CONTEXT, articles: [articleFixture({ attribsJson: undefined })] });
   assert.doesNotMatch(html, /background-image:url\(''\)/);
   assert.match(html, /background-color:/);
+});
+
+test('mod_mj_hero: imagem embutida no texto vira fundo quando image_intro esta vazio', () => {
+  const source = articleFixture({
+    introtext: '<p>O evento ocorreu. <img src="/teams/camap-agp/SiteAssets/minijoomla/uploads/img-9f4c.jpg" alt="Foto do evento"></p>',
+    fulltext: '',
+    attribsJson: {}
+  });
+  const html = module.render({ ...CONTEXT, articles: [source] });
+  assert.match(html, /background-image:url\('\/teams\/camap-agp\/SiteAssets\/minijoomla\/uploads\/img-9f4c\.jpg'\)/, 'primeira <img> do introtext como fundo');
+});
+
+test('mod_mj_hero: image_intro declarado vence a <img> do texto; fulltext quando introtext vazio', () => {
+  const declared = module.render({ ...CONTEXT, articles: [articleFixture({
+    introtext: '<p><img src="/uploads/no-texto.jpg" alt="ignorada"></p>',
+    attribsJson: { images: { image_intro: '/uploads/capa.jpg' } }
+  })] });
+  assert.ok(declared.includes("background-image:url('/uploads/capa.jpg')"), 'image_intro declarado vence');
+  assert.ok(!declared.includes('/uploads/no-texto.jpg'));
+  const fromFull = module.render({ ...CONTEXT, articles: [articleFixture({
+    introtext: '', fulltext: '<p><img src="/uploads/full.jpg" alt="Do fulltext"></p>', attribsJson: {}
+  })] });
+  assert.ok(fromFull.includes("background-image:url('/uploads/full.jpg')"), 'introtext vazio cai no fulltext');
+});
+
+test('mod_mj_hero: data-src nao e lido; entidades ⇒ fundo neutro', () => {
+  const lazy = module.render({ ...CONTEXT, articles: [articleFixture({
+    introtext: '<p><img data-src="/uploads/lazy.jpg" alt="tardio"></p>', attribsJson: {}
+  })] });
+  assert.ok(!lazy.includes('/uploads/lazy.jpg'), 'data-src nunca vira fundo');
+  assert.match(lazy, /background-color:/, 'sem imagem real usa fundo neutro');
+  const hostile = module.render({ ...CONTEXT, articles: [articleFixture({
+    introtext: '<p><img src="&#106;avascript:alert(1)" alt="x"></p>', attribsJson: {}
+  })] });
+  assert.doesNotMatch(hostile, /javascript:/i, 'entidade decodificada e recusada');
+  assert.match(hostile, /background-color:/);
 });
 
 test('mod_mj_hero: título com <script> é escapado', () => {

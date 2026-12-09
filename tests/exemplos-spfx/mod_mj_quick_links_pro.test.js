@@ -27,7 +27,7 @@ export function runModMjQuickLinksProTests() {
   const xml = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/modules/mod_mj_quick_links_pro/mod_mj_quick_links_pro.xml'), 'utf8');
   const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_pro/mod_mj_quick_links_pro.xml' });
   assert.equal(manifest.key, 'mod_mj_quick_links_pro');
-  assert.equal(manifest.version, '0.1.0');
+  assert.equal(manifest.version, '0.1.1');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-pro.css')));
 
   // 2. Defaults do XML = settings; schema casa.
@@ -136,6 +136,23 @@ export function runModMjQuickLinksProTests() {
   // 12. introImage: data:/javascript: rejeitadas.
   assert.equal(introImage(article({ attribsJson: { images: { image_intro: 'data:image/png;base64,x' } } })), '');
   assert.equal(introImage(article({ attribsJson: { images: { image_intro: 'javascript:alert(1)' } } })), '');
+
+  // 12b. Imagem embutida no texto quando image_intro vazio; image_intro declarado vence.
+  assert.equal(introImage(article({ introtext: '<p><img src="/uploads/no-texto.jpg" alt="Foto do link"></p>', attribsJson: {} })).src, '/uploads/no-texto.jpg', 'primeira <img> do introtext');
+  assert.equal(introImage(article({ introtext: '<p><img src="/uploads/no-texto.jpg" alt="Foto do link"></p>', attribsJson: {} })).alt, 'Foto do link', 'alt da <img> embutida');
+  assert.equal(introImage(article({ introtext: '', fulltext: '<p><img src="/uploads/full.jpg" alt="Do fulltext"></p>', attribsJson: {} })).src, '/uploads/full.jpg', 'introtext vazio cai no fulltext');
+  const declaredIcon = introImage(article({ introtext: '<p><img src="/uploads/no-texto.jpg" alt="ignorada"></p>', attribsJson: { images: { image_intro: '/uploads/capa.jpg', image_intro_alt: 'Capa' } } }));
+  assert.equal(declaredIcon.src, '/uploads/capa.jpg', 'image_intro declarado vence');
+  assert.equal(declaredIcon.alt, 'Capa', 'image_intro_alt declarado vence');
+
+  // 12c. data-src nao e lido; entidades ⇒ sem imagem; render usa a <img> do texto.
+  assert.equal(introImage(article({ introtext: '<p><img data-src="/uploads/lazy.jpg" alt="tardio"></p>', attribsJson: {} })), '', 'data-src nunca vira src');
+  assert.equal(introImage(article({ introtext: '<p><img src="&#106;avascript:alert(1)" alt="x"></p>', attribsJson: {} })), '', 'entidade decodificada e recusada');
+  const embeddedIcon = modMjQuickLinksPro.render({
+    settings: settings(),
+    articles: [article({ title: 'Link com foto', introtext: '<p><img src="/uploads/icone.jpg" alt="Ícone"></p>', attribsJson: {} })]
+  });
+  assert.match(embeddedIcon, /<img class="mod-mj-quick-links-pro__icon" src="\/uploads\/icone\.jpg" alt="Ícone"/, '<img> do texto vira ícone');
 
   // 13. CSS: sem url(/@import/!important; seletores começam pela raiz.
   const css = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/media/mod_mj_quick_links_pro/css/quick-links-pro.css'), 'utf8');

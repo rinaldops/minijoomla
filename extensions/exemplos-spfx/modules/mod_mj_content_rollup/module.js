@@ -52,6 +52,40 @@ function plainText(html) {
   return decodeEntities(String(html ?? '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 }
 
+/* ---- imagem do artigo: image_intro vence; senão a primeira <img> do texto ---- */
+
+/* `(?<![\w:-])` impede que `data-src`, `xlink:href` ou `ng-src` sejam lidos como
+ * `src`: `\b` sozinho NÃO separa `-`/`:` (`-` conta como fronteira em regex). */
+const IMG_TAG = /<img\b[^>]*>/i;
+const IMG_SRC = /(?<![\w:-])src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+const IMG_ALT = /(?<![\w:-])alt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+
+/* Primeiro valor com conteúdo real (não vazio/só espaços): `'' ?? x` manteria
+ * o vazio e esconderia a imagem derivada do texto. */
+function firstNonBlank(...values) {
+  for (const value of values) {
+    const text = String(value ?? '').trim();
+    if (text) return text;
+  }
+  return '';
+}
+
+/* Primeira <img> embutida no HTML (introtext; vazio, fulltext): lê só src/alt
+ * por regex restrita, decodifica entidades ANTES de validar (`&#106;avascript:`
+ * tem de ser recusado) e devolve '' quando o src falha no safeUrl. */
+function firstEmbeddedImage(html, fallbackAlt = '') {
+  const tag = String(html ?? '').match(IMG_TAG);
+  if (!tag) return { image: '', imageAlt: '' };
+  const pick = (regex) => {
+    const match = tag[0].match(regex);
+    if (!match) return '';
+    return decodeEntities(match[1] ?? match[2] ?? match[3] ?? '');
+  };
+  const src = pick(IMG_SRC);
+  if (safeUrl(src) === '#') return { image: '', imageAlt: '' };
+  return { image: src, imageAlt: plainText(pick(IMG_ALT)) || String(fallbackAlt ?? '').trim() };
+}
+
 /* Busca sem diferenciar maiúsculas/acentos: NFD remove os diacríticos. */
 function normalizeSearch(value = '') {
   return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -66,11 +100,18 @@ function parseJsonObject(value) {
   } catch { return {}; }
 }
 
-/* Imagem de introdução e Link A (mesma leitura do com_content do host). */
+/* Imagem do artigo (mesma regra do camap-v3-news-band): `image_intro` com
+ * conteúdo vence; vazio, a primeira <img> do introtext (senão do fulltext).
+ * Só a URL validada saí — nunca HTML cru. */
 function articleImage(article) {
   const images = parseJsonObject(article.attribsJson).images;
   const data = images && typeof images === 'object' ? images : {};
-  const image = typeof data.image_intro === 'string' ? data.image_intro.trim() : '';
+  const declaredImage = typeof data.image_intro === 'string' ? data.image_intro.trim() : '';
+  const title = plainText(article.title);
+  const embedded = declaredImage
+    ? { image: '', imageAlt: '' }
+    : firstEmbeddedImage(firstNonBlank(article.introtext, article.fulltext), title);
+  const image = firstNonBlank(declaredImage, embedded.image);
   if (!image) return '';
   const src = safeUrl(image);
   return src === '#' ? '' : src;

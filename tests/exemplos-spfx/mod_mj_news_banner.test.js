@@ -25,7 +25,7 @@ const descriptor = parseJoomlaManifest(xmlText, {
 test('XML valido no parser real', () => {
   assert.equal(descriptor.key, 'mod_mj_news_banner');
   assert.equal(descriptor.type, 'Module');
-  assert.equal(descriptor.version, '0.1.0');
+  assert.equal(descriptor.version, '0.1.1');
 });
 
 test('defaults do XML = settings do module.js', () => {
@@ -67,6 +67,67 @@ test('bannerItem mapeia artigo para item do banner com sanitizacao', () => {
   assert.equal(first.linkUrl, 'https://exemplo.invalid/seminario');
   assert.equal(second.imageUrl, '', 'imagem javascript: descartada');
   assert.equal(third.linkUrl, '', 'sem Link A');
+});
+
+test('bannerItem: imagem embutida no texto aparece quando image_intro esta vazio', () => {
+  const article = {
+    id: 210, title: 'Seminário com foto no texto', alias: 'seminario-foto-texto', categoryAlias: 'noticias',
+    publishUp: '2026-12-07T09:00:00Z', created: '2026-12-07T09:00:00Z', attribsJson: '',
+    introtext: '<p>O evento ocorreu em dezembro. <img src="/teams/camap-agp/SiteAssets/minijoomla/uploads/img-51d1.jpg" alt="Auditório lotado"></p>', fulltext: ''
+  };
+  const item = bannerItem(article);
+  assert.equal(item.imageUrl, '/teams/camap-agp/SiteAssets/minijoomla/uploads/img-51d1.jpg', 'primeira <img> do introtext vira a imagem');
+  assert.equal(item.imageAlt, 'Auditório lotado', 'alt da <img> embutida');
+});
+
+test('bannerItem: image_intro declarado vence a <img> do texto', () => {
+  const article = {
+    id: 211, title: 'Com image_intro', alias: 'com-image-intro', categoryAlias: 'noticias',
+    publishUp: '2026-12-08T09:00:00Z', created: '2026-12-08T09:00:00Z',
+    attribsJson: JSON.stringify({ images: { image_intro: '/uploads/intro.jpg', image_intro_alt: 'Intro da capa' } }),
+    introtext: '<p>Texto com <img src="/uploads/no-texto.jpg" alt="Não deve ser usada"></p>', fulltext: ''
+  };
+  const item = bannerItem(article);
+  assert.equal(item.imageUrl, '/uploads/intro.jpg', 'image_intro declarado vence');
+  assert.equal(item.imageAlt, 'Intro da capa');
+});
+
+test('bannerItem: data-src nao e lido como src; entidades ⇒ sem imagem', () => {
+  const lazy = bannerItem({
+    id: 212, title: 'Só data-src', alias: 'so-data-src', categoryAlias: 'noticias',
+    publishUp: '2026-12-08T10:00:00Z', created: '2026-12-08T10:00:00Z', attribsJson: '',
+    introtext: '<p><img data-src="/uploads/lazy.jpg" alt="carregamento tardio"></p>', fulltext: ''
+  });
+  assert.equal(lazy.imageUrl, '', 'data-src nunca vira src');
+  assert.equal(lazy.imageAlt, '');
+  const hostile = bannerItem({
+    id: 213, title: 'Entidade hostil', alias: 'entidade-hostil', categoryAlias: 'noticias',
+    publishUp: '2026-12-08T11:00:00Z', created: '2026-12-08T11:00:00Z', attribsJson: '',
+    introtext: '<p><img src="&#106;avascript:alert(1)" alt="x"></p>', fulltext: ''
+  });
+  assert.equal(hostile.imageUrl, '', 'entidade decodificada e recusada pelo safeUrl');
+  assert.equal(hostile.imageAlt, '');
+});
+
+test('bannerItem: sem imagem em lugar nenhum ⇒ sem <img> no banner', () => {
+  const articles = [{
+    id: 214, title: 'Sem imagem', alias: 'sem-imagem', categoryAlias: 'noticias',
+    publishUp: '2026-12-08T12:00:00Z', created: '2026-12-08T12:00:00Z', attribsJson: '',
+    introtext: 'Somente texto.', fulltext: ''
+  }];
+  const html = renderNewsBanner({ settings: { ...modMjNewsBanner.settings, categoryAlias: 'noticias', numberItems: '3' }, articles, ...CONTEXT });
+  assert.ok(!html.includes('<img'), 'sem imagem real nao renderiza <img>');
+  assert.ok(html.includes('mod-mj-news-banner__image--empty'), 'fallback de imagem vazia');
+});
+
+test('bannerItem: introtext vazio cai no fulltext para a imagem', () => {
+  const item = bannerItem({
+    id: 215, title: 'Foto no fulltext', alias: 'foto-fulltext', categoryAlias: 'noticias',
+    publishUp: '2026-12-08T13:00:00Z', created: '2026-12-08T13:00:00Z', attribsJson: '',
+    introtext: '', fulltext: '<p><img src="/uploads/full.jpg" alt="Do texto completo"></p>'
+  });
+  assert.equal(item.imageUrl, '/uploads/full.jpg');
+  assert.equal(item.imageAlt, 'Do texto completo');
 });
 
 test('longDate formata data por extenso em pt-BR e devolve vazio para invalida', () => {

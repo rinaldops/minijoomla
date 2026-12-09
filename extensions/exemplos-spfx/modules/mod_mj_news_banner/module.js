@@ -4,7 +4,8 @@
  * (vazio = todas), mais recentes primeiro, limitados a `numberItems` (3–20).
  * Mapeamento fixo: título = título do artigo; descrição = resumo (introtext)
  * em texto puro; data = publishUp; imagem = imagem de introdução
- * (`attribsJson.images.image_intro`); destino = Link A (`titleLink=1`) ou a
+ * (`attribsJson.images.image_intro`) ou, quando vazia, a primeira `<img>` do
+ * texto do artigo (introtext/fulltext); destino = Link A (`titleLink=1`) ou a
  * rota do próprio artigo (`titleLink=0`). O original troca o banner apenas
  * pelo clique nos cards laterais — o `bind` replica isso com acessibilidade
  * (setas de movimento por teclado com role tablist), pausa em hover/foco e
@@ -55,6 +56,55 @@ function plainText(html) {
   return decodeEntities(String(html ?? '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 }
 
+/* ---- imagem do artigo: image_intro vence; senão a primeira <img> do texto ---- */
+
+/* `(?<![\w:-])` impede que `data-src`, `xlink:href` ou `ng-src` sejam lidos como
+ * `src`: `\b` sozinho NÃO separa `-`/`:` (`-` conta como fronteira em regex). */
+const IMG_TAG = /<img\b[^>]*>/i;
+const IMG_SRC = /(?<![\w:-])src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+const IMG_ALT = /(?<![\w:-])alt\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+
+/* Primeiro valor com conteúdo real (não vazio/só espaços): `'' ?? x` manteria
+ * o vazio e esconderia a imagem derivada do texto. */
+function firstNonBlank(...values) {
+  for (const value of values) {
+    const text = String(value ?? '').trim();
+    if (text) return text;
+  }
+  return '';
+}
+
+/* Primeira <img> embutida no HTML (introtext; vazio, fulltext): lê só src/alt
+ * por regex restrita, decodifica entidades ANTES de validar (`&#106;avascript:`
+ * tem de ser recusado) e devolve '' quando o src falha no safeUrl. */
+function firstEmbeddedImage(html, fallbackAlt = '') {
+  const tag = String(html ?? '').match(IMG_TAG);
+  if (!tag) return { image: '', imageAlt: '' };
+  const pick = (regex) => {
+    const match = tag[0].match(regex);
+    if (!match) return '';
+    return decodeEntities(match[1] ?? match[2] ?? match[3] ?? '');
+  };
+  const src = pick(IMG_SRC);
+  if (safeUrl(src) === '#') return { image: '', imageAlt: '' };
+  return { image: src, imageAlt: plainText(pick(IMG_ALT)) || String(fallbackAlt ?? '').trim() };
+}
+
+/* Imagem do artigo (mesma regra do camap-v3-news-band): `image_intro` com
+ * conteúdo vence; vazio, a primeira <img> do introtext (senão do fulltext).
+ * Alt = `image_intro_alt` → alt da <img> → título. Só a URL validada e o alt
+ * em texto puro saem daqui — nunca HTML cru. */
+function articleImage(article) {
+  const images = parseJsonObject(article.attribsJson).images;
+  const data = images && typeof images === 'object' ? images : {};
+  const declaredImage = typeof data.image_intro === 'string' ? data.image_intro.trim() : '';
+  const title = plainText(article.title);
+  const embedded = declaredImage
+    ? { image: '', imageAlt: '' }
+    : firstEmbeddedImage(firstNonBlank(article.introtext, article.fulltext), title);
+  return { image: firstNonBlank(declaredImage, embedded.image), imageAlt: firstNonBlank(data.image_intro_alt, embedded.imageAlt) };
+}
+
 function parseJsonObject(value) {
   if (value === undefined || value === null || value === '') return {};
   try {
@@ -84,15 +134,15 @@ export function selectBannerArticles({ settings = {}, articles = [] } = {}) {
 
 export function bannerItem(article) {
   const urls = parseJsonObject(article.attribsJson).urls;
-  const images = parseJsonObject(article.attribsJson).images;
+  const resolvedImage = articleImage(article);
   const linkA = typeof urls?.urla === 'string' ? urls.urla.trim() : '';
-  const imageIntro = typeof images?.image_intro === 'string' ? images.image_intro.trim() : '';
-  const imageSafe = imageIntro ? safeUrl(imageIntro) : '';
+  const imageSafe = resolvedImage.image ? safeUrl(resolvedImage.image) : '';
   const linkSafe = linkA ? safeUrl(linkA) : '';
   return {
     id: String(article.id ?? article.alias ?? ''),
     title: String(article.title ?? '').trim(),
     description: plainText(article.introtext),
+    imageAlt: plainText(resolvedImage.imageAlt),
     date: String(article.publishUp || article.created || ''),
     imageUrl: imageSafe && imageSafe !== '#' ? imageSafe : '',
     linkUrl: linkSafe && linkSafe !== '#' ? linkSafe : ''
@@ -126,7 +176,7 @@ export function renderNewsBanner(context = {}) {
   const useLinkA = String(settings.titleLink ?? '1') !== '0';
   const data = escapeHtml(JSON.stringify(dataItems));
   const imageMarkup = items[0].imageUrl
-    ? `<img class="mod-mj-news-banner__image" src="${items[0].imageUrl}" alt="${escapeHtml(items[0].title)}" loading="lazy">`
+    ? `<img class="mod-mj-news-banner__image" src="${items[0].imageUrl}" alt="${escapeHtml(items[0].imageAlt || items[0].title)}" loading="lazy">`
     : `<div class="mod-mj-news-banner__image mod-mj-news-banner__image--empty" role="img" aria-label="${escapeHtml(items[0].title)}"></div>`;
   const titleHref = ((useLinkA && items[0].linkUrl) ? items[0].linkUrl : safeUrl(context.articleLink
     ? context.articleLink(String(articles[0].alias ?? ''))
@@ -184,7 +234,7 @@ function bindInstance(root, initialContext) {
     }
     if (item && image && item.imageUrl) {
       image.setAttribute('src', item.imageUrl);
-      image.setAttribute('alt', item.title);
+      image.setAttribute('alt', item.imageAlt || item.title);
     }
   };
 

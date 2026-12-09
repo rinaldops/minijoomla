@@ -61,7 +61,8 @@ Porte do exemplo SPFx `react-content-rollup` (agregador de notícias) para módu
 Lista vertical dos **artigos publicados mais recentes** do site (todas as páginas), opcionalmente filtrados por
 categoria e por texto, com **4 layouts** (Card, Minimal, Bold, Compact), moldura configurável (fundo/borda) e título
 próprio opcional. Cada item mostra o título (link para o artigo), o rótulo da categoria e a data de publicação
-formatada em pt-BR. Quando o artigo tem **imagem de introdução**, ela aparece como miniatura no item.
+formatada em pt-BR. Quando o artigo tem **imagem** (de introdução ou a primeira `<img>` do texto), ela aparece
+como miniatura no item.
 
 #### De onde vêm os dados
 
@@ -70,6 +71,9 @@ formatada em pt-BR. Quando o artigo tem **imagem de introdução**, ela aparece 
 - Ordenação: mais recentes primeiro (`publishUp`, desempate `created`/`id`).
 - Destino de cada item: **Link A** do artigo (`attribsJson.urls.urla`) quando válido; senão a rota real do artigo
   (`context.articleLink`). URL `javascript:`/insegura é descartada por `safeUrl`.
+- Imagem do item: imagem de introdução (`attribsJson.images.image_intro`) ou, quando vazia, a primeira `<img>` do
+  texto do artigo (introtext; senão fulltext) — mesma regra do `camap-v3-news-band`; só a URL validada por
+  `safeUrl`; sem imagem real, o item sai sem miniatura.
 
 #### Parâmetros
 
@@ -112,7 +116,9 @@ devolve `''` (a seção sai da composição).
 - Fonte (`source`): `all` (todos), `featured` (somente `featured`) ou `category` (aliases separados por vírgula
   em `categoryAliases`) — correspondência direta do `dataSourceMode` do original (todos / curados / escolhidos).
 - Mais recentes primeiro: `publishUp` (desempate `created`/`id`), limitado a `maxNews` (1–100, padrão 10).
-- Imagem = imagem de introdução; destino = Link A (nova aba) ou a rota do artigo; ambos por `safeUrl`.
+- Imagem = imagem de introdução (`attribsJson.images.image_intro`) ou, quando vazia, a primeira `<img>` do texto
+  do artigo (introtext; senão fulltext) — mesma regra do `camap-v3-news-band`; alt = `image_intro_alt` → alt da
+  `<img>` → título. Destino = Link A (nova aba) ou a rota do artigo; URLs por `safeUrl`.
 
 #### Comportamento no navegador (`bind`)
 
@@ -174,8 +180,9 @@ original. Sem artigos na categoria ⇒ `render` devolve `''` (a seção sai da c
 - `context.articles` — artigos publicados da categoria `categoryAlias` (vazio = todas), **mais recentes primeiro**
   (`publishUp`, desempate `created`/`id`), limitados a `numberItems` (3–20).
 - Mapeamento fixo: título = título do artigo; descrição = resumo (introtext) em texto puro (tags removidas);
-  data = `publishUp`; imagem = imagem de introdução (`attribsJson.images.image_intro`); destino = Link A
-  (`attribsJson.urls.urla`) ou a rota do próprio artigo.
+  data = `publishUp`; imagem = imagem de introdução (`attribsJson.images.image_intro`) ou, quando vazia, a primeira
+  `<img>` do texto do artigo (introtext; senão fulltext), com alt = `image_intro_alt` → alt da `<img>` → título;
+  destino = Link A (`attribsJson.urls.urla`) ou a rota do próprio artigo.
 - URL `javascript:`/insegura em imagem ou link é descartada por `safeUrl`.
 
 #### Comportamento no navegador (`bind`)
@@ -326,9 +333,11 @@ publicados). Rótulo = título do artigo; destino = Link A
 (`attribsJson.urls.urla`, por `safeUrl`) ou a rota `#/article/<alias>`; nova aba
 quando `urls.targeta` é `_blank` ou o destino é externo (`rel="noopener
 noreferrer"`). O "ícone" do original (nome de ícone Fluent numa coluna da lista)
-vira a **imagem de introdução** do artigo (`attribsJson.images.image_intro`),
-lida com a mesma sanitização do core (rejeita `mailto/data/blob/javascript/file:`
-e `#`, depois `safeUrl`).
+vira a **imagem do artigo** (mesma regra do `camap-v3-news-band`):
+`attribsJson.images.image_intro` com conteúdo vence; vazio, a primeira `<img>`
+do texto do artigo (introtext; senão fulltext), lida por regex restrita (não lê
+`data-src`) e rejeita `mailto/data/blob/javascript/file:` e `#`, depois
+`safeUrl`; alt = `image_intro_alt` → alt da `<img>` → título.
 
 **Parâmetros** (nome, rótulo, default):
 
@@ -417,10 +426,13 @@ três estilos (parâmetro `displayStyle`):
 - **`list`**: coluna empilhada (`max-width` 320px), borda esquerda realçada e
   deslocamento de padding no hover, como o original.
 
-Ícone do item: imagem de introdução do artigo (`attribsJson.images.image_intro`,
-sanitizada como o core: rejeita `mailto/data/blob/javascript/file:` e `#`, depois
-`safeUrl`); sem imagem, a inicial do título num quadrado de destaque ("adaptada" —
-o original usava nome de ícone Fluent). Resumo do card: introtext em texto puro;
+Ícone do item: **imagem do artigo** (mesma regra do `camap-v3-news-band`) —
+`attribsJson.images.image_intro` com conteúdo vence; vazio, a primeira `<img>`
+do texto do artigo (introtext; senão fulltext), lida por regex restrita (não lê
+`data-src`) e rejeita `mailto/data/blob/javascript/file:` e `#`, depois
+`safeUrl`; alt = `image_intro_alt` → alt da `<img>` → título. Sem imagem, a
+inicial do título num quadrado de destaque ("adaptada" — o original usava nome
+de ícone Fluent). Resumo do card: introtext em texto puro;
 tooltip (`title`) = resumo, ou a URL do Link A **aceita** por `safeUrl` — nunca a
 URL crua rejeitada (ex.: `javascript:`), que cai para o título do link.
 
@@ -460,7 +472,7 @@ _Origem: `samples/react-quick-links-pro`._
 
 **O que faz:** vitrine em estilo "hero" (um item grande em destaque e itens menores ao lado, ou colagem em grade) com os artigos publicados de uma categoria — imagem de introdução como fundo, título e resumo em overlay, link para o artigo. Porta do exemplo SPFx `react-hero-webpart`.
 
-**De onde vêm os dados:** artigos publicados do site (`context.articles`) filtrados pela categoria `categoryAlias`, mais recentes primeiro (`publishUp`, fallback `created`, decrescente). Título = título do artigo; resumo = introtext+fulltext em texto puro (truncado em 150 caracteres); imagem de introdução = `attribsJson.images.image_intro` (a mesma leitura do `com_content`), validada por `safeUrl` e aplicada como fundo inline; destino = Link A (`attribsJson.urls.urla`, alvo `targeta`) ou a rota real do artigo. Toda edição é no painel de artigos do MiniJoomla.
+**De onde vêm os dados:** artigos publicados do site (`context.articles`) filtrados pela categoria `categoryAlias`, mais recentes primeiro (`publishUp`, fallback `created`, decrescente). Título = título do artigo; resumo = introtext+fulltext em texto puro (truncado em 150 caracteres); imagem de introdução = `attribsJson.images.image_intro` ou, quando vazia, a primeira `<img>` do texto do artigo (introtext; senão fulltext) — mesma regra do `camap-v3-news-band` —, validada por `safeUrl` e aplicada como fundo inline; destino = Link A (`attribsJson.urls.urla`, alvo `targeta`) ou a rota real do artigo. Toda edição é no painel de artigos do MiniJoomla.
 
 **Parâmetros** (nome, rótulo, default):
 
