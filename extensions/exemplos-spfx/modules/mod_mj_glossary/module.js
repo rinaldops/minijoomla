@@ -36,6 +36,38 @@ function parseAttribs(article) {
   return raw;
 }
 
+/* Cor por parâmetro type="color": o host valida #rrggbb; aqui só aceita esse
+ * formato (qualquer outra coisa ⇒ '' ⇒ parâmetro ignorado, padrão do CSS). */
+function safeColor(value) {
+  const color = String(value ?? '').trim().toLowerCase();
+  return /^#[0-9a-f]{6}$/.test(color) ? color : '';
+}
+
+/* Cores do glossário por instância: letras A–Z e demais botões separados.
+ * Sem custom property no CSS — o valor de cada parâmetro preenchido vira
+ * `--mod-gloss-*` inline na raiz; vazio/inválido ⇒ chave ausente (CSS usa
+ * o padrão no var()). */
+export function resolveGlossaryColors(settings = {}) {
+  const vars = {};
+  const map = [
+    ['letterBg', '--mod-gloss-letter-bg'],
+    ['letterColor', '--mod-gloss-letter-color'],
+    ['letterHoverBg', '--mod-gloss-letter-hover-bg'],
+    ['letterHoverColor', '--mod-gloss-letter-hover-color'],
+    ['letterActiveBg', '--mod-gloss-letter-active-bg'],
+    ['letterActiveColor', '--mod-gloss-letter-active-color'],
+    ['buttonBg', '--mod-gloss-button-bg'],
+    ['buttonColor', '--mod-gloss-button-color'],
+    ['buttonHoverBg', '--mod-gloss-button-hover-bg'],
+    ['buttonHoverColor', '--mod-gloss-button-hover-color']
+  ];
+  for (const [name, token] of map) {
+    const color = safeColor(settings[name]);
+    if (color) vars[token] = color;
+  }
+  return vars;
+}
+
 function linkA(article) {
   const urls = parseAttribs(article).urls;
   const url = urls && typeof urls === 'object' ? String(urls.urla ?? '').trim() : '';
@@ -184,7 +216,9 @@ export function renderGlossary(context = {}) {
     : `<button type="button" class="mod-mj-glossary__letter" role="tab" aria-selected="false" disabled title="Nenhum termo com ${escapeHtml(letter)}">${escapeHtml(letter)}</button>`).join('');
   const groups = groupTerms(terms).map((group) => renderGroup(group, uid)).join('');
   const heading = title ? `<h2 class="mod-mj-glossary__heading">${escapeHtml(title)}</h2>` : '';
-  return `<section class="mod-mj-glossary" data-mj-module="mod_mj_glossary" data-glossary-state="all">${heading}${index ? `<nav class="mod-mj-glossary__index" role="tablist" aria-label="Filtrar glossário por letra"><button type="button" class="mod-mj-glossary__pill mod-mj-glossary__pill--active" role="tab" aria-selected="true" data-glossary-filter="all">Mostrar tudo</button><button type="button" class="mod-mj-glossary__pill" data-glossary-expand aria-expanded="false">Expandir tudo</button><span class="mod-mj-glossary__divider" aria-hidden="true"></span><div class="mod-mj-glossary__letters">${index}</div></nav>` : ''}<div class="mod-mj-glossary__search"><label class="mod-mj-glossary__search-label" for="${escapeHtml(searchId)}">Buscar termo</label><input type="search" id="${escapeHtml(searchId)}" class="mod-mj-glossary__search-input" placeholder="Buscar termos…" autocomplete="off"></div><div class="mod-mj-glossary__results" data-glossary-results>${groups}</div><p class="mod-mj-glossary__empty" data-glossary-empty hidden>Nenhum termo do glossário corresponde ao filtro atual.</p></section>`;
+  const colorVars = resolveGlossaryColors(settings);
+  const rootStyle = Object.entries(colorVars).map(([token, color]) => `${token}:${color}`).join(';');
+  return `<section class="mod-mj-glossary" data-mj-module="mod_mj_glossary" data-glossary-state="all"${rootStyle ? ` style="${escapeHtml(rootStyle)}"` : ''}>${heading}${index ? `<nav class="mod-mj-glossary__index" role="tablist" aria-label="Filtrar glossário por letra"><button type="button" class="mod-mj-glossary__pill mod-mj-glossary__pill--active" role="tab" aria-selected="true" data-glossary-filter="all">Mostrar tudo</button><button type="button" class="mod-mj-glossary__pill" data-glossary-expand aria-expanded="false">Expandir tudo</button><span class="mod-mj-glossary__divider" aria-hidden="true"></span><div class="mod-mj-glossary__letters">${index}</div></nav>` : ''}<div class="mod-mj-glossary__search"><label class="mod-mj-glossary__search-label" for="${escapeHtml(searchId)}">Buscar termo</label><input type="search" id="${escapeHtml(searchId)}" class="mod-mj-glossary__search-input" placeholder="Buscar termos…" autocomplete="off"></div><div class="mod-mj-glossary__results" data-glossary-results>${groups}</div><p class="mod-mj-glossary__empty" data-glossary-empty hidden>Nenhum termo do glossário corresponde ao filtro atual.</p></section>`;
 }
 
 /* Bind: índice A–Z, expandir/recolher tudo e busca — por instância. */
@@ -278,10 +312,24 @@ export function bindGlossary(root) {
 
 export default {
   name: 'mod_mj_glossary',
-  settings: { categoryAlias: '', title: '' },
+  settings: {
+    categoryAlias: '', title: '',
+    letterBg: '', letterColor: '', letterHoverBg: '', letterHoverColor: '', letterActiveBg: '', letterActiveColor: '',
+    buttonBg: '', buttonColor: '', buttonHoverBg: '', buttonHoverColor: ''
+  },
   settingsSchema: [
     { name: 'categoryAlias', type: 'text', label: 'Alias da categoria dos termos' },
-    { name: 'title', type: 'text', label: 'Título' }
+    { name: 'title', type: 'text', label: 'Título' },
+    { name: 'letterBg', type: 'color', label: 'Cor de fundo das letras A–Z (vazio = padrão)' },
+    { name: 'letterColor', type: 'color', label: 'Cor do texto das letras A–Z (vazio = padrão)' },
+    { name: 'letterHoverBg', type: 'color', label: 'Fundo da letra A–Z no hover (vazio = padrão)' },
+    { name: 'letterHoverColor', type: 'color', label: 'Texto da letra A–Z no hover (vazio = padrão)' },
+    { name: 'letterActiveBg', type: 'color', label: 'Fundo da letra A–Z ativa/selecionada (vazio = padrão)' },
+    { name: 'letterActiveColor', type: 'color', label: 'Texto da letra A–Z ativa/selecionada (vazio = padrão)' },
+    { name: 'buttonBg', type: 'color', label: 'Cor de fundo dos demais botões (vazio = padrão)' },
+    { name: 'buttonColor', type: 'color', label: 'Cor do texto dos demais botões (vazio = padrão)' },
+    { name: 'buttonHoverBg', type: 'color', label: 'Fundo dos demais botões no hover (vazio = padrão)' },
+    { name: 'buttonHoverColor', type: 'color', label: 'Texto dos demais botões no hover (vazio = padrão)' }
   ],
   render: renderGlossary,
   bind: bindGlossary

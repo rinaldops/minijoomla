@@ -29,6 +29,17 @@
   position: relative;
 }
 
+/* Hover/foco do card: mesmo destaque do hero (transform + contorno +
+ * transição), sem overlay de descrição. Equivalente de teclado: :focus-within
+ * (o link do título e o botão compartilhar recebem foco dentro do card). */
+.mod-mj-news-card:hover,
+.mod-mj-news-card:focus-within {
+  transform: scale(1.02);
+  outline: 2px solid var(--mj-accent, #0b6e4f);
+  outline-offset: -2px;
+  transition: transform 0.4s ease;
+}
+
 .mod-mj-news-card--dragging { opacity: 0.5; }
 .mod-mj-news-card--drop-target { outline: 2px dashed var(--mj-accent, #0b6e4f); outline-offset: -2px; }
 

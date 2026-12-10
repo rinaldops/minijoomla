@@ -32,8 +32,8 @@
   padding: 0 0.9rem;
   border: 1px solid var(--mj-line, #d9dee5);
   border-radius: 1rem;
-  background-color: var(--mj-surface, #ffffff);
-  color: var(--mj-ink, #1f2933);
+  background-color: var(--mod-gloss-button-bg, var(--mj-surface, #ffffff));
+  color: var(--mod-gloss-button-color, var(--mj-ink, #1f2933));
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
@@ -41,8 +41,9 @@
 }
 
 .mod-mj-glossary__pill:hover:not(:disabled) {
-  border-color: var(--mj-accent, #0b6e4f);
-  color: var(--mj-accent, #0b6e4f);
+  border-color: var(--mod-gloss-button-hover-color, var(--mj-accent, #0b6e4f));
+  background-color: var(--mod-gloss-button-hover-bg, var(--mj-surface, #ffffff));
+  color: var(--mod-gloss-button-hover-color, var(--mj-accent, #0b6e4f));
 }
 
 .mod-mj-glossary__pill--active {
@@ -70,6 +71,8 @@
   flex: 1 1 auto;
 }
 
+/* Cores por instância (parâmetros type="color"; vazio = padrão no fallback):
+ * letras A–Z e demais botões têm controles separados. */
 .mod-mj-glossary__letter {
   width: 1.9rem;
   height: 1.9rem;
@@ -77,8 +80,8 @@
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  background: transparent;
-  color: var(--mj-ink, #1f2933);
+  background: var(--mod-gloss-letter-bg, transparent);
+  color: var(--mod-gloss-letter-color, var(--mj-ink, #1f2933));
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
@@ -86,17 +89,20 @@
 
 .mod-mj-glossary__letter:hover:not(:disabled) {
   border-color: var(--mj-line, #d9dee5);
-  background-color: var(--mj-surface, #ffffff);
+  background-color: var(--mod-gloss-letter-hover-bg, var(--mj-surface, #ffffff));
+  color: var(--mod-gloss-letter-hover-color, var(--mj-ink, #1f2933));
 }
 
+/* Letra desabilitada (sem termos) permanece distinguível das habilitadas. */
 .mod-mj-glossary__letter:disabled {
+  background: transparent;
   color: var(--mj-line, #d9dee5);
   cursor: default;
 }
 
 .mod-mj-glossary__letter[aria-selected="true"] {
-  background-color: var(--mj-accent, #0b6e4f);
-  color: var(--mj-surface, #ffffff);
+  background-color: var(--mod-gloss-letter-active-bg, var(--mj-accent, #0b6e4f));
+  color: var(--mod-gloss-letter-active-color, var(--mj-surface, #ffffff));
 }
 
 /* Busca. */

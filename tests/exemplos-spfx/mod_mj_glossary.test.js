@@ -8,7 +8,7 @@ import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/
 const moduleDirectory = fileURLToPath(new URL('.', import.meta.url));
 const extensionRoot = join(moduleDirectory, '..', '..', 'extensions', 'exemplos-spfx');
 
-const { default: module, buildGlossaryTerms, groupTerms, filterTerms, lettersWithTerms, normalizeSearch, letterOf, plainText } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_glossary', 'module.js')).href);
+const { default: module, buildGlossaryTerms, groupTerms, filterTerms, lettersWithTerms, normalizeSearch, letterOf, plainText, resolveGlossaryColors } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_glossary', 'module.js')).href);
 const xml = readFileSync(join(extensionRoot, 'modules', 'mod_mj_glossary', 'mod_mj_glossary.xml'), 'utf8');
 const css = readFileSync(join(extensionRoot, 'media', 'mod_mj_glossary', 'css', 'glossary.css'), 'utf8');
 
@@ -302,6 +302,58 @@ test('mod_mj_glossary: bind com DOM falso — filtro por letra, busca, expandir'
   cleanup();
   assert.equal(items[0].open, false);
   cleanup();
+});
+
+test('mod_mj_glossary: cores — variáveis inline só quando preenchidas (pedido 8)', () => {
+  const colors = { letterBg: '#112233', letterColor: '#ffffff', letterHoverBg: '#445566', letterHoverColor: '#ffffff', letterActiveBg: '#001155', letterActiveColor: '#ffffff', buttonBg: '#aabbcc', buttonColor: '#123456', buttonHoverBg: '#778899', buttonHoverColor: '#654321' };
+  const filled = module.render({ ...CONTEXT, settings: { ...CONTEXT.settings, ...colors } });
+  assert.match(filled, /<section class="mod-mj-glossary" data-mj-module="mod_mj_glossary" data-glossary-state="all" style="[^"]*--mod-gloss-letter-bg:#112233/, 'raiz com vars inline');
+  for (const value of Object.values(colors)) assert.ok(filled.includes(value), `cor ${value} aplicada`);
+  /* Letras e demais botões: controles separados. */
+  assert.ok(filled.includes('--mod-gloss-letter-bg:#112233;'));
+  assert.ok(filled.includes('--mod-gloss-button-hover-bg:#778899'));
+  /* Sem cores: nenhum style inline na raiz. */
+  const empty = module.render(CONTEXT);
+  assert.doesNotMatch(empty, /style="/, 'sem style inline quando nada preenchido');
+  assert.match(empty, /<section class="mod-mj-glossary" data-mj-module="mod_mj_glossary" data-glossary-state="all">/);
+  /* Parcial: só o preenchido aparece. */
+  const partial = module.render({ ...CONTEXT, settings: { ...CONTEXT.settings, letterBg: '#010203' } });
+  assert.ok(partial.includes('--mod-gloss-letter-bg:#010203'));
+  assert.ok(!partial.includes('--mod-gloss-button-bg'));
+  assert.ok(!partial.includes('--mod-gloss-letter-color'));
+});
+
+test('mod_mj_glossary: resolveGlossaryColors só aceita #rrggbb; inválidas viram padrão', () => {
+  const resolved = resolveGlossaryColors({ letterBg: '#ABCDEF', letterColor: 'javascript:alert(1)', buttonBg: '#123', buttonColor: '#12345g', letterActiveBg: ' rgb(1,2,3)', letterHoverBg: '#a1b2c3' });
+  assert.equal(resolved['--mod-gloss-letter-bg'], '#abcdef', 'hex válido normalizado');
+  assert.equal(resolved['--mod-gloss-letter-hover-bg'], '#a1b2c3');
+  assert.equal(resolved['--mod-gloss-button-bg'], undefined, '#rgb curto recusado');
+  assert.equal(resolved['--mod-gloss-button-color'], undefined, 'hex inválido recusado');
+  assert.equal(resolved['--mod-gloss-letter-color'], undefined, 'esquema javascript: recusado');
+  assert.equal(resolved['--mod-gloss-letter-active-bg'], undefined, 'rgb() recusado (só type=color)');
+  assert.deepEqual(resolveGlossaryColors({}), {}, 'sem parâmetros ⇒ sem vars');
+});
+
+test('mod_mj_glossary: CSS usa as variáveis com padrão; letra desabilitada distinguível', () => {
+  assert.match(css, /\.mod-mj-glossary__letter\s*\{[^}]*background: var\(--mod-gloss-letter-bg, transparent\)/, 'fundo da letra por variável');
+  assert.match(css, /\.mod-mj-glossary__letter\s*\{[^}]*color: var\(--mod-gloss-letter-color, var\(--mj-ink, #1f2933\)\)/, 'texto da letra por variável');
+  assert.match(css, /\.mod-mj-glossary__letter:hover:not\(:disabled\)\s*\{[^}]*background-color: var\(--mod-gloss-letter-hover-bg, var\(--mj-surface, #ffffff\)\)/, 'hover da letra por variável');
+  assert.match(css, /\.mod-mj-glossary__letter:hover:not\(:disabled\)\s*\{[^}]*color: var\(--mod-gloss-letter-hover-color, var\(--mj-ink, #1f2933\)\)/);
+  assert.match(css, /\.mod-mj-glossary__letter\[aria-selected="true"\]\s*\{[^}]*background-color: var\(--mod-gloss-letter-active-bg, var\(--mj-accent, #0b6e4f\)\)/, 'ativa por variável');
+  assert.match(css, /\.mod-mj-glossary__letter\[aria-selected="true"\]\s*\{[^}]*color: var\(--mod-gloss-letter-active-color, var\(--mj-surface, #ffffff\)\)/);
+  assert.match(css, /\.mod-mj-glossary__pill\s*\{[^}]*background-color: var\(--mod-gloss-button-bg, var\(--mj-surface, #ffffff\)\)/, 'fundo dos demais botões');
+  assert.match(css, /\.mod-mj-glossary__pill\s*\{[^}]*color: var\(--mod-gloss-button-color, var\(--mj-ink, #1f2933\)\)/);
+  assert.match(css, /\.mod-mj-glossary__pill:hover:not\(:disabled\)\s*\{[^}]*background-color: var\(--mod-gloss-button-hover-bg, var\(--mj-surface, #ffffff\)\)/, 'hover dos demais botões');
+  assert.match(css, /\.mod-mj-glossary__pill:hover:not\(:disabled\)\s*\{[^}]*color: var\(--mod-gloss-button-hover-color, var\(--mj-accent, #0b6e4f\)\)/);
+  /* Letra desabilitada (sem termos) continua distinguível: regra própria,
+   * sem as variáveis do usuário. */
+  const disabled = /\.mod-mj-glossary__letter:disabled\s*\{([^}]*)\}/.exec(css);
+  assert.ok(disabled, 'regra :disabled presente');
+  assert.match(disabled[1], /background: transparent/, 'fundo transparente');
+  assert.match(disabled[1], /color: var\(--mj-line, #d9dee5\)/, 'cinza da linha, sem var do usuário');
+  assert.ok(!disabled[1].includes('--mod-gloss'), 'disabled não usa cores do usuário');
+  /* Nenhuma declaração de custom property no CSS (empacotador recusa). */
+  assert.doesNotMatch(css, /--mod-gloss-[a-z-]+\s*:/, 'CSS não declara custom property');
 });
 
 test('mod_mj_glossary: CSS sem url(), @import, !important; seletores pela raiz', () => {

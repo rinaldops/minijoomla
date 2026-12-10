@@ -377,3 +377,16 @@ test('CSS sem url(, @import, !important; seletores comecam pela raiz', () => {
     }
   }
 });
+
+test('CSS: hover do card com destaque do hero (scale + contorno + transicao) e focus-within', () => {
+  const hoverRule = /\.mod-mj-news-card:hover,\s*\.mod-mj-news-card:focus-within\s*\{[^}]*\}/.exec(cssText);
+  assert.ok(hoverRule, 'regra :hover/:focus-within do card presente');
+  assert.match(hoverRule[0], /transform:\s*scale\(1\.02\)/, 'mesma transformacao do hero');
+  assert.match(hoverRule[0], /outline:\s*2px solid var\(--mj-accent, #0b6e4f\)/, 'contorno do hero');
+  assert.match(hoverRule[0], /outline-offset:\s*-2px/);
+  assert.match(hoverRule[0], /transition:\s*transform 0\.4s ease/, 'mesma transicao do hero');
+  assert.ok(!hoverRule[0].includes('opacity'), 'sem overlay de descricao (efeito do hero, nao do texto)');
+  const reducedMotion = cssText.split('@media (prefers-reduced-motion: reduce)')[1] ?? '';
+  assert.match(reducedMotion, /transition:\s*none/, 'transicao desligada em movimento reduzido');
+  assert.match(reducedMotion, /\.mod-mj-news \.mod-mj-news-card/, 'card incluso na regra reduced-motion');
+});

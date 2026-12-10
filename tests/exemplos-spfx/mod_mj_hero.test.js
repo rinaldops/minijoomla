@@ -386,6 +386,32 @@ test('mod_mj_hero: bind — última página com 1 item troca a variante para --o
 });
 
 /* --- CSS --- */
+test('mod_mj_hero: colagem sem overlay — título sempre visível (pedido 3)', () => {
+  const many = [1, 2, 3, 4, 5, 6, 7].map((id) => articleFixture({ id, title: `Item ${id}`, alias: `item-${id}`, introtext: '<p>Descrição do item.</p>' }));
+  /* Markup: colagem não emite overlay nem info; título permanece. */
+  const collage = module.render({ ...CONTEXT, articles: many, settings: { ...CONTEXT.settings, showCollage: true } });
+  assert.match(collage, /mod-mj-hero__collage/);
+  assert.doesNotMatch(collage, /mod-mj-hero__overlay/, 'colagem sem overlay de texto');
+  assert.doesNotMatch(collage, /mod-mj-hero__info/, 'colagem sem descrição');
+  assert.match(collage, /mod-mj-hero__title/, 'colagem mantém o Título');
+  assert.ok((collage.match(/mod-mj-hero__title/g) ?? []).length >= 5, 'todo item da colagem tem Título');
+  /* Grade fora da colagem: nada muda (overlay + título + info). */
+  const grid = module.render({ ...CONTEXT, articles: many });
+  assert.match(grid, /mod-mj-hero__overlay/, 'grade mantém o overlay');
+  assert.match(grid, /mod-mj-hero__info/, 'grade mantém a descrição');
+  assert.match(grid, /mod-mj-hero__title/, 'grade mantém o Título');
+  /* CSS: título não some no hover da colagem; overlay só fora da colagem. */
+  assert.doesNotMatch(css, /\.mod-mj-hero__item:hover \.mod-mj-hero__title/, 'sem regra que suma o título na colagem');
+  const hideTitle = /\.mod-mj-hero__item:not\(\.mod-mj-hero__item--collage\):hover \.mod-mj-hero__title/.exec(css);
+  assert.ok(hideTitle, 'título some no hover só fora da colagem');
+  assert.doesNotMatch(css, /\n\.mod-mj-hero__overlay\s*\{/, 'estilo do overlay restrito a itens não-colagem');
+  assert.match(css, /\.mod-mj-hero__item:not\(\.mod-mj-hero__item--collage\) \.mod-mj-hero__overlay\s*\{/, 'seletor do overlay com :not(--collage)');
+  /* Animação de hover do cartão mantida para a colagem (sem :not). */
+  const hoverCard = /\.mod-mj-hero__item:hover,\s*\.mod-mj-hero__item:focus-visible\s*\{[^}]*\}/.exec(css);
+  assert.ok(hoverCard, 'hover do cartão presente');
+  assert.match(hoverCard[0], /transform:\s*scale\(1\.02\)/, 'escala do hover mantida');
+});
+
 test('mod_mj_hero: CSS sem url(), @import, !important; seletores pela raiz', () => {
   assert.doesNotMatch(css, /url\(/i);
   assert.doesNotMatch(css, /@import/i);

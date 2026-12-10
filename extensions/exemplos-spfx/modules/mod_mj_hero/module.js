@@ -3,7 +3,8 @@
  * Porta do exemplo SPFx `react-hero-webpart`: a coleção editada no painel do
  * SPFx vira artigos da categoria configurada (`categoryAlias`); a paginação
  * (que lá era um controle React) acontece no `bind`, com degradação graciosa
- * (sem JS, a primeira página fica visível).
+ * (sem JS, a primeira página fica visível). Na colagem (showCollage) cada
+ * item mostra só o Título, sempre visível (sem overlay de título/texto).
  */
 
 function escapeHtml(value = '') {
@@ -196,14 +197,17 @@ function itemsOnPage(total, perPage, page) {
   return perPage;
 }
 
-/* Item do hero: <a> com imagem de fundo inline (validada) e overlays título/resumo. */
+/* Item do hero: <a> com imagem de fundo inline (validada) e overlays título/resumo.
+ * Na colagem só o Título aparece (sempre visível, sem hover): o overlay de
+ * título+texto é exclusivo da vitrine em grade. */
 function renderHeroItem(item, page, { collage, hidden }) {
   const imageStyle = item.image
     ? `background-image:url('${item.image}')`
     : 'background-color:rgba(31, 41, 51, 0.35)';
   const externalAttrs = item.external && item.target ? ' target="_blank" rel="noopener noreferrer"' : '';
   const summary = item.summary ? `<span class="mod-mj-hero__info">${escapeHtml(item.summary)}</span>` : '';
-  return `<a class="mod-mj-hero__item${collage ? ' mod-mj-hero__item--collage' : ''}" href="${item.href}"${externalAttrs} data-page="${page}"${hidden ? ' hidden' : ''} style="background-repeat:no-repeat;background-position:center;background-size:cover;${imageStyle}"><span class="mod-mj-hero__title">${escapeHtml(item.title)}</span><span class="mod-mj-hero__overlay"><span class="mod-mj-hero__overlay-title">${escapeHtml(item.title)}</span>${summary}</span></a>`;
+  const overlay = collage ? '' : `<span class="mod-mj-hero__overlay"><span class="mod-mj-hero__overlay-title">${escapeHtml(item.title)}</span>${summary}</span>`;
+  return `<a class="mod-mj-hero__item${collage ? ' mod-mj-hero__item--collage' : ''}" href="${item.href}"${externalAttrs} data-page="${page}"${hidden ? ' hidden' : ''} style="background-repeat:no-repeat;background-position:center;background-size:cover;${imageStyle}"><span class="mod-mj-hero__title">${escapeHtml(item.title)}</span>${overlay}</a>`;
 }
 
 /* Botões de paginação — mesma semântica do Pagination PnP (primeira/anterior/próxima/última). */

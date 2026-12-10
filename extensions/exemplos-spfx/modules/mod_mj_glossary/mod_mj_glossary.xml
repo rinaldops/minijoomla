@@ -12,5 +12,15 @@
   <config><fields name="params"><fieldset name="basic">
     <field name="categoryAlias" type="text" label="Alias da categoria dos termos" default="" />
     <field name="title" type="text" label="Título" default="" />
+    <field name="letterBg" type="color" label="Cor de fundo das letras A–Z (vazio = padrão)" default="" />
+    <field name="letterColor" type="color" label="Cor do texto das letras A–Z (vazio = padrão)" default="" />
+    <field name="letterHoverBg" type="color" label="Fundo da letra A–Z no hover (vazio = padrão)" default="" />
+    <field name="letterHoverColor" type="color" label="Texto da letra A–Z no hover (vazio = padrão)" default="" />
+    <field name="letterActiveBg" type="color" label="Fundo da letra A–Z ativa/selecionada (vazio = padrão)" default="" />
+    <field name="letterActiveColor" type="color" label="Texto da letra A–Z ativa/selecionada (vazio = padrão)" default="" />
+    <field name="buttonBg" type="color" label="Cor de fundo dos demais botões (vazio = padrão)" default="" />
+    <field name="buttonColor" type="color" label="Cor do texto dos demais botões (vazio = padrão)" default="" />
+    <field name="buttonHoverBg" type="color" label="Fundo dos demais botões no hover (vazio = padrão)" default="" />
+    <field name="buttonHoverColor" type="color" label="Texto dos demais botões no hover (vazio = padrão)" default="" />
   </fieldset></fields></config>
 </extension>

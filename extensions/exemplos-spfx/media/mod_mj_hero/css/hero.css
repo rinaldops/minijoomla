@@ -83,8 +83,10 @@
   padding: 1.25rem 0.5rem 0.25rem;
 }
 
-/* Overlay de descrição: some por padrão, aparece no hover/foco (igual ao original). */
-.mod-mj-hero__overlay {
+/* Overlay de descrição: some por padrão, aparece no hover/foco (igual ao
+ * original). Só existe fora da colagem — na colagem o Título fica sempre
+ * visível e não há overlay. */
+.mod-mj-hero__item:not(.mod-mj-hero__item--collage) .mod-mj-hero__overlay {
   position: absolute;
   inset: auto 0 0 0;
   display: flex;
@@ -120,13 +122,15 @@
   outline-offset: -2px;
 }
 
-.mod-mj-hero__item:hover .mod-mj-hero__title,
-.mod-mj-hero__item:focus-visible .mod-mj-hero__title {
+/* Título some no hover/foco SÓ na vitrine em grade (o overlay assume); na
+ * colagem o Título permanece sempre visível. */
+.mod-mj-hero__item:not(.mod-mj-hero__item--collage):hover .mod-mj-hero__title,
+.mod-mj-hero__item:not(.mod-mj-hero__item--collage):focus-visible .mod-mj-hero__title {
   opacity: 0;
 }
 
-.mod-mj-hero__item:hover .mod-mj-hero__overlay,
-.mod-mj-hero__item:focus-visible .mod-mj-hero__overlay {
+.mod-mj-hero__item:not(.mod-mj-hero__item--collage):hover .mod-mj-hero__overlay,
+.mod-mj-hero__item:not(.mod-mj-hero__item--collage):focus-visible .mod-mj-hero__overlay {
   opacity: 1;
   background: rgba(0, 0, 0, 0.9);
 }
