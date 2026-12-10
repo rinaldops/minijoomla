@@ -8,6 +8,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   font-size: 16px;
   font-weight: 600;
   text-decoration: none;
@@ -15,6 +16,23 @@
   background-color: var(--mj-accent, #0b6e4f);
   color: var(--mj-surface, #ffffff);
   cursor: pointer;
+}
+
+/* Ícone acima/abaixo do texto: coluna (como os botões nativos do SharePoint). */
+.mod-mj-enhanced-button--icon-top .mod-mj-enhanced-button__link,
+.mod-mj-enhanced-button--icon-bottom .mod-mj-enhanced-button__link {
+  flex-direction: column;
+}
+
+/* O ícone é decorativo: o texto do botão é o nome acessível. */
+.mod-mj-enhanced-button__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mod-mj-enhanced-button__icon svg {
+  display: block;
 }
 
 .mod-mj-enhanced-button__link:hover {

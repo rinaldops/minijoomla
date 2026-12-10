@@ -22,8 +22,8 @@
   font-family: inherit;
   font-size: 0.85em;
   padding: 4px 10px;
-  background-color: var(--mj-surface, #ffffff);
-  color: var(--mj-ink, #1f2933);
+  background-color: var(--mod-toggle-bg, var(--mj-surface, #ffffff));
+  color: var(--mod-toggle-fg, var(--mj-ink, #1f2933));
   border: 1px solid var(--mj-line, #d9dee5);
   border-radius: 4px;
   cursor: pointer;
@@ -31,7 +31,8 @@
 
 .mod-mj-quick-links-hierarchy__toggle:hover {
   border-color: var(--mj-accent, #0b6e4f);
-  color: var(--mj-accent, #0b6e4f);
+  background-color: var(--mod-toggle-hover-bg, var(--mj-surface, #ffffff));
+  color: var(--mod-toggle-hover-fg, var(--mj-accent, #0b6e4f));
 }
 
 .mod-mj-quick-links-hierarchy__count {

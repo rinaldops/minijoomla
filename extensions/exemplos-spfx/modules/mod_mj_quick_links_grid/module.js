@@ -6,12 +6,18 @@
  * (`attribsJson.urls.urla` por `safeUrl`) ou a rota do artigo; nova aba quando
  * `urls.targeta` pede nova janela ou o destino é externo.
  *
- * Ícone do cartão (o original usava nome de ícone Fluent numa coluna da lista):
- * a imagem do artigo (mesma regra do camap-v3-news-band):
+ * Tamanho uniforme (pedido do usuário): todos os cartões ficam do tamanho do
+ * maior — colunas iguais (`minmax(120px, 1fr)`) + `grid-auto-rows: 1fr` no
+ * CSS; título longo quebra linha dentro do cartão, sem cortar.
+ *
+ * Ícone do cartão: por pedido, o **ícone do artigo** (`attribsJson.icon`, SVG
+ * via `context.icon` do host — nunca montado aqui) vence quando "mostrar
+ * ícones" está ligado e o host o fornece; sem ícone no artigo, mantém o
+ * comportamento do portê: imagem do artigo (mesma regra do camap-v3-news-band):
  * `attribsJson.images.image_intro` com conteúdo vence; vazio, a primeira `<img>`
  * do texto do artigo (introtext; senão fulltext), lida por regex restrita e
- * rejeita mailto/data/blob/javascript/file: e `#`, depois `safeUrl`. Sem imagem,
- * a inicial do título num quadrado com a cor de destaque ("adaptada").
+ * rejeita mailto/data/blob/javascript/file: e `#`, depois `safeUrl`. Sem
+ * imagem, a inicial do título num quadrado com a cor de destaque.
  *
  * Sem artigos publicados na categoria ⇒ `render` devolve ''.
  */
@@ -140,8 +146,28 @@ export function introImage(article) {
   return src === '#' ? '' : { src, alt: firstNonBlank(data.image_intro_alt, embedded.imageAlt) };
 }
 
+/* Checkbox do painel (radio 1/0 ⇒ booleano); hosts antigos podem mandar string. */
+function isOn(value, defaultWhenMissing = true) {
+  if (value === undefined || value === null || value === '') return defaultWhenMissing;
+  return value === true || value === 1 || String(value) === '1';
+}
+
+/*
+ * Ícone do artigo (`attribsJson.icon`, contrato MiniJoomla 0.19.0): o SVG vem
+ * de `context.icon(nome, { size })` — seguro por construção (o host só aceita
+ * nomes da biblioteca); host antigo sem `context.icon` ou nome desconhecido ⇒
+ * '' (cai no comportamento anterior do portê: imagem/inicial).
+ */
+export function articleIconSvg(article, context) {
+  const icon = typeof context?.icon === 'function' ? context.icon : null;
+  if (!icon) return '';
+  const name = String(parseJsonObject(article?.attribsJson).icon ?? '').trim();
+  if (!name) return '';
+  return String(icon(name, { size: 40 }) ?? '');
+}
+
 /* Ordenação: ordering do artigo (v2.0 do original: orderby asc), senão orderBy. */
-export function resolveGridItems(settings, articles, articleLink) {
+export function resolveGridItems(settings, articles, articleLink, context = {}) {
   const alias = String(settings.categoryAlias ?? '').trim();
   if (!alias) return [];
   const orderBy = String(settings.orderBy ?? 'title');
@@ -177,23 +203,32 @@ export function resolveGridItems(settings, articles, articleLink) {
       }
       if (!href) href = articleRoute(article.alias, articleLink);
       const image = introImage(article);
+      const iconSvg = articleIconSvg(article, context);
       const initial = (title.match(/\p{L}/u) ?? ['?'])[0].toUpperCase();
-      return { title, href, newTab, image, initial, ariaTitle: String(urls.urlatext ?? '').trim() || title };
+      return { title, href, newTab, image, iconSvg, initial, ariaTitle: String(urls.urlatext ?? '').trim() || title };
     })
     .filter((item) => item.title && item.href !== '#');
 }
 
 export function renderQuickLinksGrid(context = {}) {
   const settings = context.settings ?? {};
-  const items = resolveGridItems(settings, context.articles, context.articleLink);
+  const items = resolveGridItems(settings, context.articles, context.articleLink, context);
   if (!items.length) return '';
+  const showIcons = isOn(settings.showIcons);
   const listTitle = String(settings.listTitle ?? '').trim();
   const titleMarkup = listTitle ? `<p class="mod-mj-quick-links-grid__title">${escapeHtml(listTitle)}</p>` : '';
   const cards = items.map((item) => {
     const externalAttr = item.newTab ? ' target="_blank" rel="noopener noreferrer"' : '';
-    const visual = item.image
-      ? `<img class="mod-mj-quick-links-grid__icon" src="${item.image.src}" alt="${escapeHtml(item.image.alt)}" loading="lazy">`
-      : `<span class="mod-mj-quick-links-grid__icon mod-mj-quick-links-grid__icon--initial" aria-hidden="true">${escapeHtml(item.initial)}</span>`;
+    let visual = '';
+    if (showIcons) {
+      if (item.iconSvg) {
+        visual = `<span class="mod-mj-quick-links-grid__icon mod-mj-quick-links-grid__icon--svg" aria-hidden="true">${item.iconSvg}</span>`;
+      } else if (item.image) {
+        visual = `<img class="mod-mj-quick-links-grid__icon" src="${item.image.src}" alt="${escapeHtml(item.image.alt)}" loading="lazy">`;
+      } else {
+        visual = `<span class="mod-mj-quick-links-grid__icon mod-mj-quick-links-grid__icon--initial" aria-hidden="true">${escapeHtml(item.initial)}</span>`;
+      }
+    }
     return `<li class="mod-mj-quick-links-grid__item">` +
       `<a class="mod-mj-quick-links-grid__link" href="${item.href}"${externalAttr} title="${escapeHtml(item.ariaTitle)}">` +
       `${visual}<span class="mod-mj-quick-links-grid__label">${escapeHtml(item.title)}</span>` +
@@ -205,11 +240,12 @@ export function renderQuickLinksGrid(context = {}) {
 
 const modMjQuickLinksGrid = {
   name: 'mod_mj_quick_links_grid',
-  settings: { categoryAlias: '', listTitle: '', orderBy: 'title' },
+  settings: { categoryAlias: '', listTitle: '', orderBy: 'title', showIcons: true },
   settingsSchema: [
     { name: 'categoryAlias', type: 'string', label: 'Alias da categoria dos links' },
     { name: 'listTitle', type: 'string', label: 'Título da grade (vazio oculta)' },
-    { name: 'orderBy', type: 'string', label: 'Ordem dos links (sem ordering no artigo)' }
+    { name: 'orderBy', type: 'string', label: 'Ordem dos links (sem ordering no artigo)' },
+    { name: 'showIcons', type: 'boolean', label: 'Mostrar ícones dos cartões' }
   ],
   render: renderQuickLinksGrid
 };

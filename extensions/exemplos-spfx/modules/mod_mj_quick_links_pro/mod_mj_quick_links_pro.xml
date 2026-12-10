@@ -21,5 +21,9 @@
       <option value="title">Título</option>
       <option value="publishUp">Data de publicação (mais recentes primeiro)</option>
     </field>
+    <field name="showIcons" type="radio" label="Mostrar ícones dos itens" default="1">
+      <option value="1">Sim</option>
+      <option value="0">Não</option>
+    </field>
   </fieldset></fields></config>
 </extension>

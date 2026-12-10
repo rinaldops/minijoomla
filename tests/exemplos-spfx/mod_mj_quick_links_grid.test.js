@@ -3,10 +3,20 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
-import modMjQuickLinksGrid, { introImage, resolveGridItems } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_grid/module.js';
+import modMjQuickLinksGrid, { introImage, resolveGridItems, articleIconSvg } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_grid/module.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
+
+/* Módulo falso do contrato de ícones da MiniJoomla 0.19.0 (frente C em
+ * paralelo): `context.icon(nome, { size })` devolve `<svg …>` para nomes da
+ * biblioteca e '' para desconhecidos — o módulo nunca monta SVG. */
+const ICON_LIBRARY = new Set(['link', 'share']);
+function fakeIcon(name, options = {}) {
+  if (!ICON_LIBRARY.has(String(name))) return '';
+  const size = Number(options.size) || 20;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16v16H4z"></path></svg>`;
+}
 
 function article(overrides = {}) {
   return {
@@ -168,6 +178,66 @@ export function runModMjQuickLinksGridTests() {
   assert.match(withArticleLink, /href="https:\/\/site\.invalid\/p\?x=1&amp;art=com-e-comercial"/);
   assert.ok(!withArticleLink.includes('&amp;amp;'), 'sem escape duplo do articleLink do host');
 
+  // 10c. Ícone do artigo (attribsJson.icon via context.icon, contrato 0.19.0):
+  // vence a imagem; wrapper aria-hidden; e não aparece nos outros cartões.
+  const iconed = modMjQuickLinksGrid.render({
+    settings: { ...modMjQuickLinksGrid.settings, categoryAlias: 'links' },
+    articles: [
+      article({ attribsJson: { icon: 'link', images: { image_intro: '/capa.jpg', image_intro_alt: 'Capa' } } }),
+      article({ id: 2, alias: 'sem-icone', title: 'Sem ícone', introtext: '<p><img src="/texto.jpg" alt="Do texto"></p>', attribsJson: {} })
+    ],
+    icon: fakeIcon
+  });
+  assert.match(iconed, /<span class="mod-mj-quick-links-grid__icon mod-mj-quick-links-grid__icon--svg" aria-hidden="true"><svg/, 'ícone do artigo via context.icon com wrapper decorativo');
+  assert.ok(!iconed.includes('/capa.jpg'), 'ícone do artigo vence a imagem de introdução');
+  assert.match(iconed, /<img class="mod-mj-quick-links-grid__icon" src="\/texto\.jpg"/, 'sem ícone no artigo mantém a imagem de introdução');
+
+  // 10d. context.icon ausente (host antigo) ⇒ sem SVG e sem erro, comportamento de antes.
+  const noHostIcon = modMjQuickLinksGrid.render({
+    settings: { ...modMjQuickLinksGrid.settings, categoryAlias: 'links' },
+    articles: [article({ attribsJson: { icon: 'link' } })]
+  });
+  assert.ok(!noHostIcon.includes('<svg'), 'sem context.icon não há SVG');
+  assert.match(noHostIcon, /mod-mj-quick-links-grid__icon--initial/, 'cai na inicial do título');
+
+  // 10e. Nome de ícone desconhecido (context.icon devolve '') cai na imagem/inicial.
+  const unknown = modMjQuickLinksGrid.render({
+    settings: { ...modMjQuickLinksGrid.settings, categoryAlias: 'links' },
+    articles: [article({ attribsJson: { icon: 'nao-existe' } })],
+    icon: fakeIcon
+  });
+  assert.ok(!unknown.includes('<svg'));
+  assert.match(unknown, /--initial/, 'nome desconhecido degenera na inicial');
+
+  // 10f. showIcons (radio 1/0, padrão 1): ligado mostra; desligado oculta TODO
+  // o visual (igualmente com o valor string de host antigo).
+  assert.equal(modMjQuickLinksGrid.settings.showIcons, true, 'mostrar ícones vem ligado por padrão');
+  const hidden = modMjQuickLinksGrid.render({
+    settings: { ...modMjQuickLinksGrid.settings, categoryAlias: 'links', showIcons: false },
+    articles: [article({ attribsJson: { icon: 'link', images: { image_intro: '/capa.jpg' } } })],
+    icon: fakeIcon
+  });
+  assert.ok(!hidden.includes('__icon'), 'showIcons=0 não emite ícone/imagem/inicial');
+  assert.match(hidden, /<span class="mod-mj-quick-links-grid__label">Portal exemplo<\/span>/, 'continua mostrando o rótulo');
+  const hiddenLegacy = modMjQuickLinksGrid.render({
+    settings: { ...modMjQuickLinksGrid.settings, categoryAlias: 'links', showIcons: '0' },
+    articles: [article()],
+    icon: fakeIcon
+  });
+  assert.ok(!hiddenLegacy.includes('__icon'), "showIcons='0' (host antigo) também oculta");
+  const shownLegacy = modMjQuickLinksGrid.render({
+    settings: { ...modMjQuickLinksGrid.settings, categoryAlias: 'links', showIcons: '1' },
+    articles: [article()],
+    icon: fakeIcon
+  });
+  assert.ok(shownLegacy.includes('__icon'), "showIcons='1' mostra");
+
+  // 10g. articleIconSvg: função pura do ícone do artigo (sem contexto ⇒ '').
+  assert.ok(articleIconSvg(article({ attribsJson: { icon: 'link' } }), { icon: fakeIcon }).includes('<svg'));
+  assert.equal(articleIconSvg(article({ attribsJson: { icon: 'link' } }), {}), '', 'sem context.icon ⇒ sem SVG');
+  assert.equal(articleIconSvg(article({ attribsJson: { icon: 'nao-existe' } }), { icon: fakeIcon }), '', 'nome fora da biblioteca ⇒ SVG vazio do host');
+  assert.equal(articleIconSvg(article({ attribsJson: {} }), { icon: fakeIcon }), '', 'artigo sem ícone configurado ⇒ nada');
+
   // 11. CSS: sem url(/@import/!important; seletores começam pela raiz.
   const css = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/media/mod_mj_quick_links_grid/css/quick-links-grid.css'), 'utf8');
   assert.ok(!css.includes('url(') && !css.includes('@import') && !css.includes('!important'));
@@ -176,7 +246,15 @@ export function runModMjQuickLinksGridTests() {
     if (match) assert.ok(match[1].startsWith('.mod-mj-quick-links-grid'), `seletor fora da raiz: ${match[1]}`);
   }
 
-  console.log('ok - mod_mj_quick_links_grid (XML, defaults, render com imagem/inicial, Link A/nova aba, javascript: bloqueada, escape, vazio, não publicados, ordenação, CSS)');
+  // 11b. CSS do tamanho uniforme: todos os cartões do tamanho do maior.
+  assert.match(css, /\.mod-mj-quick-links-grid__grid \{[^}]*grid-auto-rows: 1fr;/s, 'linhas da grade iguais ao maior cartão');
+  assert.match(css, /\.mod-mj-quick-links-grid__item \{[^}]*display: flex;/s, 'item flex estica o link');
+  assert.match(css, /\.mod-mj-quick-links-grid__link \{[^}]*flex: 1;/s, 'link preenche o cartão inteiro');
+  assert.match(css, /\.mod-mj-quick-links-grid__label \{[^}]*overflow-wrap: anywhere;/s, 'título longo quebra linha sem cortar');
+  assert.ok(!/white-space: nowrap|text-overflow/.test(css), 'nada corta o título');
+  assert.ok(!/^\s*--mod-|\{\s*--mod-|:\s*--mod-[\w-]+\s*;/m.test(css.replace(/var\([^)]*\)/g, '')), 'sem declaração de custom property no CSS');
+
+  console.log('ok - mod_mj_quick_links_grid (XML, defaults, render com imagem/inicial, Link A/nova aba, javascript: bloqueada, escape, vazio, não publicados, ordenação, ícone do artigo/host antigo, mostrar ícones, CSS uniforme)');
 }
 
 if (process.argv[1] && process.argv[1].endsWith('mod_mj_quick_links_grid.test.js')) {

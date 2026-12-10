@@ -5,14 +5,18 @@
  * ícone, título e resumo), `buttons` (pílulas com gradiente) e `list` (coluna
  * com borda realçada no hover) — mesmas opções/aparências do original.
  *
- * Dados: artigos PUBLICADOS da categoria `categoryAlias` (regra comum): rótulo
- * = título; destino = Link A (`attribsJson.urls.urla` por `safeUrl`) ou a rota
- * do artigo; nova aba quando `urls.targeta` pede nova janela ou destino externo.
- * Ícone do item (IconName Fluent no original) ⇒ imagem do artigo (mesma regra
- * do camap-v3-news-band): `attribsJson.images.image_intro` com conteúdo vence;
- * vazio, a primeira `<img>` do texto do artigo (introtext; senão fulltext);
- * sem imagem, a inicial do título em quadrado de destaque ("adaptada").
- * Descrição do card ⇒ resumo em texto puro do introtext.
+ * Tamanho uniforme (pedido do usuário): em TODOS os estilos os itens ficam do
+ * mesmo tamanho do maior — grade com colunas iguais + `grid-auto-rows: 1fr`
+ * no CSS (na Lista: mesma altura de linha e largura uniforme); título longo
+ * quebra linha dentro do item, sem cortar.
+ *
+ * Ícone do item ("mostrar ícones", pedido do usuário): o **ícone do artigo**
+ * (`attribsJson.icon`, SVG via `context.icon` do host — nunca montado aqui)
+ * vence; sem ícone no artigo, mantém o comportamento do portê: imagem do
+ * artigo (mesma regra do camap-v3-news-band) — `attribsJson.images.image_intro`
+ * com conteúdo vence; vazio, a primeira `<img>` do texto do artigo (introtext;
+ * senão fulltext); sem imagem, a inicial do título em quadrado de destaque
+ * ("adaptada"). Descrição do card ⇒ resumo em texto puro do introtext.
  * `description` do parâmetro é o texto introdutório da seção (como o campo do
  * web part original).
  *
@@ -146,6 +150,22 @@ export function introImage(article) {
   return src === '#' ? '' : { src, alt: firstNonBlank(data.image_intro_alt, embedded.imageAlt) };
 }
 
+/* Checkbox do painel (radio 1/0 ⇒ booleano); hosts antigos podem mandar string. */
+function isOn(value, defaultWhenMissing = true) {
+  if (value === undefined || value === null || value === '') return defaultWhenMissing;
+  return value === true || value === 1 || String(value) === '1';
+}
+
+/*
+ * Ícone do artigo (`attribsJson.icon`, contrato MiniJoomla 0.19.0): o SVG vem
+ * de `context.icon(nome, { size })` — seguro por construção (o host só aceita
+ * nomes da biblioteca); host antigo sem `context.icon` ou nome desconhecido ⇒
+ * '' (cai no comportamento anterior do portê: imagem/inicial).
+ */
+export function articleIconName(article) {
+  return String(parseJsonObject(article?.attribsJson).icon ?? '').trim();
+}
+
 /* Links resolvidos: rótulo, destino (Link A/rota), ícone (imagem/inicial), resumo. */
 export function resolveProItems(settings, articles, articleLink) {
   const alias = String(settings.categoryAlias ?? '').trim();
@@ -192,7 +212,7 @@ export function resolveProItems(settings, articles, articleLink) {
        * só URL válida. O valor escapa aqui UMA vez; `href` já vem escapado
        * de `safeUrl`/`articleLink` e não é reutilizado. */
       const tooltip = summary || acceptedUrl || title;
-      return { title, href, newTab, image, initial, summary, tooltip };
+      return { title, href, newTab, image, iconName: articleIconName(article), initial, summary, tooltip };
     })
     .filter((item) => item.title && item.href !== '#');
 }
@@ -202,14 +222,27 @@ export function renderQuickLinksPro(context = {}) {
   const items = resolveProItems(settings, context.articles, context.articleLink);
   if (!items.length) return '';
   const style = ['cards', 'buttons', 'list'].includes(settings.displayStyle) ? settings.displayStyle : 'cards';
+  const showIcons = isOn(settings.showIcons);
   const description = String(settings.description ?? '').trim();
   const descriptionMarkup = description ? `<p class="mod-mj-quick-links-pro__description">${escapeHtml(plainText(description))}</p>` : '';
+  /* Ícone do artigo via context.icon (tamanho acompanha o estilo: 40 nos
+   * cartões, 20 nas pílulas e 24 na lista — os mesmos do portê). */
+  const iconSizeForStyle = style === 'buttons' ? 20 : style === 'list' ? 24 : 40;
+  const svgOf = (item) => {
+    if (typeof context.icon !== 'function' || !item.iconName) return '';
+    return String(context.icon(item.iconName, { size: iconSizeForStyle }) ?? '');
+  };
+  const visualOf = (item) => {
+    if (!showIcons) return '';
+    const iconSvg = svgOf(item);
+    if (iconSvg) return `<span class="mod-mj-quick-links-pro__icon mod-mj-quick-links-pro__icon--svg" aria-hidden="true">${iconSvg}</span>`;
+    if (item.image) return `<img class="mod-mj-quick-links-pro__icon" src="${item.image.src}" alt="${escapeHtml(item.image.alt)}" loading="lazy">`;
+    return `<span class="mod-mj-quick-links-pro__icon mod-mj-quick-links-pro__icon--initial" aria-hidden="true">${escapeHtml(item.initial)}</span>`;
+  };
 
   const cards = items.map((item) => {
     const externalAttr = item.newTab ? ' target="_blank" rel="noopener noreferrer"' : '';
-    const visual = item.image
-      ? `<img class="mod-mj-quick-links-pro__icon" src="${item.image.src}" alt="${escapeHtml(item.image.alt)}" loading="lazy">`
-      : `<span class="mod-mj-quick-links-pro__icon mod-mj-quick-links-pro__icon--initial" aria-hidden="true">${escapeHtml(item.initial)}</span>`;
+    const visual = visualOf(item);
     const summaryMarkup = item.summary ? `<span class="mod-mj-quick-links-pro__summary">${escapeHtml(item.summary)}</span>` : '';
     if (style === 'buttons') {
       return `<li class="mod-mj-quick-links-pro__entry"><a class="mod-mj-quick-links-pro__button" href="${item.href}"${externalAttr} title="${escapeHtml(item.tooltip)}">${visual}<span class="mod-mj-quick-links-pro__text">${escapeHtml(item.title)}</span></a></li>`;
@@ -218,7 +251,7 @@ export function renderQuickLinksPro(context = {}) {
       return `<li class="mod-mj-quick-links-pro__entry"><a class="mod-mj-quick-links-pro__list-item" href="${item.href}"${externalAttr} title="${escapeHtml(item.tooltip)}">${visual}<span class="mod-mj-quick-links-pro__text">${escapeHtml(item.title)}</span></a></li>`;
     }
     return `<li class="mod-mj-quick-links-pro__entry"><a class="mod-mj-quick-links-pro__card" href="${item.href}"${externalAttr} title="${escapeHtml(item.tooltip)}">` +
-      `<span class="mod-mj-quick-links-pro__card-icon">${visual}</span>` +
+      (visual ? `<span class="mod-mj-quick-links-pro__card-icon">${visual}</span>` : '') +
       `<span class="mod-mj-quick-links-pro__card-content"><span class="mod-mj-quick-links-pro__card-title">${escapeHtml(item.title)}</span>${summaryMarkup}</span>` +
       `</a></li>`;
   }).join('');
@@ -229,12 +262,13 @@ export function renderQuickLinksPro(context = {}) {
 
 const modMjQuickLinksPro = {
   name: 'mod_mj_quick_links_pro',
-  settings: { categoryAlias: '', description: '', displayStyle: 'cards', orderBy: 'title' },
+  settings: { categoryAlias: '', description: '', displayStyle: 'cards', orderBy: 'title', showIcons: true },
   settingsSchema: [
     { name: 'categoryAlias', type: 'string', label: 'Alias da categoria dos links' },
     { name: 'description', type: 'string', label: 'Texto introdutório da seção (vazio oculta)' },
     { name: 'displayStyle', type: 'string', label: 'Estilo de exibição' },
-    { name: 'orderBy', type: 'string', label: 'Ordem dos links (sem ordering no artigo)' }
+    { name: 'orderBy', type: 'string', label: 'Ordem dos links (sem ordering no artigo)' },
+    { name: 'showIcons', type: 'boolean', label: 'Mostrar ícones dos itens' }
   ],
   render: renderQuickLinksPro
 };

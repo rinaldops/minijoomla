@@ -16,15 +16,19 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  /* Todos os cartões do tamanho do maior: linhas iguais + item/link esticados. */
+  grid-auto-rows: 1fr;
   gap: 10px;
   justify-content: center;
 }
 
 .mod-mj-quick-links-grid__item {
   margin: 0;
+  display: flex;
 }
 
 .mod-mj-quick-links-grid__link {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -66,4 +70,16 @@
 .mod-mj-quick-links-grid__label {
   font-size: 14px;
   color: var(--mj-ink, #1f2933);
+  /* Título longo quebra linha dentro do cartão, sem cortar. */
+  overflow-wrap: anywhere;
+}
+
+.mod-mj-quick-links-grid__icon--svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mod-mj-quick-links-grid__icon--svg svg {
+  display: block;
 }

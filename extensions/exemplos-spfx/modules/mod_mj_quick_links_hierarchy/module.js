@@ -9,7 +9,10 @@
  *
  * Nós recolhíveis com `<details>/<summary>` nativo (estado inicial como o
  * original: recolhido, configurável) — sem JS de estado. O `bind` liga os
- * botões "Expandir tudo"/"Recolher tudo" por instância.
+ * botões "Expandir tudo"/"Recolher tudo" por instância. "Somente último
+ * nível" (`leavesOnly`, pedido do usuário) mostra só os artigos das
+ * categorias folha; as cores dos botões vêm inline por instância
+ * (`style="--mod-toggle-…"` na raiz, só quando preenchidas).
  *
  * O CRUD na página (painel de configuração do original: adicionar/editar/
  * excluir/reordenar, ativo/inativo, ícones, lista) ⇒ "edição pelo painel" do
@@ -106,6 +109,11 @@ export function sortArticles(list, orderBy) {
  * Árvore pura: categorias filhas de `rootId` como nós (recursivas), artigos de
  * cada categoria como links. Nó sem artigos (nem próprios nem de descendentes)
  * é descartado — não publica pasta vazia.
+ *
+ * "Somente último nível" (`leavesOnly`, pedido do usuário): quando ligado, só
+ * os artigos das categorias folha (sem subcategorias) aparecem; artigos de
+ * categorias intermediárias ficam ocultos, mas a estrutura de categorias até
+ * as folhas continua visível para navegação. A contagem segue o que é exibido.
  */
 export function buildTree({ settings, categories = [], articles = [], articleLink }) {
   const rootAlias = String(settings.categoryAlias ?? '').trim().toLowerCase();
@@ -114,6 +122,7 @@ export function buildTree({ settings, categories = [], articles = [], articleLin
   const root = cats.find((category) => String(category.alias ?? '').toLowerCase() === rootAlias) ?? null;
   const rootId = root ? String(root.id) : '';
   const orderBy = String(settings.orderBy ?? 'title');
+  const onlyLeaves = settings.leavesOnly === true || settings.leavesOnly === 1 || String(settings.leavesOnly) === '1';
   const published = (Array.isArray(articles) ? articles : []).filter(isPublished);
   const byParent = new Map();
   for (const category of cats) {
@@ -127,32 +136,65 @@ export function buildTree({ settings, categories = [], articles = [], articleLin
    * por título vira a ordem principal (como declarado no inventário). */
   const byNodeTitle = (left, right) => String(left?.title ?? '').localeCompare(String(right?.title ?? ''), 'pt-BR');
   for (const siblings of byParent.values()) siblings.sort((left, right) => byNodeTitle(left, right));
-  const linkCount = (categoryId) => published.filter((article) => matchesCategory(article, categoryId)).length;
+
+  const articleList = (categoryId) => sortArticles(published.filter((article) => matchesCategory(article, categoryId)), orderBy)
+    .map((article) => {
+      const title = String(article.title ?? '').trim();
+      const resolved = articleHref(article, articleLink);
+      return { title, href: resolved.href, newTab: resolved.newTab, alias: article.alias };
+    })
+    .filter((link) => link.title && link.href !== '#');
 
   function nodeOf(category) {
     const id = String(category.id);
-    const children = (byParent.get(id) ?? [])
+    const childCategories = byParent.get(id) ?? [];
+    const leaf = childCategories.length === 0;
+    const children = childCategories
       .map(nodeOf)
       .filter((child) => child.links.length || child.nodes.length);
-    const links = sortArticles(published.filter((article) => matchesCategory(article, id)), orderBy)
-      .map((article) => {
-        const title = String(article.title ?? '').trim();
-        const resolved = articleHref(article, articleLink);
-        return { title, href: resolved.href, newTab: resolved.newTab, alias: article.alias };
-      })
-      .filter((link) => link.title && link.href !== '#');
+    const links = !onlyLeaves || leaf ? articleList(id) : [];
     return {
-      id, title: String(category.title ?? '').trim(), links, nodes: children,
+      id, title: String(category.title ?? '').trim(), leaf, links, nodes: children,
       count: links.length + children.reduce((total, child) => total + child.count, 0)
     };
   }
 
   if (!root) return { root: null, nodes: [] };
   const nodes = (byParent.get(rootId) ?? []).map(nodeOf).filter((node) => node.links.length || node.nodes.length);
-  const directRootLinks = sortArticles(published.filter((article) => matchesCategory(article, root.id)), orderBy)
-    .map((article) => ({ title: String(article.title ?? '').trim(), ...articleHref(article, articleLink), alias: article.alias }))
-    .filter((link) => link.title && link.href !== '#');
+  const rootLeaf = (byParent.get(rootId) ?? []).length === 0;
+  const directRootLinks = !onlyLeaves || rootLeaf ? articleList(String(root.id)) : [];
   return { root: { id: String(root.id), title: String(root.title ?? '').trim(), count: nodes.reduce((total, node) => total + node.count, 0) + directRootLinks.length }, nodes, rootLinks: directRootLinks };
+}
+
+/* ---- cores dos botões: #rgb | #rrggbb | rgb() | rgba(); inválida ⇒ '' ---- */
+function safeColor(value) {
+  const color = String(value ?? '').trim().toLowerCase();
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(color)) return color;
+  const fn = /^rgba?\(\s*([0-9]{1,3})\s*,\s*([0-9]{1,3})\s*,\s*([0-9]{1,3})\s*(?:,\s*(0|0?\.[0-9]+|1(?:\.0+)?)\s*)?\)$/i.exec(color);
+  if (!fn) return '';
+  const parts = [Number(fn[1]), Number(fn[2]), Number(fn[3])];
+  if (parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return '';
+  const alpha = fn[4] === undefined ? 1 : Number(fn[4]);
+  if (!(alpha >= 0 && alpha <= 1)) return '';
+  return fn[4] === undefined ? `rgb(${parts.join(', ')})` : `rgba(${parts.join(', ')}, ${alpha})`;
+}
+
+/*
+ * Cores dos botões "Expandir tudo"/"Recolher tudo" (pedido do usuário) por
+ * instância: cada custom property SÓ quando preenchida, inline na raiz
+ * (`style="--mod-…"`); o CSS lê com `var(--mod-…, padrão)`. Vazio = padrão.
+ */
+export function resolveButtonTokens(settings) {
+  const tokens = [];
+  const push = (property, value) => {
+    const color = safeColor(value);
+    if (color) tokens.push(`${property}: ${color}`);
+  };
+  push('--mod-toggle-bg', settings.buttonBackgroundColor);
+  push('--mod-toggle-fg', settings.buttonTextColor);
+  push('--mod-toggle-hover-bg', settings.buttonHoverBackgroundColor);
+  push('--mod-toggle-hover-fg', settings.buttonHoverTextColor);
+  return tokens;
 }
 
 export function renderQuickLinksHierarchy(context = {}) {
@@ -190,7 +232,9 @@ export function renderQuickLinksHierarchy(context = {}) {
     }).join('')}</ul>`
     : '';
   const rootCountMarkup = showCount ? `<span class="mod-mj-quick-links-hierarchy__count">${root.count}</span>` : '';
-  return `<div class="mod-mj-quick-links-hierarchy" data-mj-module="mod_mj_quick_links_hierarchy">` +
+  const tokens = resolveButtonTokens(settings);
+  const rootStyle = tokens.length ? ` style="${tokens.join('; ')}"` : '';
+  return `<div class="mod-mj-quick-links-hierarchy" data-mj-module="mod_mj_quick_links_hierarchy"${rootStyle}>` +
     `<div class="mod-mj-quick-links-hierarchy__wrapper">` +
     `<div class="mod-mj-quick-links-hierarchy__toolbar">` +
     `<button type="button" class="mod-mj-quick-links-hierarchy__toggle" data-mj-hierarchy-action="expand">Expandir tudo</button>` +
@@ -228,12 +272,21 @@ export function bindQuickLinksHierarchy(root, context = {}) {
 
 const modMjQuickLinksHierarchy = {
   name: 'mod_mj_quick_links_hierarchy',
-  settings: { categoryAlias: '', orderBy: 'title', showCount: false, startExpanded: false },
+  settings: {
+    categoryAlias: '', orderBy: 'title', showCount: false, startExpanded: false,
+    leavesOnly: false,
+    buttonBackgroundColor: '', buttonTextColor: '', buttonHoverBackgroundColor: '', buttonHoverTextColor: ''
+  },
   settingsSchema: [
     { name: 'categoryAlias', type: 'string', label: 'Alias da categoria raiz' },
     { name: 'orderBy', type: 'string', label: 'Ordem dos links (sem ordering no artigo)' },
     { name: 'showCount', type: 'boolean', label: 'Mostrar contagem de links no resumo do nó' },
-    { name: 'startExpanded', type: 'boolean', label: 'Abrir a árvore expandida' }
+    { name: 'startExpanded', type: 'boolean', label: 'Abrir a árvore expandida' },
+    { name: 'leavesOnly', type: 'boolean', label: 'Somente último nível' },
+    { name: 'buttonBackgroundColor', type: 'string', label: 'Cor de fundo dos botões (vazio usa o padrão)' },
+    { name: 'buttonTextColor', type: 'string', label: 'Cor do texto dos botões (vazio usa o padrão)' },
+    { name: 'buttonHoverBackgroundColor', type: 'string', label: 'Cor de fundo dos botões no hover (vazio usa o padrão)' },
+    { name: 'buttonHoverTextColor', type: 'string', label: 'Cor do texto dos botões no hover (vazio usa o padrão)' }
   ],
   render: renderQuickLinksHierarchy,
   bind: bindQuickLinksHierarchy

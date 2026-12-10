@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
-import modMjQuickLinksHierarchy, { buildTree, articleHref, bindQuickLinksHierarchy } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_hierarchy/module.js';
+import modMjQuickLinksHierarchy, { buildTree, articleHref, bindQuickLinksHierarchy, resolveButtonTokens } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_hierarchy/module.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
@@ -197,7 +197,81 @@ export function runModMjQuickLinksHierarchyTests() {
     if (match) assert.ok(match[1].startsWith('.mod-mj-quick-links-hierarchy'), `seletor fora da raiz: ${match[1]}`);
   }
 
-  console.log('ok - mod_mj_quick_links_hierarchy (XML, defaults, árvore categorias/artigos, details recolhido, expandir/recolher no bind, Link A, javascript: bloqueada, escape, vazios, ordenação, CSS)');
+  // 13b. "Somente último nível" (radio 1/0, padrão 0) numa árvore de 3 níveis:
+  // raiz (1) > Sistemas (2, intermediária) > SIG via nó próprio; RH folha.
+  const DEEP_CATEGORIES = [
+    { id: 1, title: 'Links institucionais', alias: 'institucional', parentId: null, count: 0 },
+    { id: 2, title: 'Sistemas', alias: 'sistemas', parentId: 1, count: 0 },
+    { id: 3, title: 'SIG', alias: 'sig', parentId: 2, count: 0 },
+    { id: 4, title: 'RH', alias: 'rh', parentId: 1, count: 0 }
+  ];
+  const DEEP_ARTICLES = [
+    article({ id: 20, alias: 'portal-intermediaria', title: 'Portal da intermediária', categoryId: 2 }),
+    article({ id: 21, alias: 'sig-web', title: 'SIG Web', categoryId: 3 }),
+    article({ id: 22, alias: 'folha', title: 'Folha', categoryId: 4 }),
+    article({ id: 23, alias: 'artigo-raiz', title: 'Artigo da raiz', categoryId: 1 })
+  ];
+  assert.equal(modMjQuickLinksHierarchy.settings.leavesOnly, false, 'somente último nível desligado por padrão');
+  const deep = buildTree({ settings: settings({ showCount: '1' }), categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES });
+  assert.deepEqual(deep.nodes.find((node) => node.title === 'Sistemas').links.map((link) => link.title), ['Portal da intermediária'], 'sem leavesOnly mostra artigos da intermediária');
+  assert.match(modMjQuickLinksHierarchy.render({ settings: settings(), categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES }), /Portal da intermediária/);
+
+  const leaves = buildTree({ settings: settings({ showCount: '1', leavesOnly: '1' }), categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES });
+  const sistemasNode = leaves.nodes.find((node) => node.title === 'Sistemas');
+  assert.equal(sistemasNode.links.length, 0, 'artigos da intermediária não aparecem');
+  assert.equal(sistemasNode.nodes.length, 1, 'estrutura de navegação até a folha continua');
+  assert.equal(sistemasNode.nodes[0].leaf, true, 'SIG é folha');
+  assert.deepEqual(sistemasNode.nodes[0].links.map((link) => link.title), ['SIG Web'], 'artigos da folha aparecem');
+  assert.equal(leaves.rootLinks.length, 0, 'artigos da categoria raiz (não folha) também não aparecem');
+  assert.equal(leaves.root.count, 2, 'contagem considera apenas as folhas (SIG Web + Folha)');
+  const leavesHtml = modMjQuickLinksHierarchy.render({ settings: settings({ leavesOnly: '1', showCount: '1' }), categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES });
+  assert.ok(!leavesHtml.includes('Portal da intermediária'), 'render esconde artigos da intermediária');
+  assert.ok(!leavesHtml.includes('Artigo da raiz'), 'render esconde artigos da raiz');
+  assert.match(leavesHtml, /SIG Web/, 'render mostra os artigos das folhas');
+  assert.match(leavesHtml, /Sistemas/, 'render mantém a categoria intermediária resumida');
+  assert.match(leavesHtml, /mod-mj-quick-links-hierarchy__count">2</, 'contagem da raiz conta só as folhas');
+  const leavesBoolean = buildTree({ settings: settings({ leavesOnly: true }), categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES });
+  assert.equal(leavesBoolean.nodes.find((node) => node.title === 'Sistemas').links.length, 0, 'leavesOnly aceita booleano do host');
+
+  // 13c. Raiz sem subcategorias é folha: com leavesOnly, os artigos dela aparecem.
+  const rootIsLeaf = buildTree({ settings: settings({ leavesOnly: '1' }), categories: [CATEGORIES[0]], articles: [article({ id: 30, alias: 'unico', title: 'Único', categoryId: 1 })] });
+  assert.deepEqual(rootIsLeaf.rootLinks.map((link) => link.title), ['Único'], 'raiz sem filhos conta como folha');
+
+  // 13d. Cores dos botões: inline só quando preenchidas; inválidas caem no padrão.
+  assert.deepEqual(resolveButtonTokens({}), [], 'sem cores ⇒ nenhum token inline');
+  assert.deepEqual(resolveButtonTokens({
+    buttonBackgroundColor: '#ff0000', buttonTextColor: '#00ff00',
+    buttonHoverBackgroundColor: '#0000ff', buttonHoverTextColor: '#123456'
+  }), [
+    '--mod-toggle-bg: #ff0000', '--mod-toggle-fg: #00ff00',
+    '--mod-toggle-hover-bg: #0000ff', '--mod-toggle-hover-fg: #123456'
+  ], 'as 4 cores viram custom properties inline');
+  const invalidTokens = resolveButtonTokens({
+    buttonTextColor: '#abc', buttonHoverTextColor: '#abcd'
+  });
+  assert.deepEqual(invalidTokens, ['--mod-toggle-fg: #abc'], 'nenhum token em branco/inválido passa');
+  assert.deepEqual(resolveButtonTokens({
+    buttonBackgroundColor: '#ff0000', buttonTextColor: 'red',
+    buttonHoverBackgroundColor: 'url(x)', buttonHoverTextColor: '#abcd'
+  }), ['--mod-toggle-bg: #ff0000'], 'cor inválida não vira token');
+  const colored = modMjQuickLinksHierarchy.render({
+    settings: settings({ buttonBackgroundColor: '#ff0000', buttonHoverTextColor: '#123456' }),
+    categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES
+  });
+  const coloredStyle = (colored.match(/style="([^"]*)"/) ?? [])[1] ?? '';
+  assert.equal(coloredStyle, '--mod-toggle-bg: #ff0000; --mod-toggle-hover-fg: #123456', 'tokens inline na raiz, só os preenchidos');
+  const plainHtml = modMjQuickLinksHierarchy.render({ settings: settings(), categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES });
+  assert.ok(!/style="/.test(plainHtml), 'sem cores não emite style inline');
+
+  // 13e. CSS dos botões lê as custom properties com padrão; sem declaração de
+  // custom property no arquivo.
+  assert.match(css, /\.mod-mj-quick-links-hierarchy__toggle \{[^}]*background-color: var\(--mod-toggle-bg, var\(--mj-surface, #ffffff\)\);/s, 'fundo do botão via --mod-toggle-bg');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy__toggle \{[^}]*color: var\(--mod-toggle-fg, var\(--mj-ink, #1f2933\)\);/s, 'texto do botão via --mod-toggle-fg');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy__toggle:hover \{[^}]*background-color: var\(--mod-toggle-hover-bg, var\(--mj-surface, #ffffff\)\);/s, 'fundo do hover via --mod-toggle-hover-bg');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy__toggle:hover \{[^}]*color: var\(--mod-toggle-hover-fg, var\(--mj-accent, #0b6e4f\)\);/s, 'texto do hover via --mod-toggle-hover-fg');
+  assert.ok(!/^\s*--mod-|\{\s*--mod-|:\s*--mod-[\w-]+\s*;/m.test(css.replace(/var\([^)]*\)/g, '')), 'sem declaração de custom property no CSS');
+
+  console.log('ok - mod_mj_quick_links_hierarchy (XML, defaults, árvore categorias/artigos, details recolhido, expandir/recolher no bind, Link A, javascript: bloqueada, escape, vazios, ordenação, somente último nível 3 níveis, cores inline, CSS)');
 }
 
 if (process.argv[1] && process.argv[1].endsWith('mod_mj_quick_links_hierarchy.test.js')) {

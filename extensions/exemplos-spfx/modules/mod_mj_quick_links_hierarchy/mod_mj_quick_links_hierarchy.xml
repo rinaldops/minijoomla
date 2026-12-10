@@ -23,5 +23,13 @@
       <option value="1">Sim</option>
       <option value="0">Não</option>
     </field>
+    <field name="leavesOnly" type="radio" label="Somente último nível" default="0">
+      <option value="1">Sim</option>
+      <option value="0">Não</option>
+    </field>
+    <field name="buttonBackgroundColor" type="color" label="Cor de fundo dos botões (vazio usa o padrão)" default="" />
+    <field name="buttonTextColor" type="color" label="Cor do texto dos botões (vazio usa o padrão)" default="" />
+    <field name="buttonHoverBackgroundColor" type="color" label="Cor de fundo dos botões no hover (vazio usa o padrão)" default="" />
+    <field name="buttonHoverTextColor" type="color" label="Cor do texto dos botões no hover (vazio usa o padrão)" default="" />
   </fieldset></fields></config>
 </extension>

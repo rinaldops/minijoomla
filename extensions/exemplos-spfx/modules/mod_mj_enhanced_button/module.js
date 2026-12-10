@@ -2,8 +2,10 @@
  * mod_mj_enhanced_button — portê do exemplo SPFx `react-enhanced-button`.
  *
  * Botão único configurável: rótulo, link (https:, caminho relativo ou #hash —
- * sempre por `safeUrl`), comportamento do link, alinhamento, raio, dimensões e
- * três campos de CSS LIVRE filtrados por ALLOWLIST antes de virar markup:
+ * sempre por `safeUrl`), comportamento do link, alinhamento, raio, dimensões,
+ * ícone opcional ao lado/acima/abaixo do texto (SVG via `context.icon`, como
+ * os botões nativos do SharePoint) e três campos de CSS LIVRE filtrados por
+ * ALLOWLIST antes de virar markup:
  *
  *  - `buttonStyles`/`containerStyles` ⇒ `style` inline (só declarações aprovadas);
  *  - `buttonOnHoverStyles` ⇒ um único `<style>` escopado por id determinístico
@@ -56,6 +58,14 @@ const ALLOWED_PROPERTIES = new Set([
 
 const BAD_VALUE = /url\(|expression\(|\\|\/\*|<|>|@|!important|javascript:|behavior/i;
 
+function clampInt(value, fallback, min, max) {
+  const number = typeof value === 'number' ? value : Number.parseInt(String(value ?? '').trim(), 10);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(number)));
+}
+
+const ICON_POSITIONS = ['left', 'right', 'top', 'bottom'];
+
 /* Analisa `propriedade: valor; ...` e devolve só as declarações aprovadas. */
 export function filterDeclarations(cssText) {
   const approved = [];
@@ -95,10 +105,28 @@ function safeMetric(value) {
   return SAFE_LENGTH.test(metric) ? metric : '';
 }
 
+/*
+ * Ícone opcional (`type="icon"`, contrato MiniJoomla 0.19.0): o SVG vem
+ * SEMPRE de `context.icon(nome, { size })` — seguro por construção (só nomes
+ * da biblioteca do host), nunca montado aqui. Host antigo sem `context.icon`
+ * ou nome desconhecido ⇒ sem ícone (markup igual ao botão sem ícone).
+ * `iconPosition`: esquerda/direita/acima/abaixo (como os botões nativos do
+ * SharePoint); o texto do botão continua sendo o nome acessível — o ícone é
+ * decorativo (`aria-hidden` no wrapper e no SVG do host).
+ */
+export function resolveIconSettings(context, settings) {
+  const position = ICON_POSITIONS.includes(settings.iconPosition) ? settings.iconPosition : 'left';
+  const size = clampInt(settings.iconSize, 20, 8, 64);
+  const name = String(settings.icon ?? '').trim();
+  const svg = name && typeof context.icon === 'function' ? String(context.icon(name, { size }) ?? '') : '';
+  return { position, size, name, svg };
+}
+
 export function renderEnhancedButton(context = {}) {
   const settings = context.settings ?? {};
   const label = String(settings.label ?? '').trim();
   if (!label) return '';
+  const icon = resolveIconSettings(context, settings);
   const link = String(settings.link ?? '').trim();
   const href = link ? safeUrl(link) : '';
   const linkBehaviour = ['_self', '_blank'].includes(settings.linkBehaviour) ? settings.linkBehaviour : '_blank';
@@ -117,15 +145,24 @@ export function renderEnhancedButton(context = {}) {
   if (height) buttonDeclarations.push(`height: ${height}`);
 
   const hash = instanceHash(JSON.stringify([
-    alignment, borderRadius, width, height, containerApproved, buttonApproved, hoverApproved, label, href
+    alignment, borderRadius, width, height, icon.position, icon.size, icon.svg, containerApproved, buttonApproved, hoverApproved, label, href
   ]));
   const hoverStyle = hoverApproved.length
     ? `<style>.mod-mj-enhanced-button[data-mj-btn="${hash}"] .mod-mj-enhanced-button__link:hover{${hoverApproved.join('; ')}}</style>`
     : '';
 
+  /* Com ícone, o rótulo ganha um span próprio (o gap do flex separa os dois);
+   * sem ícone o markup é exatamente o de antes (só o texto no <a>). */
+  const iconMarkup = icon.svg ? `<span class="mod-mj-enhanced-button__icon" aria-hidden="true">${icon.svg}</span>` : '';
+  const labelMarkup = icon.svg ? `<span class="mod-mj-enhanced-button__label">${escapeHtml(label)}</span>` : escapeHtml(label);
+  const content = icon.svg && (icon.position === 'right' || icon.position === 'bottom')
+    ? labelMarkup + iconMarkup
+    : iconMarkup + labelMarkup;
+  const rootClass = icon.svg ? `mod-mj-enhanced-button mod-mj-enhanced-button--icon-${icon.position}` : 'mod-mj-enhanced-button';
+
   return `${hoverStyle}` +
-    `<div class="mod-mj-enhanced-button" data-mj-module="mod_mj_enhanced_button" data-mj-btn="${hash}"${styleAttribute(containerDeclarations.concat(containerApproved))}>` +
-    `<a class="mod-mj-enhanced-button__link" href="${href || '#'}" target="${escapeHtml(linkBehaviour)}" rel="noopener noreferrer"${styleAttribute(buttonDeclarations.concat(buttonApproved))}>${escapeHtml(label)}</a>` +
+    `<div class="${rootClass}" data-mj-module="mod_mj_enhanced_button" data-mj-btn="${hash}"${styleAttribute(containerDeclarations.concat(containerApproved))}>` +
+    `<a class="mod-mj-enhanced-button__link" href="${href || '#'}" target="${escapeHtml(linkBehaviour)}" rel="noopener noreferrer"${styleAttribute(buttonDeclarations.concat(buttonApproved))}>${content}</a>` +
     `</div>`;
 }
 
@@ -134,6 +171,7 @@ const modMjEnhancedButton = {
   settings: {
     label: '', link: '', linkBehaviour: '_blank',
     buttonAlignment: 'flex-start', borderRadius: '4px', width: '', height: '',
+    icon: '', iconPosition: 'left', iconSize: 20,
     containerStyles: '', buttonStyles: '', buttonOnHoverStyles: ''
   },
   settingsSchema: [
@@ -144,6 +182,9 @@ const modMjEnhancedButton = {
     { name: 'borderRadius', type: 'string', label: 'Raio da borda' },
     { name: 'width', type: 'string', label: 'Largura (px, %, em ou rem; vazio usa auto)' },
     { name: 'height', type: 'string', label: 'Altura (px, %, em ou rem; vazio usa auto)' },
+    { name: 'icon', type: 'string', label: 'Ícone do botão (vazio não mostra ícone)' },
+    { name: 'iconPosition', type: 'string', label: 'Posição do ícone em relação ao texto' },
+    { name: 'iconSize', type: 'number', label: 'Tamanho do ícone em px (8 a 64)' },
     { name: 'containerStyles', type: 'string', label: 'Estilos do container (CSS livre filtrado por allowlist)' },
     { name: 'buttonStyles', type: 'string', label: 'Estilos do botão (CSS livre filtrado por allowlist)' },
     { name: 'buttonOnHoverStyles', type: 'string', label: 'Estilos do botão no hover (CSS livre filtrado por allowlist)' }

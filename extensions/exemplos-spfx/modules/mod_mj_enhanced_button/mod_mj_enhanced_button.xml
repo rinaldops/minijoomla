@@ -29,6 +29,14 @@
     </field>
     <field name="width" type="text" label="Largura (px, %, em ou rem; vazio usa auto)" default="" />
     <field name="height" type="text" label="Altura (px, %, em ou rem; vazio usa auto)" default="" />
+    <field name="icon" type="icon" label="Ícone do botão (vazio não mostra ícone)" default="" />
+    <field name="iconPosition" type="list" label="Posição do ícone em relação ao texto" default="left">
+      <option value="left">À esquerda</option>
+      <option value="right">À direita</option>
+      <option value="top">Acima</option>
+      <option value="bottom">Abaixo</option>
+    </field>
+    <field name="iconSize" type="number" label="Tamanho do ícone em px (8 a 64)" default="20" min="8" max="64" />
     <field name="containerStyles" type="textarea" label="Estilos do container (CSS livre filtrado por allowlist)" default="" />
     <field name="buttonStyles" type="textarea" label="Estilos do botão (CSS livre filtrado por allowlist)" default="" />
     <field name="buttonOnHoverStyles" type="textarea" label="Estilos do botão no hover (CSS livre filtrado por allowlist)" default="" />

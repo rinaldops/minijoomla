@@ -3,10 +3,20 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
-import modMjQuickLinksPro, { resolveProItems, introImage } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_pro/module.js';
+import modMjQuickLinksPro, { resolveProItems, introImage, articleIconName } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_pro/module.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
+
+/* Módulo falso do contrato de ícones da MiniJoomla 0.19.0 (frente C em
+ * paralelo): `context.icon(nome, { size })` devolve `<svg …>` para nomes da
+ * biblioteca e '' para desconhecidos — o módulo nunca monta SVG. */
+const ICON_LIBRARY = new Set(['link', 'share']);
+function fakeIcon(name, options = {}) {
+  if (!ICON_LIBRARY.has(String(name))) return '';
+  const size = Number(options.size) || 20;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16v16H4z"></path></svg>`;
+}
 
 function article(overrides = {}) {
   return {
@@ -162,7 +172,72 @@ export function runModMjQuickLinksProTests() {
     if (match) assert.ok(match[1].startsWith('.mod-mj-quick-links-pro'), `seletor fora da raiz: ${match[1]}`);
   }
 
-  console.log('ok - mod_mj_quick_links_pro (XML, defaults, 3 estilos + fallback, description, Link A/nova aba, javascript: bloqueada, escape, vazio, ordenação, CSS)');
+  // 13b. CSS do tamanho uniforme nos 3 estilos: itens do mesmo tamanho do maior.
+  assert.match(css, /\.mod-mj-quick-links-pro__grid--cards \{[^}]*grid-auto-rows: 1fr;/s, 'cartões: linhas iguais ao mais alto');
+  assert.match(css, /\.mod-mj-quick-links-pro__grid--buttons \{[^}]*grid-template-columns: repeat\(auto-fill, minmax\(170px, 1fr\)\);[^}]*grid-auto-rows: 1fr;/s, 'pílulas: colunas e linhas iguais');
+  assert.match(css, /\.mod-mj-quick-links-pro__grid--list \{[^}]*grid-auto-rows: 1fr;/s, 'lista: mesma altura de linha');
+  assert.match(css, /\.mod-mj-quick-links-pro__entry \{[^}]*display: flex;/s, '<li> flex em todos os estilos');
+  assert.match(css, /\.mod-mj-quick-links-pro__card \{[^}]*flex: 1;/s, 'cartão estica');
+  assert.match(css, /\.mod-mj-quick-links-pro__button \{[^}]*flex: 1;/s, 'pílula estica');
+  assert.match(css, /\.mod-mj-quick-links-pro__list-item \{[^}]*flex: 1;/s, 'linha da lista estica (largura uniforme)');
+  assert.ok(!/white-space: nowrap|text-overflow/.test(css), 'título/resumo sem corte');
+  assert.match(css, /\.mod-mj-quick-links-pro__card-title \{[^}]*overflow-wrap: anywhere;/s, 'título do cartão quebra linha');
+  assert.match(css, /\.mod-mj-quick-links-pro__text \{[^}]*overflow-wrap: anywhere;/s, 'texto da pílula quebra linha');
+  assert.ok(!/^\s*--mod-|\{\s*--mod-|:\s*--mod-[\w-]+\s*;/m.test(css.replace(/var\([^)]*\)/g, '')), 'sem declaração de custom property no CSS');
+
+  // 13c. Ícone do artigo (attribsJson.icon via context.icon) nos 3 estilos,
+  // com o tamanho de cada estilo (40 cartões / 20 pílulas / 24 lista).
+  const iconedArticle = article({ attribsJson: { icon: 'link', images: { image_intro: '/capa.jpg', image_intro_alt: 'Capa' } } });
+  for (const [style, size] of [['cards', 40], ['buttons', 20], ['list', 24]]) {
+    const seenSizes = [];
+    const html = modMjQuickLinksPro.render({
+      settings: settings({ displayStyle: style }),
+      articles: [iconedArticle],
+      icon: (name, options) => { seenSizes.push(options?.size); return fakeIcon(name, options); }
+    });
+    assert.match(html, /<span class="mod-mj-quick-links-pro__icon mod-mj-quick-links-pro__icon--svg" aria-hidden="true"><svg/, `estilo ${style} usa o ícone do artigo`);
+    assert.deepEqual(seenSizes, [size], `estilo ${style} pede o ícone no tamanho ${size}px`);
+    assert.ok(!html.includes('/capa.jpg'), `estilo ${style}: ícone do artigo vence a imagem`);
+  }
+
+  // 13d. context.icon ausente (host antigo) ⇒ sem SVG e sem erro, comportamento de antes.
+  const noHostIcon = modMjQuickLinksPro.render({ settings: settings(), articles: [iconedArticle] });
+  assert.ok(!noHostIcon.includes('<svg'));
+  assert.match(noHostIcon, /<img class="mod-mj-quick-links-pro__icon" src="\/capa\.jpg"/, 'cai na imagem de introdução');
+
+  // 13e. Ícone desconhecido cai na imagem/inicial.
+  const unknownIcon = modMjQuickLinksPro.render({ settings: settings(), articles: [article({ attribsJson: { icon: 'nao-existe' } })], icon: fakeIcon });
+  assert.ok(!unknownIcon.includes('<svg'));
+  assert.match(unknownIcon, /--initial/, 'nome fora da biblioteca degenera na inicial');
+
+  // 13f. showIcons (radio 1/0, padrão 1): desligado oculta TODO o visual em
+  // todos os estilos (inclusive o wrapper do ícone do cartão).
+  assert.equal(modMjQuickLinksPro.settings.showIcons, true, 'mostrar ícones ligado por padrão');
+  for (const style of ['cards', 'buttons', 'list']) {
+    const hidden = modMjQuickLinksPro.render({
+      settings: settings({ displayStyle: style, showIcons: false }),
+      articles: [iconedArticle], icon: fakeIcon
+    });
+    assert.ok(!hidden.includes('__icon'), `estilo ${style} sem visual`);
+    assert.ok(!hidden.includes('card-icon'), `estilo ${style} sem wrapper de ícone`);
+    assert.match(hidden, /Portal exemplo/, 'o título continua');
+  }
+  const hiddenLegacy = modMjQuickLinksPro.render({
+    settings: settings({ showIcons: '0' }), articles: [article()], icon: fakeIcon
+  });
+  assert.ok(!hiddenLegacy.includes('__icon'), "showIcons='0' (host antigo) também oculta");
+  const shownLegacy = modMjQuickLinksPro.render({
+    settings: settings({ showIcons: '1' }), articles: [article()], icon: fakeIcon
+  });
+  assert.ok(shownLegacy.includes('__icon'), "showIcons='1' mostra");
+
+  // 13g. articleIconName: função pura do nome do ícone do artigo.
+  assert.equal(articleIconName(article({ attribsJson: { icon: 'link' } })), 'link');
+  assert.equal(articleIconName(article({ attribsJson: '{"icon":"share"}' })), 'share', 'attribsJson em string também vale');
+  assert.equal(articleIconName(article({ attribsJson: {} })), '', 'sem ícone');
+  assert.equal(articleIconName(article({ attribsJson: { icon: '' } })), '', 'ícone vazio');
+
+  console.log('ok - mod_mj_quick_links_pro (XML, defaults, 3 estilos + fallback, description, Link A/nova aba, javascript: bloqueada, escape, vazio, ordenação, CSS uniforme nos 3 estilos, ícone do artigo/host antigo, mostrar ícones)');
 }
 
 if (process.argv[1] && process.argv[1].endsWith('mod_mj_quick_links_pro.test.js')) {
