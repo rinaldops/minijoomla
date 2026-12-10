@@ -145,8 +145,11 @@
   margin-top: 0.75rem;
 }
 
-.mod-mj-hero__page-jump,
-.mod-mj-hero__page-nav {
+/* Botões de paginação com prioridade sobre o template (regra 2 do lote 4):
+ * raiz + classe (≥ 2 classes) e propriedades explícitas contra
+ * `.camap-v3-template button`. */
+.mod-mj-hero .mod-mj-hero__page-jump,
+.mod-mj-hero .mod-mj-hero__page-nav {
   min-width: 2.25rem;
   min-height: 2rem;
   padding: 0 0.6rem;
@@ -155,18 +158,19 @@
   background-color: var(--mj-surface, #ffffff);
   color: var(--mj-ink, #1f2933);
   font-size: 1rem;
+  font-weight: 400;
   line-height: 1;
   cursor: pointer;
 }
 
-.mod-mj-hero__page-jump:hover:not(:disabled),
-.mod-mj-hero__page-nav:hover:not(:disabled) {
+.mod-mj-hero .mod-mj-hero__page-jump:hover:not(:disabled),
+.mod-mj-hero .mod-mj-hero__page-nav:hover:not(:disabled) {
   border-color: var(--mj-accent, #0b6e4f);
   color: var(--mj-accent, #0b6e4f);
 }
 
-.mod-mj-hero__page-jump:disabled,
-.mod-mj-hero__page-nav:disabled {
+.mod-mj-hero .mod-mj-hero__page-jump:disabled,
+.mod-mj-hero .mod-mj-hero__page-nav:disabled {
   opacity: 0.5;
   cursor: default;
 }

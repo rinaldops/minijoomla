@@ -227,6 +227,109 @@ export function normalizeArticle(raw) {
   };
 }
 
+/*
+ * Textos a remover do título (lote 4, acréscimos 5 e 6: parâmetro
+ * `titleStrip`, textarea, um texto por linha, vale no início OU no fim).
+ *
+ * Para cada linha não vazia (aparada; depois de tirar hífens, travessões e
+ * dois-pontos das pontas — sobra o texto "puro"): se o título COMEÇAR com o
+ * texto (sem diferenciar maiúsculas, minúsculas e acentos), remove do
+ * início; se TERMINAR, remove do fim; a seguir apara hífens/travessões/
+ * dois-pontos/espacos sobrando nas pontas do que restou. Repete com todas
+ * as linhas até nenhuma casar (prefixo e sufixo juntos saem em rodadas).
+ * O meio do título nunca muda. Título que FICA VAZIO faz a notícia ser
+ * descartada pelo `bind` (acréscimo 6): aqui devolve ''.
+ */
+const WORD_MARKS = '[\\u0300-\\u036f]*';
+
+function escapeRegexLiteral(character) {
+  return /[.*+?^${}()|[\]\\]/.test(character) ? `\\${character}` : character;
+}
+
+/* Texto em palavras: cada palavra aceita marcas combinantes por letra e as
+ * palavras ficam separadas por 1+ espaços (espaços extras tolerados). */
+function wordsPattern(text) {
+  return String(text ?? '')
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => word.split('').map((character) => /[a-z0-9]/.test(character) ? `${character}${WORD_MARKS}` : escapeRegexLiteral(character)).join(''))
+    .join('\\s+');
+}
+
+function normalizeLoose(text) {
+  return String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+    .trim();
+}
+
+/* Linhas do textarea: aparadas; separadores das pontas removidos para a
+ * comparação (a linha "- Agência -" vira "Agência"); vazias são puladas. */
+export function parseTitleStripLines(field) {
+  return String(field ?? '')
+    .split(/\r?\n/)
+    .map((line) => line
+      .replace(/^[\s]*[-—–:]+[\s]*/g, '')
+      .replace(/[\s]*[-—–:]+[\s]*$/g, '')
+      .trim())
+    .filter(Boolean);
+}
+
+export function stripTitleTexts(title, lines) {
+  let value = String(title ?? '').trim();
+  if (!value) return '';
+  const list = (Array.isArray(lines) ? lines : parseTitleStripLines(lines));
+  /* A comparação acontece na forma NFD do título (letras acentuadas
+   * decompostas casam com o padrão sem acento + marcas combinantes); o
+   * resultado volta recomposto (NFC) a cada rodada. */
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const lineText of list) {
+      const text = normalizeLoose(lineText);
+      if (!text) continue;
+      const valueNfd = value.normalize('NFD');
+      const startPattern = new RegExp(`^${wordsPattern(text)}(?:\\s*[-—–:]\\s*)?`, 'iu');
+      if (startPattern.test(valueNfd)) {
+        value = valueNfd.replace(startPattern, '').replace(/[\s]*[-—–:]+[\s]*$/g, '').trim().normalize('NFC');
+        changed = true;
+        continue;
+      }
+      const endPattern = new RegExp(`(?:\\s*[-—–:]\\s*)?${wordsPattern(text)}$`, 'iu');
+      if (endPattern.test(valueNfd)) {
+        value = valueNfd.replace(endPattern, '').replace(/^[\s]*[-—–:]+[\s]*/g, '').trim().normalize('NFC');
+        changed = true;
+      }
+    }
+    if (!value) break;
+  }
+  return value.trim();
+}
+
+/*
+ * Ordem por data de publicação (lote 4, acréscimo 4a): da mais nova para a
+ * mais antiga (publishedAt do JSON / pubDate do RSS); itens SEM data válida
+ * vão para o fim mantendo a ordem original entre si (ordenação estável).
+ */
+export function sortArticlesByDateDesc(articles) {
+  const timeOf = (article) => {
+    const raw = String(article?.publishedAt ?? '').trim();
+    if (!raw) return NaN;
+    const time = Date.parse(raw);
+    return Number.isFinite(time) ? time : NaN;
+  };
+  return [...(Array.isArray(articles) ? articles : [])].sort((left, right) => {
+    const leftTime = timeOf(left);
+    const rightTime = timeOf(right);
+    if (Number.isFinite(leftTime) && Number.isFinite(rightTime)) return rightTime - leftTime;
+    if (Number.isFinite(leftTime)) return -1;
+    if (Number.isFinite(rightTime)) return 1;
+    return 0;
+  });
+}
+
 /* Data formatada em pt-BR (equivalente ao format("LL") do original). */
 export function formatPublishedDate(value) {
   const date = new Date(String(value ?? ''));
@@ -270,7 +373,7 @@ export function parseRssDocument(doc, { fallbackSource = '' } = {}) {
       const mediaContent = [...item.querySelectorAll('*')].find((child) => (child.nodeName ?? '').toLowerCase() === 'media:content');
       const mediaUrl = String(mediaContent?.getAttribute?.('url') ?? '').trim();
       const image = /^https:\/\//i.test(mediaUrl) ? mediaUrl : (/^https:\/\//i.test(enclosureUrl) ? enclosureUrl : '');
-      return normalizeArticle({
+      const article = normalizeArticle({
         title: text('title'),
         description: text('description'),
         url: String(item.querySelector('link')?.textContent ?? '').trim(),
@@ -278,6 +381,7 @@ export function parseRssDocument(doc, { fallbackSource = '' } = {}) {
         source: { name: sourceText || defaultSource },
         publishedAt: String(item.querySelector('pubDate')?.textContent ?? '').trim()
       });
+      return article;
     })
     .filter((article) => article && article.title && article.url !== '#')
     /* RSS: links só https (http: e afins são descartados). */
@@ -333,8 +437,16 @@ export function renderGlobalNews(context = {}) {
   const adminMessage = String(settings.adminMessage ?? '').trim();
   const sourceName = String(settings.sourceName ?? '').trim();
   const fetchUrl = normalized.kind === 'site' ? normalized.url : buildNewsUrl(settings);
+  /* Página de artigos na raiz (lote 4, acréscimo 3): o `bind` limita a
+   * exibição com ele a QUALQUER fonte (JSON newsapi, arquivo do site, RSS) —
+   * o parâmetro de query `pageSize` só vale para o JSON newsapi com filtros. */
+  const pagesize = normalizePagesize(settings);
+  /* Textos a remover do título (lote 4, acréscimos 5 e 6): a remoção é no
+   * `bind` (sort → strip → descarta vazios → limite), porque o parse não
+   * conhece os parâmetros da instância. */
+  const titleStrip = String(settings.titleStrip ?? '').trim();
   const heading = title ? `<h2 class="mod-mj-global-news__heading">${escapeHtml(title)}</h2>` : '';
-  return `<section class="mod-mj-global-news${tiles ? ' mod-mj-global-news--tiles' : ''}" data-mj-module="mod_mj_global_news" data-news-url="${escapeHtml(fetchUrl)}" data-news-kind="${normalized.kind}"${sourceName ? ` data-news-source="${escapeHtml(sourceName)}"` : ''} hidden>${heading}<div class="mod-mj-global-news__list" data-news-list aria-live="polite"></div>${adminMessage ? `<p class="mod-mj-global-news__admin" data-news-admin hidden>${escapeHtml(adminMessage)}</p>` : ''}</section>`;
+  return `<section class="mod-mj-global-news${tiles ? ' mod-mj-global-news--tiles' : ''}" data-mj-module="mod_mj_global_news" data-news-url="${escapeHtml(fetchUrl)}" data-news-kind="${normalized.kind}" data-news-pagesize="${pagesize}"${sourceName ? ` data-news-source="${escapeHtml(sourceName)}"` : ''}${titleStrip ? ` data-news-titlestrip="${escapeHtml(titleStrip)}"` : ''} hidden>${heading}<div class="mod-mj-global-news__list" data-news-list aria-live="polite"></div>${adminMessage ? `<p class="mod-mj-global-news__admin" data-news-admin hidden>${escapeHtml(adminMessage)}</p>` : ''}</section>`;
 }
 
 /* Bind: busca (credenciais conforme a origem; site ⇒ same-origin), detecta
@@ -345,19 +457,37 @@ export function renderGlobalNews(context = {}) {
 export function bindGlobalNews(root, context = {}, { fetchImpl = null, parser = null, timeoutMs = 10000 } = {}) {
   const instances = root?.querySelectorAll ? [...root.querySelectorAll('[data-mj-module="mod_mj_global_news"]')] : [];
   const domParser = parser ?? (typeof globalThis.DOMParser === 'function' ? new globalThis.DOMParser() : null);
-  const doFetch = fetchImpl ? (url, options) => fetchImpl(url, options) : (globalThis.fetch ? globalThis.fetch(url, options) : Promise.reject(new Error('no-fetch')));
+  const doFetch = fetchImpl
+    ? (url, options) => fetchImpl(url, options)
+    : (url, options) => (typeof globalThis.fetch === 'function' ? globalThis.fetch(url, options) : Promise.reject(new Error('no-fetch')));
   const controllers = instances.map((instance) => {
     const url = instance.getAttribute('data-news-url') ?? '';
     const kind = instance.getAttribute('data-news-kind') ?? 'https';
     const fallbackSource = instance.getAttribute('data-news-source') ?? '';
+    const titleStrip = parseTitleStripLines(instance.getAttribute('data-news-titlestrip') ?? '');
     const list = instance.querySelector('[data-news-list]');
     const admin = instance.querySelector('[data-news-admin]');
     const viewTiles = instance.classList.contains('mod-mj-global-news--tiles');
+    /* Limite de exibição a qualquer fonte (lote 4, acréscimo 3): o painel
+     * grava `data-news-pagesize`; sem o atributo não limita (instância
+     * antiga), mantendo a faixa 3–100 já validada pelo normalizador. */
+    const pagesizeRaw = Number.parseInt(String(instance.getAttribute('data-news-pagesize') ?? ''), 10);
+    const pagesize = Number.isFinite(pagesizeRaw) && pagesizeRaw > 0 ? pagesizeRaw : 0;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     const populate = (articles) => {
       if (!list || !articles.length) return;
-      list.innerHTML = articles.map((article) => renderNewsItem(article, { tiles: viewTiles })).join('');
+      /* Acréscimos 3–6 do lote 4, na ordem definida: ordenar por data (mais
+       * nova primeiro; sem data no fim), remover os textos de `titleStrip`
+       * do título, DESCARTAR títulos que ficaram vazios (acréscimo 6) e só
+       * então cortar no pagesize — o limite conta só notícias válidas. */
+      const ordered = sortArticlesByDateDesc(articles);
+      const stripped = titleStrip.length
+        ? ordered.map((article) => ({ ...article, title: stripTitleTexts(article.title, titleStrip) })).filter((article) => article.title)
+        : ordered;
+      const limited = pagesize > 0 ? stripped.slice(0, pagesize) : stripped;
+      if (!limited.length) return;
+      list.innerHTML = limited.map((article) => renderNewsItem(article, { tiles: viewTiles })).join('');
       instance.removeAttribute('hidden');
     };
     const showAdminMessage = () => {
@@ -401,6 +531,7 @@ export default {
     domains: '',
     excludeDomains: '',
     sourceName: '',
+    titleStrip: '',
     adminMessage: ''
   },
   settingsSchema: [
@@ -417,6 +548,7 @@ export default {
     { name: 'domains', type: 'text', label: 'Domínios (separados por vírgula; somente JSON newsapi)' },
     { name: 'excludeDomains', type: 'text', label: 'Domínios excluídos (separados por vírgula; somente JSON newsapi)' },
     { name: 'sourceName', type: 'text', label: 'Nome da fonte (vazio usa o título do canal RSS)' },
+    { name: 'titleStrip', type: 'textarea', label: 'Textos a remover do título (um por linha; vale no início ou no fim)' },
     { name: 'adminMessage', type: 'text', label: 'Mensagem quando a fonte responde com conteúdo inválido (vazio oculta)' }
   ],
   render: renderGlobalNews,

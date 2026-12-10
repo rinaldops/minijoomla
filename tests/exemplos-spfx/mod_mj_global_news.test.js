@@ -8,7 +8,7 @@ import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/
 const moduleDirectory = fileURLToPath(new URL('.', import.meta.url));
 const extensionRoot = join(moduleDirectory, '..', '..', 'extensions', 'exemplos-spfx');
 
-const { default: module, buildNewsUrl, normalizePagesize, normalizeSources, normalizeArticle, parseNewsResponse, formatPublishedDate, bindGlobalNews, normalizeEndpoint, stripTags, parseRssDocument, parseFeedPayload } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_global_news', 'module.js')).href);
+const { default: module, buildNewsUrl, normalizePagesize, normalizeSources, normalizeArticle, parseNewsResponse, formatPublishedDate, bindGlobalNews, normalizeEndpoint, stripTags, parseRssDocument, parseFeedPayload, stripTitleTexts, parseTitleStripLines, sortArticlesByDateDesc } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_global_news', 'module.js')).href);
 const { parseXml } = await import(pathToFileURL(join(moduleDirectory, '..', '..', 'src', 'libraries', 'vendor', 'parse-xml', 'parse-xml.js')).href);
 const xml = readFileSync(join(extensionRoot, 'modules', 'mod_mj_global_news', 'mod_mj_global_news.xml'), 'utf8');
 const css = readFileSync(join(extensionRoot, 'media', 'mod_mj_global_news', 'css', 'global-news.css'), 'utf8');
@@ -167,12 +167,12 @@ test('mod_mj_global_news: data formatada em pt-BR (yyyy inválido ⇒ vazia)', (
 });
 
 /* --- bind com fetch falso --- */
-function fakeNewsDom(url, { tiles = false, source = '', admin = '' } = {}) {
+function fakeNewsDom(url, { tiles = false, source = '', admin = '', pagesize = '', titleStrip = null } = {}) {
   const children = { list: { innerHTML: '' } };
   if (admin) children.admin = { hidden: true, removeAttribute(name) { if (name === 'hidden') this.hidden = false; } };
   const instance = {
     hidden: true,
-    attributes: { 'data-news-url': url, 'data-news-kind': url.startsWith('/') ? 'site' : 'https', ...(source ? { 'data-news-source': source } : {}) },
+    attributes: { 'data-news-url': url, 'data-news-kind': url.startsWith('/') ? 'site' : 'https', ...(source ? { 'data-news-source': source } : {}), ...(pagesize !== '' ? { 'data-news-pagesize': String(pagesize) } : {}), ...(titleStrip !== null ? { 'data-news-titlestrip': String(titleStrip) } : {}) },
     _tiles: tiles,
     getAttribute(name) { return this.attributes[name] ?? null; },
     removeAttribute(name) { if (name === 'hidden') this.hidden = false; },
@@ -523,6 +523,161 @@ test('mod_mj_global_news: links do RSS fora de https são descartados', () => {
   assert.equal(items.length, 1);
   assert.equal(items[0].title, 'Ok');
   assert.equal(items[0].url, 'https://ok.invalid/1');
+});
+
+test('mod_mj_global_news: itens sem título são descartados no meio de válidos (lote 4, acréscimo 2)', () => {
+  /* JSON newsapi: item do meio sem título (só link) não sobrevive. */
+  const payload = {
+    status: 'ok',
+    articles: [
+      { source: { name: 'A' }, title: 'Notícia 1', url: 'https://a.invalid/1' },
+      { source: { name: 'B' }, title: '   ', url: 'https://b.invalid/2' },
+      { source: { name: 'B' }, title: '<p></p>', url: 'https://b.invalid/4' },
+      { source: { name: 'C' }, title: 'Notícia 3', url: 'https://c.invalid/3' }
+    ]
+  };
+  const kept = parseNewsResponse(payload);
+  assert.equal(kept.length, 2, 'só os dois com título sobrevivem');
+  assert.deepEqual(kept.map((article) => article.title), ['Notícia 1', 'Notícia 3']);
+  /* RSS 2.0: mesmo descarte com <title> vazio no meio de dois válidos. */
+  const fixture = '<rss><channel><title>Canal</title><item><title>Primeira</title><link>https://a.invalid/1</link></item><item><title></title><link>https://b.invalid/2</link></item><item><title>   </title><link>https://e.invalid/5</link></item><item><title>Última</title><link>https://c.invalid/3</link></item></channel></rss>';
+  const items = parseRssDocument(fakeXmlParser(fixture), {});
+  assert.equal(items.length, 2, 'itens sem título (vazio ou só espaços) descartados');
+  assert.deepEqual(items.map((item) => item.title), ['Primeira', 'Última']);
+});
+
+test('mod_mj_global_news: titleStrip remove textos do início e do fim do título (lote 4, acréscimo 5)', () => {
+  const field = '- Agência Petrobras de Notícias\nAviso de Pauta - \nNota à imprensa -';
+  /* Caso do pedido: prefixo e sufixo casam juntos. */
+  assert.equal(stripTitleTexts('AVISO DE PAUTA - Petrobras convida X - Agência Petrobras de Notícias', field), 'Petrobras convida X', 'prefixo e sufixo saem em rodadas');
+  assert.equal(stripTitleTexts('Nota à Imprensa - Y', field), 'Y');
+  /* Acentos e maiúsculas não diferenciam. */
+  assert.equal(stripTitleTexts('AVISO DE PAUTA —  Petrobras anuncia', 'Aviso de pauta'), 'Petrobras anuncia');
+  assert.equal(stripTitleTexts('Petrobras anuncia - agência petrobras de notícias', 'Agência Petrobras de Notícias'), 'Petrobras anuncia', 'fim com acentos/caixa diferentes');
+  /* O meio do título nunca é alterado. */
+  assert.equal(stripTitleTexts('Petrobras cita aviso de pauta no meio', 'Aviso de pauta'), 'Petrobras cita aviso de pauta no meio');
+  /* Título que ficaria vazio devolve '' (descartado pelo bind — acréscimo 6). */
+  assert.equal(stripTitleTexts('AVISO DE PAUTA -', 'Aviso de Pauta'), '', 'título que fica vazio devolve vazio');
+  /* Campo vazio não muda nada. */
+  assert.equal(stripTitleTexts('Aviso de Pauta - Título', ''), 'Aviso de Pauta - Título');
+  assert.equal(stripTitleTexts('Aviso de Pauta - Título', null), 'Aviso de Pauta - Título');
+  assert.equal(stripTitleTexts('', ''), '');
+  /* Linhas do textarea: aparadas e sem separadores nas pontas; vazias puladas. */
+  assert.deepEqual(parseTitleStripLines('- Agência Petrobras de Notícias\n  Aviso de Pauta -  \n\n  \nNota à imprensa -'), ['Agência Petrobras de Notícias', 'Aviso de Pauta', 'Nota à imprensa'], 'linhas purificadas');
+  assert.deepEqual(parseTitleStripLines('---'), [], 'linha só com separadores é descartada');
+  /* Dois-pontos como separador (ex.: pauta interna). */
+  assert.equal(stripTitleTexts('Aviso de pauta: Petrobras publica edital', 'Aviso de Pauta'), 'Petrobras publica edital');
+});
+
+test('mod_mj_global_news: bind aplica ordem por data + titleStrip + descarte de vazios + pagesize (lote 4, acréscimos 3–6)', async () => {
+  /* Feed com datas fora de ordem, um 'AVISO DE PAUTA -' puro (some) e
+   * textos de prefixo/sufixo: o bind entregar as 2 mais recentes, limpas. */
+  const feed = JSON.stringify({
+    status: 'ok',
+    articles: [
+      { source: { name: 'A' }, title: 'Mais antiga - Agência Petrobras de Notícias', url: 'https://a.invalid/1', publishedAt: '2026-12-01T10:00:00Z' },
+      { source: { name: 'A' }, title: 'AVISO DE PAUTA -', url: 'https://a.invalid/2', publishedAt: '2026-12-10T10:00:00Z' },
+      { source: { name: 'A' }, title: 'AVISO DE PAUTA - Mais nova', url: 'https://a.invalid/3', publishedAt: '2026-12-09T10:00:00Z' },
+      { source: { name: 'A' }, title: 'Do meio', url: 'https://a.invalid/4', publishedAt: '2026-12-05T10:00:00Z' }
+    ]
+  });
+  const fetchImpl = () => Promise.resolve({ ok: true, text: () => Promise.resolve(feed), headers: { get: () => 'application/json' } });
+  const { root, instance } = fakeNewsDom('/teams/x/feeds/feed.json', { pagesize: 2, titleStrip: 'Aviso de Pauta\nAgência Petrobras de Notícias' });
+  bindGlobalNews(root, {}, { fetchImpl, parser: fakeParser });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const html = instance.list.innerHTML;
+  assert.equal(instance.hidden, false, 'raiz revelada');
+  const count = (html.match(/<article class="mod-mj-global-news__item">/g) ?? []).length;
+  assert.equal(count, 2, 'o vazio descartado deixa 3 válidos e o limite 2 preenche com notícias válidas');
+  assert.ok(html.includes('Mais nova'), 'a mais recente exibida vem limpa (título sem prefixo)');
+  assert.ok(!html.includes('AVISO DE PAUTA'), 'prefixo removido');
+  assert.ok(!html.includes('AVISO'), 'notícia só com o texto removido não aparece');
+  /* Render expõe os textos na raiz (quebras de linha ficam no atributo, o
+   * HTML preserva); vazio não emite o atributo. */
+  const markup = module.render({ settings: { ...module.settings, endpoint: '/teams/x/feeds/feed.json', titleStrip: 'Aviso de Pauta - \n- Agência Petrobras de Notícias' } });
+  assert.match(markup, /data-news-titlestrip="Aviso de Pauta - \n- Agência Petrobras de Notícias"/, 'textos na raiz');
+  const noStrip = module.render({ settings: { ...module.settings, endpoint: '/teams/x/feeds/feed.json', titleStrip: '' } });
+  assert.ok(!noStrip.includes('data-news-titlestrip'), 'sem atributo quando vazio');
+  /* Defaults XML = settings (parâmetro novo, default vazio). */
+  const manifest = parseJoomlaManifest(xml, manifestOptions);
+  const byName = Object.fromEntries(manifest.params.map((param) => [param.name, param.default]));
+  assert.equal(byName.titleStrip, module.settings.titleStrip, 'default do XML = settings');
+});
+
+test('mod_mj_global_news: pagesize limita a exibição em qualquer fonte (lote 4, acréscimo 3)', async () => {
+  /* Render expõe o limite na raiz (faixa 3–100 já validada). */
+  const html = module.render({ settings: { ...module.settings, endpoint: '/teams/x/feeds/feed.json', pagesize: 4 } });
+  assert.match(html, /data-news-pagesize="4"/, 'limite na raiz');
+  assert.match(module.render({ settings: { ...module.settings, endpoint: '/teams/x/feeds/feed.json', pagesize: 999 } }), /data-news-pagesize="100"/, 'acima do máximo usa 100');
+  assert.match(module.render({ settings: { ...module.settings, endpoint: '/teams/x/feeds/feed.json', pagesize: 2 } }), /data-news-pagesize="3"/, 'abaixo do mínimo usa 3');
+  /* Bind: 10 itens no feed, pagesize 4 ⇒ apenas 4 renderizados. */
+  const articles = Array.from({ length: 10 }, (_, index) => ({ source: { name: 'A' }, title: `Notícia ${index + 1}`, url: `https://a.invalid/${index + 1}` }));
+  const feed = JSON.stringify({ status: 'ok', articles });
+  const fetchImpl = () => Promise.resolve({ ok: true, text: () => Promise.resolve(feed), headers: { get: () => 'application/json' } });
+  const { root, instance } = fakeNewsDom('/teams/x/feeds/feed.json', { pagesize: 4 });
+  bindGlobalNews(root, {}, { fetchImpl, parser: fakeParser });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(instance.hidden, false, 'raiz revelada');
+  const count = (instance.list.innerHTML.match(/<article class="mod-mj-global-news__item">/g) ?? []).length;
+  assert.equal(count, 4, 'pagesize 4 corta os 10 itens em 4');
+  assert.ok(instance.list.innerHTML.includes('Notícia 4'), 'último exibido é o 4º');
+  assert.ok(!instance.list.innerHTML.includes('Notícia 5'), '5º em diante ficam fora');
+  /* Mesma fonte com RSS também é limitada. */
+  const rssFeed = `<rss><channel><title>C</title>${Array.from({ length: 10 }, (_, index) => `<item><title>R${index + 1}</title><link>https://r.invalid/${index + 1}</link></item>`).join('')}</channel></rss>`;
+  const rssFetch = () => Promise.resolve({ ok: true, text: () => Promise.resolve(rssFeed), headers: { get: () => 'application/rss+xml' } });
+  const rssDom = fakeNewsDom('/teams/x/feeds/feed.xml', { pagesize: 4 });
+  bindGlobalNews(rssDom.root, {}, { fetchImpl: rssFetch, parser: fakeParser });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal((rssDom.instance.list.innerHTML.match(/<article/g) ?? []).length, 4, 'RSS também limitado pelo pagesize');
+  /* Sem o atributo (instância antiga): não limita. */
+  const openDom = fakeNewsDom('/teams/x/feeds/feed.json');
+  bindGlobalNews(openDom.root, {}, { fetchImpl, parser: fakeParser });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal((openDom.instance.list.innerHTML.match(/<article/g) ?? []).length, 10, 'sem data-news-pagesize mantém tudo');
+});
+
+test('mod_mj_global_news: bind SEM fetchImpl usa globalThis.fetch corrigido (lote 4, acréscimo 1)', async () => {
+  /* Defeito do site real (10/12): a expressão antiga chamava
+   * fetch(undefined) na hora e guardava a Promise; doFetch(...) lançava
+   * TypeError e o catch silencioso ocultava o módulo. Corrigido: sem
+   * fetchImpl, o bind só monta a função e chama globalThis.fetch quando a
+   * busca acontece — com a URL certa. */
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = (url, options) => {
+    calls.push({ url, options });
+    return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify({ status: 'ok', articles: [{ source: { name: 'A' }, title: 'Notícia global', url: 'https://a.invalid/1' }] })), headers: { get: () => 'application/json' } });
+  };
+  try {
+    const { root, instance } = fakeNewsDom('/teams/camap-agp/SiteAssets/minijoomla/feeds/agencia-petrobras.json');
+    bindGlobalNews(root, {}, { parser: fakeParser });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(calls.length, 1, 'globalThis.fetch chamado uma vez');
+    assert.equal(calls[0].url, '/teams/camap-agp/SiteAssets/minijoomla/feeds/agencia-petrobras.json', 'a URL do data-news-url é a buscada');
+    assert.equal(calls[0].options.credentials, 'same-origin', 'credenciais da mesma origem para arquivo do site');
+    assert.equal(instance.hidden, false, 'raiz revelada com os itens');
+    assert.ok(instance.list.innerHTML.includes('Notícia global'), 'item montado');
+  } finally {
+    if (realFetch === undefined) delete globalThis.fetch;
+    else globalThis.fetch = realFetch;
+  }
+});
+
+test('mod_mj_global_news: ordem por data (mais nova primeiro; sem data no fim) antes do limite (lote 4, acréscimo 4a)', () => {
+  /* Função pura: datas fora de ordem ficam descrescentes; sem data no fim,
+   * mantendo a ordem original entre si (ordenação estável). */
+  const articles = [
+    { title: 'A', publishedAt: '2026-12-01T10:00:00Z' },
+    { title: 'B', publishedAt: '2026-12-10T10:00:00Z' },
+    { title: 'C-sem-data', publishedAt: '' },
+    { title: 'D', publishedAt: '2026-12-05T10:00:00Z' },
+    { title: 'E-invalida', publishedAt: 'nao-data' }
+  ];
+  const sorted = sortArticlesByDateDesc(articles);
+  assert.deepEqual(sorted.map((article) => article.title), ['B', 'D', 'A', 'C-sem-data', 'E-invalida'], 'mais nova primeiro, sem data no fim em ordem original');
+  /* A lista original não é mutada. */
+  assert.deepEqual(articles.map((article) => article.title), ['A', 'B', 'C-sem-data', 'D', 'E-invalida']);
+  assert.deepEqual(sortArticlesByDateDesc([]), []);
 });
 
 test('mod_mj_global_news: defaults XML = settings inclui sourceName e adminMessage', () => {

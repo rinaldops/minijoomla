@@ -18,9 +18,16 @@
   flex-wrap: wrap;
 }
 
-.mod-mj-quick-links-hierarchy__toggle {
+/* Botões do módulo com prioridade sobre o template (regra 2 do lote 4): toda
+ * regra de botão prefixada pela raiz (≥ 2 classes) e definindo explicitamente
+ * as propriedades que o template `.camap-v3-template button` impõe. As cores
+ * dos parâmetros (`--mod-toggle-*`, inline na raiz) pintam toggles, cabeçalhos
+ * e links dos artigos; vazias = visual atual de cada elemento. */
+.mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__toggle {
   font-family: inherit;
   font-size: 0.85em;
+  font-weight: 400;
+  min-height: auto;
   padding: 4px 10px;
   background-color: var(--mod-toggle-bg, var(--mj-surface, #ffffff));
   color: var(--mod-toggle-fg, var(--mj-ink, #1f2933));
@@ -29,7 +36,7 @@
   cursor: pointer;
 }
 
-.mod-mj-quick-links-hierarchy__toggle:hover {
+.mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__toggle:hover {
   border-color: var(--mj-accent, #0b6e4f);
   background-color: var(--mod-toggle-hover-bg, var(--mj-surface, #ffffff));
   color: var(--mod-toggle-hover-fg, var(--mj-accent, #0b6e4f));
@@ -63,35 +70,44 @@
   border-color: var(--mj-accent, #0b6e4f);
 }
 
-.mod-mj-quick-links-hierarchy__header {
+/* Cabeçalho de categoria: botão de fato (summary) — cores dos parâmetros
+ * (`--mod-toggle-*`) com o visual atual como padrão; prioridade sobre o
+ * template `.camap-v3-template button` (regra 2: raiz + classe). */
+.mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__header {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 12px 16px;
   cursor: pointer;
-  background-color: rgba(0, 0, 0, 0.02);
+  background-color: var(--mod-toggle-bg, rgba(0, 0, 0, 0.02));
+  border: none;
   border-bottom: 1px solid var(--mj-line, #d9dee5);
-  transition: background-color 0.2s ease;
+  border-radius: 0;
+  min-height: auto;
+  font-weight: 400;
+  color: var(--mod-toggle-fg, var(--mj-ink, #1f2933));
+  transition: background-color 0.2s ease, color 0.2s ease;
   list-style: none;
 }
 
-.mod-mj-quick-links-hierarchy__header::-webkit-details-marker {
+.mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__header::-webkit-details-marker {
   display: none;
 }
 
-.mod-mj-quick-links-hierarchy__header::after {
+.mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__header::after {
   content: "▸";
-  color: var(--mj-accent, #0b6e4f);
+  color: var(--mod-toggle-fg, var(--mj-accent, #0b6e4f));
   font-size: 14px;
   flex-shrink: 0;
 }
 
-.mod-mj-quick-links-hierarchy__section[open] > .mod-mj-quick-links-hierarchy__header::after {
+.mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__section[open] > .mod-mj-quick-links-hierarchy__header::after {
   content: "▾";
 }
 
-.mod-mj-quick-links-hierarchy__header:hover {
-  background-color: rgba(0, 0, 0, 0.05);
+.mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__header:hover {
+  background-color: var(--mod-toggle-hover-bg, rgba(0, 0, 0, 0.05));
+  color: var(--mod-toggle-hover-fg, var(--mj-ink, #1f2933));
 }
 
 .mod-mj-quick-links-hierarchy__icon {
@@ -103,7 +119,9 @@
   flex: 1;
   font-weight: 600;
   font-size: 14px;
-  color: var(--mj-ink, #1f2933);
+  /* Herda do cabeçalho, que já usa a cor de texto escolhida no painel (com hover); antes fixava --mj-ink e a cor
+   * do texto dos botões não aparecia no título da categoria (revisão M4a, 10/12). */
+  color: inherit;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -133,31 +151,38 @@
   align-items: center;
 }
 
-.mod-mj-quick-links-hierarchy__child-link {
+/* Link do artigo (botão de fato): cores dos parâmetros com o visual atual
+ * como padrão; ≥ 2 classes para vencer o template (regra 2). */
+.mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__child-link {
   flex: 1;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 10px 20px;
   text-decoration: none;
-  color: var(--mj-ink, #1f2933);
+  background-color: var(--mod-toggle-bg, transparent);
+  color: var(--mod-toggle-fg, var(--mj-ink, #1f2933));
+  border: none;
   border-bottom: 1px solid var(--mj-line, #d9dee5);
   border-left: 3px solid transparent;
+  border-radius: 0;
+  min-height: auto;
+  font: inherit;
   transition: padding-left 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
-.mod-mj-quick-links-hierarchy__child:last-child .mod-mj-quick-links-hierarchy__child-link {
+.mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__child:last-child .mod-mj-quick-links-hierarchy__child-link {
   border-bottom: none;
 }
 
-.mod-mj-quick-links-hierarchy__child-link:hover {
-  background-color: rgba(11, 110, 79, 0.08);
-  color: var(--mj-accent, #0b6e4f);
+.mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__child-link:hover {
+  background-color: var(--mod-toggle-hover-bg, rgba(11, 110, 79, 0.08));
+  color: var(--mod-toggle-hover-fg, var(--mj-accent, #0b6e4f));
   border-left-color: var(--mj-accent, #0b6e4f);
   padding-left: 24px;
 }
 
-.mod-mj-quick-links-hierarchy__child-icon {
+.mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__child-icon {
   font-size: 12px;
   color: var(--mj-accent, #0b6e4f);
   flex-shrink: 0;

@@ -34,7 +34,7 @@ export function runModMjQuickLinksHierarchyTests() {
   const xml = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/modules/mod_mj_quick_links_hierarchy/mod_mj_quick_links_hierarchy.xml'), 'utf8');
   const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_hierarchy/mod_mj_quick_links_hierarchy.xml' });
   assert.equal(manifest.key, 'mod_mj_quick_links_hierarchy');
-  assert.equal(manifest.version, '0.2.2');
+  assert.equal(manifest.version, '0.3.0');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-hierarchy.css')));
 
   // 2. Defaults do XML = settings; radio 0/1 → checkbox.
@@ -264,14 +264,60 @@ export function runModMjQuickLinksHierarchyTests() {
   assert.ok(!/style="/.test(plainHtml), 'sem cores não emite style inline');
 
   // 13e. CSS dos botões lê as custom properties com padrão; sem declaração de
-  // custom property no arquivo.
-  assert.match(css, /\.mod-mj-quick-links-hierarchy__toggle \{[^}]*background-color: var\(--mod-toggle-bg, var\(--mj-surface, #ffffff\)\);/s, 'fundo do botão via --mod-toggle-bg');
-  assert.match(css, /\.mod-mj-quick-links-hierarchy__toggle \{[^}]*color: var\(--mod-toggle-fg, var\(--mj-ink, #1f2933\)\);/s, 'texto do botão via --mod-toggle-fg');
-  assert.match(css, /\.mod-mj-quick-links-hierarchy__toggle:hover \{[^}]*background-color: var\(--mod-toggle-hover-bg, var\(--mj-surface, #ffffff\)\);/s, 'fundo do hover via --mod-toggle-hover-bg');
-  assert.match(css, /\.mod-mj-quick-links-hierarchy__toggle:hover \{[^}]*color: var\(--mod-toggle-hover-fg, var\(--mj-accent, #0b6e4f\)\);/s, 'texto do hover via --mod-toggle-hover-fg');
+  // custom property no arquivo. Regra 2 do lote 4: as regras de botão são
+  // prefixadas pela raiz (≥ 2 classes) para vencerem o template.
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*background-color: var\(--mod-toggle-bg, var\(--mj-surface, #ffffff\)\);/s, 'fundo do botão via --mod-toggle-bg');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*color: var\(--mod-toggle-fg, var\(--mj-ink, #1f2933\)\);/s, 'texto do botão via --mod-toggle-fg');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle:hover \{[^}]*background-color: var\(--mod-toggle-hover-bg, var\(--mj-surface, #ffffff\)\);/s, 'fundo do hover via --mod-toggle-hover-bg');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle:hover \{[^}]*color: var\(--mod-toggle-hover-fg, var\(--mj-accent, #0b6e4f\)\);/s, 'texto do hover via --mod-toggle-hover-fg');
   assert.ok(!/^\s*--mod-|\{\s*--mod-|:\s*--mod-[\w-]+\s*;/m.test(css.replace(/var\([^)]*\)/g, '')), 'sem declaração de custom property no CSS');
 
-  console.log('ok - mod_mj_quick_links_hierarchy (XML, defaults, árvore categorias/artigos, details recolhido, expandir/recolher no bind, Link A, javascript: bloqueada, escape, vazios, ordenação, somente último nível 3 níveis, cores inline, CSS)');
+  // 13f. Regra 2 do lote 4: nenhuma regra de botão com uma classe só (perderia
+  // para `.camap-v3-template button`); as cores pintam toggles, cabeçalhos e
+  // links dos artigos; hover e visual atual como padrão.
+  const buttonRules = [
+    '.mod-mj-quick-links-hierarchy__toggle',
+    '.mod-mj-quick-links-hierarchy__toggle:hover',
+    '.mod-mj-quick-links-hierarchy__header',
+    '.mod-mj-quick-links-hierarchy__header:hover',
+    '.mod-mj-quick-links-hierarchy__child-link',
+    '.mod-mj-quick-links-hierarchy__child-link:hover'
+  ];
+  for (const selectorText of buttonRules) {
+    assert.ok(css.includes(`.mod-mj-quick-links-hierarchy ${selectorText}`), `regra de botão ${selectorText} prefixada pela raiz (≥ 2 classes)`);
+  }
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__header \{[^}]*background-color: var\(--mod-toggle-bg, rgba\(0, 0, 0, 0\.02\)\);/s, 'cabeçalho pinta o fundo com o padrão atual');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__header \{[^}]*color: var\(--mod-toggle-fg, var\(--mj-ink, #1f2933\)\);/s, 'cabeçalho pinta o texto');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy__node-title \{[^}]*color: inherit;/s, 'título da categoria herda a cor de texto escolhida');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__header:hover \{[^}]*background-color: var\(--mod-toggle-hover-bg, rgba\(0, 0, 0, 0\.05\)\);/s, 'hover do cabeçalho');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__header:hover \{[^}]*color: var\(--mod-toggle-hover-fg, var\(--mj-ink, #1f2933\)\);/s, 'texto do hover do cabeçalho');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__child-link \{[^}]*background-color: var\(--mod-toggle-bg, transparent\);/s, 'link do artigo pinta o fundo');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__child-link \{[^}]*color: var\(--mod-toggle-fg, var\(--mj-ink, #1f2933\)\);/s, 'link do artigo pinta o texto');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__child-link:hover \{[^}]*background-color: var\(--mod-toggle-hover-bg, rgba\(11, 110, 79, 0\.08\)\);/s, 'hover do link do artigo');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__child-link:hover \{[^}]*color: var\(--mod-toggle-hover-fg, var\(--mj-accent, #0b6e4f\)\);/s, 'texto do hover do link');
+
+  // 13g. Checkbox "Mostrar botões Expandir tudo/Recolher tudo"
+  // (radio 1/0, padrão 1): desligado omite os botões e a toolbar; ligado
+  // (padrão) mantém o markup de antes.
+  assert.equal(modMjQuickLinksHierarchy.settings.showToggleButtons, true, 'parâmetro novo com padrão visível');
+  assert.equal(byName.showToggleButtons, true, 'default do XML = settings');
+  const withToggles = modMjQuickLinksHierarchy.render({ settings: settings(), categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES });
+  assert.match(withToggles, /data-mj-hierarchy-action="expand">Expandir tudo/, 'padrão mantém os toggles');
+  assert.match(withToggles, /data-mj-hierarchy-action="collapse">Recolher tudo/);
+  const withoutToggles = modMjQuickLinksHierarchy.render({ settings: settings({ showToggleButtons: '0' }), categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES });
+  assert.ok(!withoutToggles.includes('data-mj-hierarchy-action'), 'radio 0 omite os botões expandir/recolher');
+  assert.ok(!withoutToggles.includes('mod-mj-quick-links-hierarchy__toolbar'), 'sem toggles nem contagem ⇒ toolbar sai');
+  assert.match(withoutToggles, /data-mj-module="mod_mj_quick_links_hierarchy"/, 'resto do módulo permanece');
+  assert.match(withoutToggles, /SIG Web/, 'links permanecem');
+  const withoutTogglesBoolean = modMjQuickLinksHierarchy.render({ settings: settings({ showToggleButtons: false }), categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES });
+  assert.ok(!withoutTogglesBoolean.includes('data-mj-hierarchy-action'), 'booleano do host também omite');
+  /* Com contagem ligada e toggles desligados, a toolbar segue com o contador. */
+  const countOnly = modMjQuickLinksHierarchy.render({ settings: settings({ showToggleButtons: '0', showCount: '1' }), categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES });
+  assert.match(countOnly, /mod-mj-quick-links-hierarchy__toolbar/, 'contagem mantém a toolbar');
+  assert.match(countOnly, /mod-mj-quick-links-hierarchy__count">2</, 'contador na toolbar');
+  assert.ok(!countOnly.includes('data-mj-hierarchy-action'), 'sem botões de expandir/recolher');
+
+  console.log('ok - mod_mj_quick_links_hierarchy (XML, defaults, árvore categorias/artigos, details recolhido, expandir/recolher no bind, Link A, javascript: bloqueada, escape, vazios, ordenação, somente último nível 3 níveis, cores inline + prioridade do template, checkbox dos toggles, CSS)');
 }
 
 if (process.argv[1] && process.argv[1].endsWith('mod_mj_quick_links_hierarchy.test.js')) {

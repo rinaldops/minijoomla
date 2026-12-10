@@ -36,7 +36,7 @@ export function runModMjEnhancedButtonTests() {
   }
   if (manifest) {
     assert.equal(manifest.key, 'mod_mj_enhanced_button');
-    assert.equal(manifest.version, '0.2.2');
+    assert.equal(manifest.version, '0.3.0');
     assert.ok(manifest.styles.some((style) => style.includes('enhanced-button.css')));
 
     // 2. Defaults do XML = settings; schema casa com o XML.
@@ -205,7 +205,18 @@ export function runModMjEnhancedButtonTests() {
     if (match) assert.ok(match[1].startsWith('.mod-mj-enhanced-button'), `seletor fora da raiz: ${match[1]}`);
   }
 
-  console.log(`ok - mod_mj_enhanced_button (XML${xmlCheckSkipped ? ' pendente (type=icon da 0.19.0)' : ''}, defaults, render, safeUrl, escape, opções, allowlist com 10 casos maliciosos, hover escopado, ícone nas 4 posições/sem ícone/host antigo, CSS)`);
+  // 13b. Regra 2 do lote 4: o link-botão é prefixado pela raiz (≥ 2 classes)
+  // e define o próprio visual — o template `.camap-v3-template button`
+  // (0,1,1) não pode derrubar o verde do módulo.
+  for (const selector of ['.mod-mj-enhanced-button__link', '.mod-mj-enhanced-button__link:hover', '.mod-mj-enhanced-button__link:focus-visible']) {
+    assert.ok(css.includes(`.mod-mj-enhanced-button ${selector}`), `regra de botão ${selector} prefixada pela raiz (≥ 2 classes)`);
+  }
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*min-height: auto;/s, 'min-height próprio contra o 44px do template');
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*padding: 8px 16px;/s, 'padding próprio contra o template');
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*background-color: var\(--mj-accent, #0b6e4f\);/s, 'fundo verde do módulo');
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*color: var\(--mj-surface, #ffffff\);/s, 'texto branco do módulo');
+
+  console.log(`ok - mod_mj_enhanced_button (XML${xmlCheckSkipped ? ' pendente (type=icon da 0.19.0)' : ''}, defaults, render, safeUrl, escape, opções, allowlist com 10 casos maliciosos, hover escopado, ícone nas 4 posições/sem ícone/host antigo, regra 2 dos botões, CSS)`);
 }
 
 if (process.argv[1] && process.argv[1].endsWith('mod_mj_enhanced_button.test.js')) {

@@ -22,6 +22,13 @@
  *
  * Edição inline (painel do original: adicionar/editar/excluir, escolher lista)
  * ⇒ "edição pelo painel" do MiniJoomla (artigos). Sem artigos ⇒ ''.
+ *
+ * Largura em % (novo `cardWidth`, pedido do usuário): cada item ocupa N%
+ * da largura do módulo NOS TRÊS estilos — a grade inteira (`auto-fit` de
+ * track `calc(N% − gap do estilo)`, centralizada) vai inline no <ul>
+ * (Cartões 20px, Botões 12px, Lista 4px). Cabem ~⌊100/N⌋ itens por linha
+ * contando o gap (30% ⇒ ~3; 50% ⇒ 2; 90/100% ⇒ 1); vazio ⇒ grade fluida
+ * atual. Ver `percentGridStyle`.
  */
 
 function escapeHtml(value = '') {
@@ -156,6 +163,30 @@ function isOn(value, defaultWhenMissing = true) {
   return value === true || value === 1 || String(value) === '1';
 }
 
+/* `cardWidth` (novidade M4b): percentual por item, 5–100; vazio/não número ⇒
+ * null (comportamento atual). Pode chegar como number (painel) ou string
+ * (host antigo); um "%" final é tolerado e removido. Fora da faixa, gruda
+ * no limite (o painel também valida min/max). */
+export function resolveCardWidth(value) {
+  const raw = String(value ?? '').trim().replace(/%$/, '').trim();
+  if (!raw) return null;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return null;
+  return Math.min(100, Math.max(5, parsed));
+}
+
+/* Track de grade por estilo: N% MENOS o gap (senão 3×(30%+gap) estoura a
+ * linha). gap px = 20 cartões / 12 botões / 4 lista, os mesmos do CSS.
+ * Devolve 'grid-template-columns:repeat(auto-fit, calc(N% - Gpx))' — a
+ * grade inteira vai inline no <ul> (padrão do mermaid com width em %),
+ * então o CSS não lê % por var(). */
+export function percentGridStyle(cardWidth, style) {
+  const width = resolveCardWidth(cardWidth);
+  if (!width) return '';
+  const gap = style === 'buttons' ? 12 : style === 'list' ? 4 : 20;
+  return `grid-template-columns:repeat(auto-fit, calc(${width}% - ${gap}px));justify-content:center;`;
+}
+
 /*
  * Ícone do artigo (`attribsJson.icon`, contrato MiniJoomla 0.19.0): o SVG vem
  * de `context.icon(nome, { size })` — seguro por construção (o host só aceita
@@ -256,19 +287,26 @@ export function renderQuickLinksPro(context = {}) {
       `</a></li>`;
   }).join('');
 
+  /* Largura em % (novo cardWidth): cada item ocupa calc(N% − gap do
+   * estilo) por uma track auto-fit inline no <ul> (padrão do mermaid com
+   * width em %), centralizada; vazio ⇒ grade fluida automática do CSS
+   * (comportamento atual). */
+  const gridStyle = percentGridStyle(settings.cardWidth, style);
+  const gridClasses = `mod-mj-quick-links-pro__grid mod-mj-quick-links-pro__grid--${style}${gridStyle ? ' mod-mj-quick-links-pro__grid--percent' : ''}`;
   return `<div class="mod-mj-quick-links-pro" data-mj-module="mod_mj_quick_links_pro" data-style="${style}">${descriptionMarkup}` +
-    `<ul class="mod-mj-quick-links-pro__grid mod-mj-quick-links-pro__grid--${style}">${cards}</ul></div>`;
+    `<ul class="${gridClasses}"${gridStyle ? ` style="${gridStyle}"` : ''}>${cards}</ul></div>`;
 }
 
 const modMjQuickLinksPro = {
   name: 'mod_mj_quick_links_pro',
-  settings: { categoryAlias: '', description: '', displayStyle: 'cards', orderBy: 'title', showIcons: true },
+  settings: { categoryAlias: '', description: '', displayStyle: 'cards', orderBy: 'title', showIcons: true, cardWidth: null },
   settingsSchema: [
     { name: 'categoryAlias', type: 'string', label: 'Alias da categoria dos links' },
     { name: 'description', type: 'string', label: 'Texto introdutório da seção (vazio oculta)' },
     { name: 'displayStyle', type: 'string', label: 'Estilo de exibição' },
     { name: 'orderBy', type: 'string', label: 'Ordem dos links (sem ordering no artigo)' },
-    { name: 'showIcons', type: 'boolean', label: 'Mostrar ícones dos itens' }
+    { name: 'showIcons', type: 'boolean', label: 'Mostrar ícones dos itens' },
+    { name: 'cardWidth', type: 'string', label: 'Largura de cada item em % da largura do módulo (5 a 100; vazio = automática)' }
   ],
   render: renderQuickLinksPro
 };

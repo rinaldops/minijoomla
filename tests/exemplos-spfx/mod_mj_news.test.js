@@ -25,7 +25,7 @@ const descriptor = parseJoomlaManifest(xmlText, {
 test('XML valido no parser real', () => {
   assert.equal(descriptor.key, 'mod_mj_news');
   assert.equal(descriptor.type, 'Module');
-  assert.equal(descriptor.version, '0.2.2');
+  assert.equal(descriptor.version, '0.3.0');
   assert.ok(descriptor.styles.length === 1, 'CSS do modulo declarado no media');
 });
 
@@ -376,6 +376,17 @@ test('CSS sem url(, @import, !important; seletores comecam pela raiz', () => {
       if (selector) assert.ok(selector.startsWith('.mod-mj-news'), `seletor fora da raiz: ${selector}`);
     }
   }
+});
+
+test('regra 2 do lote 4 — botão "Compartilhar" com ≥ 2 classes', () => {
+  /* O template tem `.camap-v3-template button` (0,1,1); regra com uma classe
+   * (0,1,0) PERDE. O botão de compartilhar é prefixado pela raiz e define o
+   * próprio visual (fundo transparente, raio 999px, fonte 12px). */
+  const withoutComments = cssText.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const selector of ['.mod-mj-news-card__share', '.mod-mj-news-card__share:hover']) {
+    assert.ok(withoutComments.includes(`.mod-mj-news ${selector}`), `regra ${selector} prefixada pela raiz (≥ 2 classes)`);
+  }
+  assert.ok(!/(^|\n|,)\s*\.mod-mj-news-card__share[^,{]*\{/.test(withoutComments.replace(/\.mod-mj-news \.mod-mj-news-card__share/g, '')), 'nenhuma regra do botão sem prefixo');
 });
 
 test('CSS: hover do card com destaque do hero (scale + contorno + transicao) e focus-within', () => {

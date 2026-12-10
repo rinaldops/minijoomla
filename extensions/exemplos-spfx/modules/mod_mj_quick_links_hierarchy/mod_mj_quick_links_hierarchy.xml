@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Links rápidos em hierarquia</name>
   <description>Árvore recolhível de subcategorias de uma categoria raiz, com os artigos publicados de cada categoria como links, no estilo do exemplo SPFx react-quick-links-hierarchy.</description>
-  <version>0.2.2</version>
+  <version>0.3.0</version>
   <files>
     <filename module="mod_mj_quick_links_hierarchy">module.js</filename>
   </files>
@@ -24,6 +24,10 @@
       <option value="0">Não</option>
     </field>
     <field name="leavesOnly" type="radio" label="Somente último nível" default="0">
+      <option value="1">Sim</option>
+      <option value="0">Não</option>
+    </field>
+    <field name="showToggleButtons" type="radio" label="Mostrar botões Expandir tudo/Recolher tudo" default="1">
       <option value="1">Sim</option>
       <option value="0">Não</option>
     </field>

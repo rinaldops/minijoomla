@@ -20,7 +20,7 @@ const manifest = parseJoomlaManifest(xml, manifestOptions);
 test('mod_mj_hero: XML válido no parser real', () => {
   assert.equal(manifest.key, 'mod_mj_hero');
   assert.equal(manifest.type, 'Module');
-  assert.equal(manifest.version, '0.2.2');
+  assert.equal(manifest.version, '0.3.0');
   assert.equal(manifest.entryPointUrl, '/x/modules/mod_mj_hero/module.js');
   assert.deepEqual([...manifest.styles], ['/x/media/mod_mj_hero/css/hero.css']);
   assert.ok(manifest.requiredFiles.includes('modules/mod_mj_hero/module.js'));
@@ -429,4 +429,23 @@ test('mod_mj_hero: CSS sem url(), @import, !important; seletores pela raiz', () 
     const parts = selector.split(',').map((part) => part.trim()).filter(Boolean);
     for (const part of parts) assert.ok(part.startsWith('.mod-mj-hero'), `seletor fora da raiz: ${part}`);
   }
+});
+
+test('mod_mj_hero: regra 2 do lote 4 — botões de paginação com ≥ 2 classes', () => {
+  /* O template tem `.camap-v3-template button` (0,1,1); regra com uma classe
+   * (0,1,0) PERDE (fundos azuis medidos no site). Os botões de paginação do
+   * hero são prefixados pela raiz e definem o próprio visual. */
+  const buttonSelectors = [
+    '.mod-mj-hero__page-jump',
+    '.mod-mj-hero__page-nav',
+    '.mod-mj-hero__page-jump:hover:not(:disabled)',
+    '.mod-mj-hero__page-nav:hover:not(:disabled)',
+    '.mod-mj-hero__page-jump:disabled',
+    '.mod-mj-hero__page-nav:disabled'
+  ];
+  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const selector of buttonSelectors) {
+    assert.ok(withoutComments.includes(`.mod-mj-hero ${selector}`), `regra de botão ${selector} prefixada pela raiz (≥ 2 classes)`);
+  }
+  assert.ok(!/(^|\n|,)\s*\.mod-mj-hero__page-(?:jump|nav)[^,{]*\s*\{/.test(withoutComments.replace(/\.mod-mj-hero \.mod-mj-hero__page-(jump|nav)/g, '')), 'nenhuma regra de paginação sem prefixo');
 });

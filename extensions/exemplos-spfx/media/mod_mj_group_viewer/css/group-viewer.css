@@ -148,22 +148,26 @@
   outline-offset:1px;
 }
 
-.mod-mj-group-viewer__button{
+/* Botões com prioridade sobre o template (regra 2 do lote 4): raiz + classe
+ * (≥ 2 classes) e propriedades explícitas contra `.camap-v3-template button`. */
+.mod-mj-group-viewer .mod-mj-group-viewer__button{
   border:1px solid var(--mj-accent,#0b6e4f);
   border-radius:4px;
   background:var(--mj-surface,#ffffff);
   color:var(--mj-accent,#0b6e4f);
+  min-height:auto;
   padding:6px 14px;
   font-size:13px;
+  font-weight:400;
   font-family:inherit;
   cursor:pointer;
 }
 
-.mod-mj-group-viewer__button:hover{
+.mod-mj-group-viewer .mod-mj-group-viewer__button:hover{
   background:color-mix(in srgb,var(--mj-accent,#0b6e4f) 12%,var(--mj-surface,#ffffff));
 }
 
-.mod-mj-group-viewer__button:focus-visible{
+.mod-mj-group-viewer .mod-mj-group-viewer__button:focus-visible{
   outline:2px solid var(--mj-accent,#0b6e4f);
   outline-offset:2px;
 }

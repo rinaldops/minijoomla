@@ -165,17 +165,22 @@
   color:var(--mj-muted,#5f6b7a);
 }
 
-.mod-mj-birthdays__more{
+/* Botão "Carregar mais" com prioridade sobre o template (regra 2 do lote 4):
+ * raiz + classe (≥ 2 classes) e propriedades explícitas. */
+.mod-mj-birthdays .mod-mj-birthdays__more{
   border:1px solid var(--mj-line,#d9dee5);
   background:var(--mj-surface,#ffffff);
   color:var(--mj-ink,#1f2933);
   border-radius:16px;
+  min-height:auto;
   padding:4px 14px;
   font-size:13px;
+  font-weight:400;
+  font-family:inherit;
   cursor:pointer;
 }
 
-.mod-mj-birthdays__more:hover{
+.mod-mj-birthdays .mod-mj-birthdays__more:hover{
   border-color:var(--mj-accent,#0b6e4f);
   color:var(--mj-accent,#0b6e4f);
 }

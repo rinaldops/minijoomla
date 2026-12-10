@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Notícias globais</name>
   <description>Exibe notícias de um endereço https (JSON newsapi ou RSS 2.0) ou de um arquivo do próprio site gravado por um fluxo do Power Automate, com filtros opcionais por texto, categoria, país, idioma e fontes.</description>
-  <version>0.2.2</version>
+  <version>0.3.0</version>
   <files>
     <filename module="mod_mj_global_news">module.js</filename>
   </files>
@@ -108,6 +108,7 @@
     <field name="domains" type="text" label="Domínios (separados por vírgula)" default="" />
     <field name="excludeDomains" type="text" label="Domínios excluídos (separados por vírgula)" default="" />
     <field name="sourceName" type="text" label="Nome da fonte (vazio usa o título do canal RSS)" default="" />
+    <field name="titleStrip" type="textarea" label="Textos a remover do título (um por linha; vale no início ou no fim)" default="" />
     <field name="adminMessage" type="text" label="Mensagem quando a fonte responde com conteúdo inválido (vazio oculta)" default="" />
   </fieldset></fields></config>
 </extension>

@@ -19,13 +19,17 @@ test('XML válido no parser real e defaults iguais ao settings', () => {
     manifestPath: 'modules/mod_mj_org_chart/mod_mj_org_chart.xml'
   });
   assert.equal(manifest.key, 'mod_mj_org_chart');
-  assert.equal(manifest.version, '0.2.2');
+  assert.equal(manifest.version, '0.3.0');
   const xml = readFileSync(XML_URL, 'utf8');
   for (const match of xml.matchAll(/<field name="([^"]+)"[^>]*default="([^"]*)"/g)) {
     assert.ok(match[1] in module.settings, `settings deve ter ${match[1]}`);
-    assert.equal(String(module.settings[match[1]]), match[2], `default de ${match[1]}`);
+    const expected = match[1] === 'showPhotos' ? true : match[2];
+    assert.equal(String(module.settings[match[1]]), String(expected), `default de ${match[1]}`);
   }
-  assert.deepEqual(module.settingsSchema, [{ name: 'title', type: 'text', label: 'Título próprio da seção (vazio oculta)' }]);
+  assert.deepEqual(module.settingsSchema, [
+    { name: 'title', type: 'text', label: 'Título próprio da seção (vazio oculta)' },
+    { name: 'showPhotos', type: 'boolean', label: 'Mostrar fotos' }
+  ]);
 });
 
 /* ---------- render ---------- */
@@ -48,6 +52,13 @@ test('render escapa título com <script>', () => {
   const html = module.render({ settings: { title: '<script>alert(1)</script>' } });
   assert.ok(!/<script>/.test(html));
   assert.match(html, /&lt;script&gt;/);
+});
+
+test('render (M4b): data-show-photos reflete o parâmetro', () => {
+  assert.match(module.render({}), /data-show-photos="1"/, 'padrão ligado');
+  assert.match(module.render({ settings: { showPhotos: false } }), /data-show-photos="0"/);
+  assert.match(module.render({ settings: { showPhotos: '0' } }), /data-show-photos="0"/, 'host antigo em string');
+  assert.match(module.render({ settings: { showPhotos: '1' } }), /data-show-photos="1"/);
 });
 
 /* ---------- funções puras (fixtures fictícias) ---------- */
@@ -150,11 +161,46 @@ test('mapProfile SEM segundo argumento nunca herda dados de outro perfil (bloque
   assert.equal(tree.managers[0].displayName, 'Pessoa Exemplo Chefe');
 });
 
-test('personPhotoUrl: PictureUrl do perfil vence; senão userphoto.aspx codificado; senão vazio', () => {
+test('personPhotoUrl: showPhotos desligado devolve vazia; PictureUrl vence; senão userphoto.aspx codificado; senão vazio', () => {
+  assert.equal(pure.personPhotoUrl('/sites/x', user, { showPhotos: false }), '', 'showPhotos=0 nunca devolve foto');
   assert.equal(pure.personPhotoUrl('/sites/x', { ...user, pictureUrl: 'https://foto.invalid/p.jpg' }), 'https://foto.invalid/p.jpg');
   assert.equal(pure.personPhotoUrl('/sites/x', user), '/sites/x/_layouts/15/userphoto.aspx?size=M&accountname=eu%40exemplo.invalid');
   assert.equal(pure.personPhotoUrl('/', user), '/_layouts/15/userphoto.aspx?size=M&accountname=eu%40exemplo.invalid');
   assert.equal(pure.personPhotoUrl('/', { displayName: 'Sem conta' }), '');
+  /* codificação: e-mail com caracteres reservados (mesma validação do mod_mj_birthdays) */
+  assert.equal(pure.personPhotoUrl('/', { displayName: 'X', email: 'a.b+c@exemplo.invalid' }), '/_layouts/15/userphoto.aspx?size=M&accountname=a.b%2Bc%40exemplo.invalid');
+  assert.equal(pure.personPhotoUrl('/', { displayName: 'X', email: "o'neil@exemplo.invalid" }), "/_layouts/15/userphoto.aspx?size=M&accountname=o'neil%40exemplo.invalid", 'encodeURIComponent não escapa apóstrofo, igual ao birthdays');
+});
+
+test('treeHtml (fotos, M4b): <img> com userphoto.aspx codificado, alt = nome, loading=lazy', () => {
+  const tree = pure.buildTree(user, [manager], [report]);
+  const html = pure.treeHtml(tree, '/sites/x');
+  assert.match(html, /class="mod-mj-org-chart__photo" src="\/sites\/x\/_layouts\/15\/userphoto\.aspx\?size=M&amp;accountname=eu%40exemplo\.invalid" alt="Pessoa Exemplo Eu" data-role="photo" loading="lazy"/);
+  assert.match(html, /accountname=chefe%40exemplo\.invalid/, 'gerente com foto própria');
+  assert.match(html, /accountname=neto%40exemplo\.invalid/, 'subordinado com foto própria');
+  assert.ok(html.includes('__photo--initials') === false, 'todos com e-mail: sem avatar de iniciais');
+  /* alt escapa nome hostil */
+  const hostileName = pure.treeHtml(pure.buildTree({ ...user, displayName: '<script>x</script>' }, [], []), '/');
+  assert.match(hostileName, /alt="&lt;script&gt;x&lt;\/script&gt;"/);
+});
+
+test('treeHtml: pessoa sem e-mail/conta mostra avatar de iniciais', () => {
+  const noEmailUser = { displayName: 'Sem Conta Mesmo', title: 'Cargo' };
+  const tree = pure.buildTree(noEmailUser, [], [report]);
+  const html = pure.treeHtml(tree, '/sites/x');
+  assert.match(html, /mod-mj-org-chart__photo--initials[^>]*>SC</, 'usuário sem e-mail ⇒ iniciais');
+  assert.match(html, /accountname=neto%40exemplo\.invalid/, 'subordinado com e-mail continua com foto');
+  const onlyAvatars = pure.treeHtml(pure.buildTree(noEmailUser, [], [{ displayName: 'Outra Sem Conta' }]), '/sites/x');
+  assert.ok(!/userphoto\.aspx/.test(onlyAvatars), 'ninguém com e-mail ⇒ nenhuma <img> de foto');
+});
+
+test('treeHtml com showPhotos=false: nenhuma <img>, todos com avatar de iniciais', () => {
+  const tree = pure.buildTree(user, [manager], [report]);
+  const html = pure.treeHtml(tree, '/sites/x', { showPhotos: false });
+  assert.ok(!/<img/.test(html), 'sem <img> de foto');
+  assert.ok(!/userphoto\.aspx/.test(html), 'sem URL de userphoto');
+  assert.equal((html.match(/mod-mj-org-chart__photo--initials/g) ?? []).length, 3, 'três pessoas, três avatares');
+  assert.ok(html.includes('>PE</span>'), 'iniciais derivadas do nome');
 });
 
 test('treeHtml: cadeia, destaque do usuário, contagem e links do perfil', () => {
@@ -182,6 +228,59 @@ test('treeHtml escapa nomes hostis e bloqueia profileUrl javascript:', () => {
   assert.match(html, /&lt;script&gt;/);
 });
 
+/* ---------- bind com DOM falso (M4b) ---------- */
+
+test('bind (M4b): foto que falha vira avatar de iniciais; limpeza remove o listener', async () => {
+  const element = {
+    attributes: { 'data-show-photos': '1' },
+    listeners: {},
+    photos: [],
+    getAttribute(name) { return this.attributes[name] ?? null; },
+    addEventListener(type, handler) { this.listeners[type] = handler; },
+    removeEventListener(type) { delete this.listeners[type]; },
+    querySelector(selector) { return selector === '[data-role="content"]' ? content : null; }
+  };
+  /* <img> de foto com replaceWith artificial e o <span class="__name"> */
+  const img = {
+    attributes: { 'data-role': 'photo' },
+    getAttribute(name) { return this.attributes[name] ?? null; },
+    replaceWith(node) { element.photos.push(node); }
+  };
+  const nameSpan = { textContent: 'Pessoa Exemplo Eu' };
+  const content = { innerHTML: '', children: [img], inserted: [] };
+  const person = {
+    listeners: {},
+    querySelector() { return nameSpan; },
+    /* o handler usa closest/ownerDocument falsos */
+  };
+  img.closest = (selector) => (selector === '.mod-mj-org-chart__person' ? person : null);
+  person.ownerDocument = {
+    createElement(tag) {
+      const node = { tagName: tag, attributes: {}, className: '', textContent: '' };
+      node.setAttribute = (name, value) => { node.attributes[name] = value; };
+      return node;
+    }
+  };
+  const root = { querySelectorAll: () => [element] };
+  const cleanup = pure.bindOrgChart(root, { webUrl: '/sites/x' });
+  assert.equal(typeof cleanup, 'function');
+  assert.ok(element.listeners.error, 'listener error delegado no container');
+  assert.equal(element.listeners.error, element.listeners.error);
+  /* foto falha ⇒ evento error (capture) troca a <img> pelo avatar */
+  element.listeners.error({ target: img });
+  assert.equal(element.photos.length, 1, 'img substituída pelo avatar');
+  const fallback = element.photos[0];
+  assert.equal(fallback.className, 'mod-mj-org-chart__photo mod-mj-org-chart__photo--initials');
+  assert.equal(fallback.attributes['aria-hidden'], 'true');
+  assert.equal(fallback.textContent, 'PE', 'iniciais do nome do card');
+  /* eventName alvo errado é ignorado */
+  const other = { attributes: {}, getAttribute: () => null, replaceWith() { throw new Error('não deve'); } };
+  element.listeners.error({ target: other });
+  /* cleanup remove o listener */
+  cleanup();
+  assert.equal(element.listeners.error, undefined, 'limpeza remove o listener de error');
+});
+
 /* ---------- CSS ---------- */
 
 test('CSS sem url(), @import ou !important; seletores raiz', () => {
@@ -192,5 +291,20 @@ test('CSS sem url(), @import ou !important; seletores raiz', () => {
   for (const selector of css.matchAll(/(^|\})\s*([^{}@]+)\{/g)) {
     const names = selector[2].split(',').map((part) => part.trim()).filter(Boolean);
     for (const name of names) assert.ok(name.startsWith('.mod-mj-org-chart'), `seletor ${name} deve começar pela raiz`);
+  }
+});
+
+/* Regra 2 do lote 4: o organograma não tem <button>/<summary> nem link com
+ * visual de botão — só <a> de navegação para o perfil —, portanto não há
+ * regra de botão para elevar. Este teste registra a ausência e garante que
+ * nenhuma surja com uma classe só. */
+test('CSS (M4b): sem regra de botão de classe única (regra 2)', () => {
+  const css = readFileSync(CSS_URL, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/<button|button\s*\{|summary/.test(css), 'sem elemento de botão no CSS do organograma');
+  for (const block of css.matchAll(/(^|\})\s*([^{}@]+)\{([^}]*)\}/g)) {
+    const selector = block[2].trim();
+    if (!/button/i.test(selector)) continue;
+    const classCount = selector.split('.').filter((part) => part.trim()).length;
+    assert.ok(classCount >= 2, `seletor ${selector} precisaria de ≥ 2 classes`);
   }
 });

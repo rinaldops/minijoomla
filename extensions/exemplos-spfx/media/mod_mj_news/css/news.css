@@ -100,11 +100,15 @@ a.mod-mj-news-card__title:hover { color: var(--mj-accent, #0b6e4f); text-decorat
   overflow: hidden;
 }
 
-.mod-mj-news-card__share {
+/* Botão "Compartilhar" com prioridade sobre o template (regra 2 do lote 4):
+ * raiz + classe (≥ 2 classes) e propriedades explícitas. */
+.mod-mj-news .mod-mj-news-card__share {
   align-self: flex-start;
   margin-top: auto;
   padding: 4px 12px;
   font-size: 12px;
+  font-weight: 400;
+  min-height: auto;
   border: 1px solid var(--mj-line, #d9dee5);
   border-radius: 999px;
   background: transparent;
@@ -112,7 +116,7 @@ a.mod-mj-news-card__title:hover { color: var(--mj-accent, #0b6e4f); text-decorat
   cursor: pointer;
 }
 
-.mod-mj-news-card__share:hover { border-color: var(--mj-accent, #0b6e4f); color: var(--mj-accent, #0b6e4f); }
+.mod-mj-news .mod-mj-news-card__share:hover { border-color: var(--mj-accent, #0b6e4f); color: var(--mj-accent, #0b6e4f); }
 
 /* ---- feature: grid de 7 colunas; big ocupa 3, rest ocupa 2 (uma "linha" por trio) ---- */
 

@@ -13,6 +13,16 @@
  * pessoas. Render entrega a raiz com data-* e estado carregando; o `bind`
  * busca, monta a árvore com função pura (`buildTree`) e pinta. Falha ⇒
  * mensagem discreta. Dados pessoais apenas em runtime.
+ *
+ * Fotos (novidade M4b): "Mostrar fotos" (`showPhotos`, radio 1/0, padrão 1)
+ * exibe a foto do perfil do SharePoint pela mesma origem do
+ * `mod_mj_birthdays` — `${webUrl}/_layouts/15/userphoto.aspx?size=M&accountname=<e-mail
+ * codificado com encodeURIComponent>` (a `PictureUrl` do perfil
+ * continua vencendo, quando existe) com `alt` = nome escapado e
+ * `loading="lazy"`. Fallback para o avatar de iniciais quando não há
+ * e-mail/conta ou quando a imagem falha no carregamento: `onerror` NÃO é
+ * inline — o `bind` anexa um listener `error` (captura) no container da
+ * instância e o cleanup o remove. Nunca logs de nomes/e-mails.
  */
 
 function escapeHtml(value = '') {
@@ -62,8 +72,11 @@ export function mapProfile(payload, propsMap) {
   };
 }
 
-/* Foto: PictureUrl do perfil, senão userphoto.aspx pelo e-mail/conta. */
-export function personPhotoUrl(webUrl, person) {
+/* Foto: PictureUrl do perfil, senão userphoto.aspx pelo e-mail/conta.
+ * Com `showPhotos` desligado (options.showPhotos === false) devolve '' e o
+ * card mostra as iniciais. */
+export function personPhotoUrl(webUrl, person, options = {}) {
+  if (options.showPhotos === false) return '';
   if (person.pictureUrl) return safeUrl(person.pictureUrl);
   const account = person.email || person.account;
   if (!account) return '';
@@ -106,10 +119,10 @@ export function initialsFrom(name) {
   return String(name ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join('') || '?';
 }
 
-function personBody(person, webUrl) {
-  const photoUrl = personPhotoUrl(webUrl, person);
+function personBody(person, webUrl, options = {}) {
+  const photoUrl = personPhotoUrl(webUrl, person, options);
   const photo = photoUrl
-    ? `<img class="mod-mj-org-chart__photo" src="${escapeHtml(photoUrl)}" alt="" loading="lazy" />`
+    ? `<img class="mod-mj-org-chart__photo" src="${escapeHtml(photoUrl)}" alt="${escapeHtml(person.displayName)}" data-role="photo" loading="lazy" />`
     : `<span class="mod-mj-org-chart__photo mod-mj-org-chart__photo--initials" aria-hidden="true">${escapeHtml(initialsFrom(person.displayName))}</span>`;
   return `${photo}
     <span class="mod-mj-org-chart__info">
@@ -121,26 +134,32 @@ function personBody(person, webUrl) {
 function personHtml(person, webUrl, options = {}) {
   const profileHref = person.profileUrl ? safeUrl(person.profileUrl) : '';
   const userClass = `${options.currentUser ? ' mod-mj-org-chart__person--current' : ''}${options.manager ? ' mod-mj-org-chart__person--manager' : ''}`;
-  const body = personBody(person, webUrl);
+  const body = personBody(person, webUrl, options);
   return profileHref
     ? `<a class="mod-mj-org-chart__person${userClass}" href="${profileHref}" target="_blank" rel="noopener noreferrer">${body}</a>`
     : `<div class="mod-mj-org-chart__person${userClass}">${body}</div>`;
 }
 
-export function treeHtml(tree, webUrl) {
+export function treeHtml(tree, webUrl, options = {}) {
   if (!tree) return '';
-  const managers = tree.managers.map((person) => personHtml(person, webUrl, { manager: true })).join('');
+  const managers = tree.managers.map((person) => personHtml(person, webUrl, { ...options, manager: true })).join('');
   const managersMarkup = managers
     ? `<div class="mod-mj-org-chart__chain">${managers}</div>`
     : '';
-  const userMarkup = personHtml(tree.user, webUrl, { currentUser: true });
+  const userMarkup = personHtml(tree.user, webUrl, { ...options, currentUser: true });
   const reportsHeader = tree.reports.length
     ? `<div class="mod-mj-org-chart__reports-header">Subordinados diretos (${tree.reports.length})</div>`
     : '';
-  const reports = tree.reports.map((person) => personHtml(person, webUrl)).join('');
+  const reports = tree.reports.map((person) => personHtml(person, webUrl, options)).join('');
   return `${managersMarkup}
 <div class="mod-mj-org-chart__you">${userMarkup}${reportsHeader}</div>
 ${reports ? `<div class="mod-mj-org-chart__reports">${reports}</div>` : ''}`;
+}
+
+/* Radio do painel (1/0 ⇒ booleano); hosts antigos podem mandar string. */
+function isOn(value, defaultWhenMissing = true) {
+  if (value === undefined || value === null || value === '') return defaultWhenMissing;
+  return value === true || value === 1 || String(value) === '1';
 }
 
 /* ---------- render/bind ---------- */
@@ -148,8 +167,9 @@ ${reports ? `<div class="mod-mj-org-chart__reports">${reports}</div>` : ''}`;
 export function renderOrgChart(context = {}) {
   const settings = context.settings ?? {};
   const title = String(settings.title ?? DEFAULT_TITLE).trim();
+  const showPhotos = isOn(settings.showPhotos);
   const titleMarkup = title ? `<h2 class="mod-mj-org-chart__title">${escapeHtml(title)}</h2>` : '';
-  return `<section class="mod-mj-org-chart" data-mj-module="mod_mj_org_chart">
+  return `<section class="mod-mj-org-chart" data-mj-module="mod_mj_org_chart" data-show-photos="${showPhotos ? '1' : '0'}">
   ${titleMarkup}
   <div class="mod-mj-org-chart__content" data-role="content">
     <p class="mod-mj-org-chart__loading" role="status">Carregando…</p>
@@ -172,6 +192,25 @@ export function orgChartErrorHtml() {
   return '<p class="mod-mj-org-chart__error">Não foi possível montar seu organograma agora.</p>';
 }
 
+/* Fallback de foto: troca a <img> que falhou pelo avatar de iniciais.
+ * `onerror` inline é proibido — o bind anexa este listener ao container
+ * da instância em modo captura (cobre todas as <img data-role="photo">) e
+ * o cleanup o remove. */
+export function photoFallbackHandler() {
+  return (event) => {
+    const img = event.target;
+    if (!img || img.getAttribute('data-role') !== 'photo') return;
+    const person = img.closest('.mod-mj-org-chart__person');
+    if (!person) return;
+    const fallback = person.ownerDocument.createElement('span');
+    fallback.className = 'mod-mj-org-chart__photo mod-mj-org-chart__photo--initials';
+    fallback.setAttribute('aria-hidden', 'true');
+    const name = person.querySelector('.mod-mj-org-chart__name');
+    fallback.textContent = initialsFrom(name ? name.textContent : '');
+    img.replaceWith(fallback);
+  };
+}
+
 export function bindOrgChart(root, context = {}) {
   const webUrl = context.webUrl || '/';
   const cleanups = [];
@@ -180,6 +219,13 @@ export function bindOrgChart(root, context = {}) {
   for (const element of instances) {
     const controller = new AbortController();
     cleanups.push(() => controller.abort());
+    const showPhotos = (element.getAttribute('data-show-photos') ?? '1') !== '0';
+    /* Listener de erro delegado no container: cobre todas as <img> de
+     * foto da instância (error não borbulha, mas captura em ancestors
+     * com { capture: true } funciona). Removido na limpeza. */
+    const onPhotoError = photoFallbackHandler();
+    element.addEventListener('error', onPhotoError, true);
+    cleanups.push(() => element.removeEventListener('error', onPhotoError, true));
     const base = webUrl.replace(/\/$/, '');
     /* GetMyProperties sem $select: o retorno do PeopleManager inclui
      * coleções (ExtendedManagers/DirectReports/UserProfileProperties)
@@ -204,7 +250,7 @@ export function bindOrgChart(root, context = {}) {
       const tree = buildTree(profile, managers, reports);
       const content = element.querySelector('[data-role="content"]');
       if (!content) return;
-      content.innerHTML = tree ? treeHtml(tree, base) : orgChartErrorHtml();
+      content.innerHTML = tree ? treeHtml(tree, base, { showPhotos }) : orgChartErrorHtml();
     }).catch((error) => {
       if (controller.signal.aborted) return;
       const content = element.querySelector('[data-role="content"]');
@@ -216,9 +262,10 @@ export function bindOrgChart(root, context = {}) {
 
 const orgChartModule = {
   name: 'mod_mj_org_chart',
-  settings: { title: DEFAULT_TITLE },
+  settings: { title: DEFAULT_TITLE, showPhotos: true },
   settingsSchema: [
-    { name: 'title', type: 'text', label: 'Título próprio da seção (vazio oculta)' }
+    { name: 'title', type: 'text', label: 'Título próprio da seção (vazio oculta)' },
+    { name: 'showPhotos', type: 'boolean', label: 'Mostrar fotos' }
   ],
   render(context = {}) { return renderOrgChart(context); },
   bind(root, context = {}) { return bindOrgChart(root, context); }

@@ -335,25 +335,53 @@ test('mod_mj_glossary: resolveGlossaryColors só aceita #rrggbb; inválidas vira
 });
 
 test('mod_mj_glossary: CSS usa as variáveis com padrão; letra desabilitada distinguível', () => {
-  assert.match(css, /\.mod-mj-glossary__letter\s*\{[^}]*background: var\(--mod-gloss-letter-bg, transparent\)/, 'fundo da letra por variável');
-  assert.match(css, /\.mod-mj-glossary__letter\s*\{[^}]*color: var\(--mod-gloss-letter-color, var\(--mj-ink, #1f2933\)\)/, 'texto da letra por variável');
-  assert.match(css, /\.mod-mj-glossary__letter:hover:not\(:disabled\)\s*\{[^}]*background-color: var\(--mod-gloss-letter-hover-bg, var\(--mj-surface, #ffffff\)\)/, 'hover da letra por variável');
-  assert.match(css, /\.mod-mj-glossary__letter:hover:not\(:disabled\)\s*\{[^}]*color: var\(--mod-gloss-letter-hover-color, var\(--mj-ink, #1f2933\)\)/);
-  assert.match(css, /\.mod-mj-glossary__letter\[aria-selected="true"\]\s*\{[^}]*background-color: var\(--mod-gloss-letter-active-bg, var\(--mj-accent, #0b6e4f\)\)/, 'ativa por variável');
-  assert.match(css, /\.mod-mj-glossary__letter\[aria-selected="true"\]\s*\{[^}]*color: var\(--mod-gloss-letter-active-color, var\(--mj-surface, #ffffff\)\)/);
-  assert.match(css, /\.mod-mj-glossary__pill\s*\{[^}]*background-color: var\(--mod-gloss-button-bg, var\(--mj-surface, #ffffff\)\)/, 'fundo dos demais botões');
-  assert.match(css, /\.mod-mj-glossary__pill\s*\{[^}]*color: var\(--mod-gloss-button-color, var\(--mj-ink, #1f2933\)\)/);
-  assert.match(css, /\.mod-mj-glossary__pill:hover:not\(:disabled\)\s*\{[^}]*background-color: var\(--mod-gloss-button-hover-bg, var\(--mj-surface, #ffffff\)\)/, 'hover dos demais botões');
-  assert.match(css, /\.mod-mj-glossary__pill:hover:not\(:disabled\)\s*\{[^}]*color: var\(--mod-gloss-button-hover-color, var\(--mj-accent, #0b6e4f\)\)/);
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\s*\{[^}]*background: var\(--mod-gloss-letter-bg, transparent\)/, 'fundo da letra por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\s*\{[^}]*color: var\(--mod-gloss-letter-color, var\(--mj-ink, #1f2933\)\)/, 'texto da letra por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\s*\{[^}]*min-height: auto;/, 'letra define min-height contra o template');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\s*\{[^}]*border: 1px solid transparent;/, 'letra define a borda contra o template');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter:hover:not\(:disabled\)\s*\{[^}]*background-color: var\(--mod-gloss-letter-hover-bg, var\(--mj-surface, #ffffff\)\)/, 'hover da letra por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter:hover:not\(:disabled\)\s*\{[^}]*color: var\(--mod-gloss-letter-hover-color, var\(--mj-ink, #1f2933\)\)/);
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\[aria-selected="true"\]\s*\{[^}]*background-color: var\(--mod-gloss-letter-active-bg, var\(--mj-accent, #0b6e4f\)\)/, 'ativa por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\[aria-selected="true"\]\s*\{[^}]*color: var\(--mod-gloss-letter-active-color, var\(--mj-surface, #ffffff\)\)/);
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill\s*\{[^}]*background-color: var\(--mod-gloss-button-bg, var\(--mj-surface, #ffffff\)\)/, 'fundo dos demais botões');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill\s*\{[^}]*color: var\(--mod-gloss-button-color, var\(--mj-ink, #1f2933\)\)/);
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill\s*\{[^}]*min-height: auto;/, 'pill define min-height contra o template');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill:hover:not\(:disabled\)\s*\{[^}]*background-color: var\(--mod-gloss-button-hover-bg, var\(--mj-surface, #ffffff\)\)/, 'hover dos demais botões');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill:hover:not\(:disabled\)\s*\{[^}]*color: var\(--mod-gloss-button-hover-color, var\(--mj-accent, #0b6e4f\)\)/);
   /* Letra desabilitada (sem termos) continua distinguível: regra própria,
    * sem as variáveis do usuário. */
-  const disabled = /\.mod-mj-glossary__letter:disabled\s*\{([^}]*)\}/.exec(css);
+  const disabled = /\.mod-mj-glossary \.mod-mj-glossary__letter:disabled\s*\{([^}]*)\}/.exec(css);
   assert.ok(disabled, 'regra :disabled presente');
   assert.match(disabled[1], /background: transparent/, 'fundo transparente');
   assert.match(disabled[1], /color: var\(--mj-line, #d9dee5\)/, 'cinza da linha, sem var do usuário');
   assert.ok(!disabled[1].includes('--mod-gloss'), 'disabled não usa cores do usuário');
   /* Nenhuma declaração de custom property no CSS (empacotador recusa). */
   assert.doesNotMatch(css, /--mod-gloss-[a-z-]+\s*:/, 'CSS não declara custom property');
+});
+
+test('mod_mj_glossary: regra 2 do lote 4 — nenhuma regra de botão com uma classe só', () => {
+  /* O template tem `.camap-v3-template button` (0,1,1); regra com uma classe
+   * (0,1,0) PERDE. Toda regra que estiliza botão precisa de ≥ 2 classes. */
+  const buttonSelectors = [
+    '.mod-mj-glossary__pill',
+    '.mod-mj-glossary__pill:hover:not(:disabled)',
+    '.mod-mj-glossary__pill--active',
+    '.mod-mj-glossary__pill:disabled',
+    '.mod-mj-glossary__letter',
+    '.mod-mj-glossary__letter:hover:not(:disabled)',
+    '.mod-mj-glossary__letter:disabled',
+    '.mod-mj-glossary__letter[aria-selected="true"]',
+    '.mod-mj-glossary__summary',
+    '.mod-mj-glossary__summary:hover'
+  ];
+  for (const selector of buttonSelectors) {
+    assert.ok(css.includes(`.mod-mj-glossary ${selector} {`), `regra de botão ${selector} prefixada pela raiz (≥ 2 classes)`);
+  }
+  /* Nenhuma versão de uma classe só dessas regras sobrou no arquivo. */
+  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const selector of buttonSelectors) {
+    assert.ok(!new RegExp(`(^|[\\n,}])${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{`).test(withoutComments), `regra de botão ${selector} sem prefixo da raiz`);
+  }
 });
 
 test('mod_mj_glossary: CSS sem url(), @import, !important; seletores pela raiz', () => {

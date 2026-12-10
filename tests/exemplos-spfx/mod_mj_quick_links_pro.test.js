@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
-import modMjQuickLinksPro, { resolveProItems, introImage, articleIconName } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_pro/module.js';
+import modMjQuickLinksPro, { resolveProItems, introImage, articleIconName, resolveCardWidth, percentGridStyle } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_pro/module.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
@@ -37,7 +37,7 @@ export function runModMjQuickLinksProTests() {
   const xml = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/modules/mod_mj_quick_links_pro/mod_mj_quick_links_pro.xml'), 'utf8');
   const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_pro/mod_mj_quick_links_pro.xml' });
   assert.equal(manifest.key, 'mod_mj_quick_links_pro');
-  assert.equal(manifest.version, '0.2.2');
+  assert.equal(manifest.version, '0.3.0');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-pro.css')));
 
   // 2. Defaults do XML = settings; schema casa.
@@ -237,7 +237,68 @@ export function runModMjQuickLinksProTests() {
   assert.equal(articleIconName(article({ attribsJson: {} })), '', 'sem ícone');
   assert.equal(articleIconName(article({ attribsJson: { icon: '' } })), '', 'ícone vazio');
 
-  console.log('ok - mod_mj_quick_links_pro (XML, defaults, 3 estilos + fallback, description, Link A/nova aba, javascript: bloqueada, escape, vazio, ordenação, CSS uniforme nos 3 estilos, ícone do artigo/host antigo, mostrar ícones)');
+  // 13h. cardWidth: resolveCardWidth valida 5–100; vazio/não número = null
+  // (comportamento atual). Hosts antigos mandam string; aceita "90%" também.
+  assert.equal(resolveCardWidth(''), null, 'vazio = grade automática');
+  assert.equal(resolveCardWidth(null), null);
+  assert.equal(resolveCardWidth(undefined), null);
+  assert.equal(resolveCardWidth('abc'), null, 'não número = automática');
+  assert.equal(resolveCardWidth('30'), 30);
+  assert.equal(resolveCardWidth(90), 90, 'número do painel');
+  assert.equal(resolveCardWidth('90%'), 90, '"90%" aceito');
+  assert.equal(resolveCardWidth('3'), 5, 'abaixo do mínimo vira 5');
+  assert.equal(resolveCardWidth('150'), 100, 'acima do máximo vira 100');
+  assert.equal(percentGridStyle(30, 'cards'), 'grid-template-columns:repeat(auto-fit, calc(30% - 20px));justify-content:center;', 'cartões: menos o gap 20px');
+  assert.equal(percentGridStyle(50, 'buttons'), 'grid-template-columns:repeat(auto-fit, calc(50% - 12px));justify-content:center;', 'botões: menos o gap 12px');
+  assert.equal(percentGridStyle(90, 'list'), 'grid-template-columns:repeat(auto-fit, calc(90% - 4px));justify-content:center;', 'lista: menos o gap 4px');
+  assert.equal(percentGridStyle('', 'cards'), '', 'sem cardWidth = sem style');
+
+  // 13i-0. Na Lista, o teto de 320px nao pode vencer a largura em % (revisao M4b): regra com as duas classes.
+  { const cssList = readFileSync(new URL('../../extensions/exemplos-spfx/media/mod_mj_quick_links_pro/css/quick-links-pro.css', import.meta.url), 'utf8');
+    assert.match(cssList, /\.mod-mj-quick-links-pro__grid--list\.mod-mj-quick-links-pro__grid--percent[^{]*\{[^}]*max-width:\s*none/, 'Lista com % sem teto de 320px'); }
+  // 13i. cardWidth nos 3 estilos: grade com modificador __grid--percent +
+  // grid-template-columns auto-fit inline no <ul>; vazio não emite nada.
+  for (const style of ['cards', 'buttons', 'list']) {
+    for (const width of [30, 50, 90, 100]) {
+      const withWidth = modMjQuickLinksPro.render({
+        settings: settings({ displayStyle: style, cardWidth: width }),
+        articles: [article()]
+      });
+      assert.ok(withWidth.includes('mod-mj-quick-links-pro__grid--percent'), `estilo ${style}, ${width}%: modificador percent presente`);
+      assert.match(withWidth, new RegExp(`grid-template-columns:repeat\\(auto-fit, calc\\(${width}% - \\d+px\\)\\);justify-content:center;`), `estilo ${style}, ${width}%: grade inline`);
+      assert.ok(withWidth.includes(`mod-mj-quick-links-pro__grid--${style}`), `estilo ${style}, ${width}%: classe do estilo mantida`);
+    }
+    const auto = modMjQuickLinksPro.render({ settings: settings({ displayStyle: style }), articles: [article()] });
+    assert.ok(!auto.includes('__grid--percent'), `estilo ${style} sem cardWidth: sem modificador`);
+    assert.ok(!auto.includes('grid-template-columns:'), `estilo ${style} sem cardWidth: sem grade inline`);
+    assert.ok(!/<ul[^>]*style=/.test(auto), `estilo ${style} sem cardWidth: sem style na grade`);
+    const legacyStr = modMjQuickLinksPro.render({ settings: settings({ displayStyle: style, cardWidth: '50' }), articles: [article()] });
+    assert.ok(legacyStr.includes('calc(50% -'), `estilo ${style}: valor em string também aplica`);
+  }
+
+  // 13j. Regra 2 do lote 4: a regra base do botão (última classe do seletor
+  // = __button, sem pseudo-classe) precisa de prefixo da raiz (≥ 2 classes)
+  // e das propriedades que não podem herdar o visual do template; estados
+  // (:hover) e regras de filhos (__icon dentro do botão) só refinam.
+  const buttonBlocks = (css.match(/^[^{]*\{[^}]*\}/gm) ?? []);
+  for (const block of buttonBlocks) {
+    const selector = block.slice(0, block.indexOf('{')).trim();
+    const parts = selector.split(': ')[0].split(' ');
+    const lastClass = (parts.at(-1) ?? '').split('.').filter(Boolean).pop() ?? '';
+    if (lastClass !== 'mod-mj-quick-links-pro__button') continue;
+    const classCount = selector.split('.').filter((part) => part.trim()).length;
+    assert.ok(classCount >= 2, `regra de botão (${selector}) precisa de ≥ 2 classes para vencer .camap-v3-template button`);
+    if (selector.includes(':') || parts.length > 1) continue;
+    assert.ok(/background:/.test(block), `${selector}: background explícito`);
+    assert.ok(/(^|[^-])color:/.test(block), `${selector}: color explícito`);
+    assert.ok(/border(-radius)?:/.test(block), `${selector}: border explícito`);
+    assert.ok(/padding/.test(block), `${selector}: padding explícito`);
+    assert.ok(/min-height/.test(block), `${selector}: min-height explícito`);
+    assert.ok(/font-size/.test(block), `${selector}: font explícito`);
+  }
+  assert.ok(css.includes('.mod-mj-quick-links-pro .mod-mj-quick-links-pro__button {'), 'pílula com prefixo da raiz (especificidade (0,2,0))');
+
+  console.log('ok - mod_mj_quick_links_pro (XML, defaults, 3 estilos + fallback, description, Link A/nova aba, javascript: bloqueada, escape, vazio, ordenação, CSS uniforme nos 3 estilos, ícone do artigo/host antigo, mostrar ícones, largura em % nos 3 estilos, regra 2 dos botões)');
 }
 
 if (process.argv[1] && process.argv[1].endsWith('mod_mj_quick_links_pro.test.js')) {

@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Organograma</name>
   <description>Monta o organograma do usuário atual (gerentes acima, você, subordinados diretos abaixo) a partir dos perfis de usuário do SharePoint, somente leitura.</description>
-  <version>0.2.2</version>
+  <version>0.3.0</version>
   <files>
     <filename module="mod_mj_org_chart">module.js</filename>
   </files>
@@ -11,5 +11,9 @@
   </media>
   <config><fields name="params"><fieldset name="basic">
     <field name="title" type="text" label="Título próprio da seção (vazio oculta)" default="Meu organograma" />
+    <field name="showPhotos" type="radio" label="Mostrar fotos" default="1">
+      <option value="1">Sim</option>
+      <option value="0">Não</option>
+    </field>
   </fieldset></fields></config>
 </extension>

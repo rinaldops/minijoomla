@@ -19,7 +19,7 @@ test('XML válido no parser real e defaults iguais ao settings', () => {
     manifestPath: 'modules/mod_mj_group_viewer/mod_mj_group_viewer.xml'
   });
   assert.equal(manifest.key, 'mod_mj_group_viewer');
-  assert.equal(manifest.version, '0.2.2');
+  assert.equal(manifest.version, '0.3.0');
   const xml = readFileSync(XML_URL, 'utf8');
   const defaults = {};
   for (const match of xml.matchAll(/<field name="([^"]+)"[^>]*default="([^"]*)"/g)) defaults[match[1]] = match[2];
@@ -197,4 +197,15 @@ test('CSS sem url(), @import ou !important; seletores raiz', () => {
     const names = selector[2].split(',').map((part) => part.trim()).filter(Boolean);
     for (const name of names) assert.ok(name.startsWith('.mod-mj-group-viewer'), `seletor ${name} deve começar pela raiz`);
   }
+});
+
+test('regra 2 do lote 4 — botões com ≥ 2 classes', () => {
+  /* O template tem `.camap-v3-template button` (0,1,1); regra com uma classe
+   * (0,1,0) PERDE. Os botões (Ver membros/Exportar CSV) são prefixados pela
+   * raiz e definem o próprio visual. */
+  const css = readFileSync(CSS_URL, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const selector of ['.mod-mj-group-viewer__button', '.mod-mj-group-viewer__button:hover', '.mod-mj-group-viewer__button:focus-visible']) {
+    assert.ok(css.includes(`.mod-mj-group-viewer ${selector}`), `regra ${selector} prefixada pela raiz (≥ 2 classes)`);
+  }
+  assert.ok(!/(^|\n|,)\s*\.mod-mj-group-viewer__button[^,{]*\{/.test(css.replace(/\.mod-mj-group-viewer \.mod-mj-group-viewer__button/g, '')), 'nenhuma regra do botão sem prefixo');
 });

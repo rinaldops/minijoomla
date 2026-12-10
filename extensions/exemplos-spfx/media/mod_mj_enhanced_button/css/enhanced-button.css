@@ -4,7 +4,9 @@
   display: flex;
 }
 
-.mod-mj-enhanced-button__link {
+/* Botão (link com aparência de botão): prioridade sobre o template (regra 2
+ * do lote 4) — raiz + classe (≥ 2 classes) e propriedades explícitas. */
+.mod-mj-enhanced-button .mod-mj-enhanced-button__link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -13,6 +15,9 @@
   font-weight: 600;
   text-decoration: none;
   padding: 8px 16px;
+  min-height: auto;
+  border: none;
+  border-radius: 0;
   background-color: var(--mj-accent, #0b6e4f);
   color: var(--mj-surface, #ffffff);
   cursor: pointer;
@@ -35,11 +40,11 @@
   display: block;
 }
 
-.mod-mj-enhanced-button__link:hover {
+.mod-mj-enhanced-button .mod-mj-enhanced-button__link:hover {
   background-color: var(--mj-accent-dark, #084f39);
 }
 
-.mod-mj-enhanced-button__link:focus-visible {
+.mod-mj-enhanced-button .mod-mj-enhanced-button__link:focus-visible {
   outline: 2px solid var(--mj-accent, #0b6e4f);
   outline-offset: 2px;
 }

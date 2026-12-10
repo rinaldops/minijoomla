@@ -116,7 +116,10 @@
   gap: 12px;
 }
 
-.mod-mj-quick-links-pro__button {
+/* Pílula de link usada como botão: regra 2 do lote 4 — o seletor tem duas
+ * classes (especificidade (0,2,0)) para vencer o `.camap-v3-template
+ * button` do template e define explicitamente o visual completo. */
+.mod-mj-quick-links-pro .mod-mj-quick-links-pro__button {
   flex: 1;
   display: inline-flex;
   align-items: center;
@@ -125,15 +128,17 @@
   padding: 10px 18px;
   background: linear-gradient(90deg, var(--mj-accent, #0b6e4f), var(--mj-accent-dark, #084f39));
   color: #fff;
+  border: none;
   border-radius: 6px;
   font-size: 14px;
   font-weight: 500;
+  min-height: 44px;
   text-decoration: none;
   transition: transform 0.25s ease, box-shadow 0.25s ease;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 
-.mod-mj-quick-links-pro__button:hover {
+.mod-mj-quick-links-pro .mod-mj-quick-links-pro__button:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
 }
@@ -166,6 +171,20 @@
 
 .mod-mj-quick-links-pro__text {
   overflow-wrap: anywhere;
+}
+
+/* ===== largura em % (novo cardWidth) ===== */
+/* Com cardWidth definido (5–100) o module.js coloca A PRÓPRIA grade
+ * inline no <ul>: grid-template-columns:repeat(auto-fit, calc(N% − Gpx))
+ * com justify-content:center — a track é N% da largura do módulo MENOS
+ * o gap G do estilo (20/12/4 px), então ~⌊100/N⌋ itens cabem por linha
+ * contando o espaçamento (30% ⇒ ~3; 50% ⇒ 2; 90/100% ⇒ 1) e a grade
+ * fica centralizada quando sobra espaço. A classe __grid--percent abaixo
+ * só desliga o teto de largura da Lista quando há largura em %. */
+/* Duas classes: tem de vencer o `max-width:320px` de __grid--list, declarado mais abaixo (revisão M4b, 10/12). */
+.mod-mj-quick-links-pro__grid--list.mod-mj-quick-links-pro__grid--percent,
+.mod-mj-quick-links-pro__grid--percent {
+  max-width: none;
 }
 
 /* ===== LIST ===== */

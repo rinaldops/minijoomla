@@ -9,10 +9,12 @@
  *
  * Nós recolhíveis com `<details>/<summary>` nativo (estado inicial como o
  * original: recolhido, configurável) — sem JS de estado. O `bind` liga os
- * botões "Expandir tudo"/"Recolher tudo" por instância. "Somente último
- * nível" (`leavesOnly`, pedido do usuário) mostra só os artigos das
- * categorias folha; as cores dos botões vêm inline por instância
- * (`style="--mod-toggle-…"` na raiz, só quando preenchidas).
+ * botões "Expandir tudo"/"Recolher tudo" por instância (parâmetro
+ * `showToggleButtons`, padrão visível). "Somente último nível" (`leavesOnly`,
+ * pedido do usuário) mostra só os artigos das categorias folha; as cores dos
+ * botões pintam toggles, cabeçalhos (`__header`) e links dos artigos
+ * (`__child-link`), inline por instância (`style="--mod-toggle-…"` na raiz,
+ * só quando preenchidas).
  *
  * O CRUD na página (painel de configuração do original: adicionar/editar/
  * excluir/reordenar, ativo/inativo, ícones, lista) ⇒ "edição pelo painel" do
@@ -180,9 +182,11 @@ function safeColor(value) {
 }
 
 /*
- * Cores dos botões "Expandir tudo"/"Recolher tudo" (pedido do usuário) por
- * instância: cada custom property SÓ quando preenchida, inline na raiz
- * (`style="--mod-…"`); o CSS lê com `var(--mod-…, padrão)`. Vazio = padrão.
+ * Cores dos botões do módulo (pedido do usuário): pintam o HEADER de
+ * categoria (`__header`), os LINKS dos artigos (`__child-link`) e os botões
+ * "Expandir tudo"/"Recolher tudo" (`__toggle`). Por instância: cada custom
+ * property SÓ quando preenchida, inline na raiz (`style="--mod-…"`); o CSS lê
+ * com `var(--mod-…, padrão)`. Vazio = visual atual de cada elemento.
  */
 export function resolveButtonTokens(settings) {
   const tokens = [];
@@ -201,6 +205,7 @@ export function renderQuickLinksHierarchy(context = {}) {
   const settings = context.settings ?? {};
   const showCount = String(settings.showCount ?? '0') === '1' || settings.showCount === true || settings.showCount === 1;
   const startExpanded = String(settings.startExpanded ?? '0') === '1' || settings.startExpanded === true || settings.startExpanded === 1;
+  const showToggles = String(settings.showToggleButtons ?? '1') !== '0' && settings.showToggleButtons !== false && settings.showToggleButtons !== 0;
   const { root, nodes, rootLinks } = buildTree({ settings, categories: context.categories, articles: context.articles, articleLink: context.articleLink });
   if (!root || (!nodes.length && !rootLinks.length)) return '';
   const openAttr = startExpanded ? ' open' : '';
@@ -234,13 +239,17 @@ export function renderQuickLinksHierarchy(context = {}) {
   const rootCountMarkup = showCount ? `<span class="mod-mj-quick-links-hierarchy__count">${root.count}</span>` : '';
   const tokens = resolveButtonTokens(settings);
   const rootStyle = tokens.length ? ` style="${tokens.join('; ')}"` : '';
+  /* Botões "Expandir tudo"/"Recolher tudo": parâmetro `showToggleButtons`
+   * (radio 1/0, padrão 1). Sem eles a contagem (se pedida) fica sozinha. */
+  const toggleMarkup = showToggles
+    ? `<button type="button" class="mod-mj-quick-links-hierarchy__toggle" data-mj-hierarchy-action="expand">Expandir tudo</button>` +
+      `<button type="button" class="mod-mj-quick-links-hierarchy__toggle" data-mj-hierarchy-action="collapse">Recolher tudo</button>`
+    : '';
   return `<div class="mod-mj-quick-links-hierarchy" data-mj-module="mod_mj_quick_links_hierarchy"${rootStyle}>` +
     `<div class="mod-mj-quick-links-hierarchy__wrapper">` +
-    `<div class="mod-mj-quick-links-hierarchy__toolbar">` +
-    `<button type="button" class="mod-mj-quick-links-hierarchy__toggle" data-mj-hierarchy-action="expand">Expandir tudo</button>` +
-    `<button type="button" class="mod-mj-quick-links-hierarchy__toggle" data-mj-hierarchy-action="collapse">Recolher tudo</button>` +
-    rootCountMarkup +
-    `</div>` +
+    (showToggles || showCount
+      ? `<div class="mod-mj-quick-links-hierarchy__toolbar">${toggleMarkup}${rootCountMarkup}</div>`
+      : '') +
     rootLinkMarkup +
     `<div class="mod-mj-quick-links-hierarchy__container">${nodes.map(nodeMarkup).join('')}</div>` +
     `</div></div>`;
@@ -274,7 +283,7 @@ const modMjQuickLinksHierarchy = {
   name: 'mod_mj_quick_links_hierarchy',
   settings: {
     categoryAlias: '', orderBy: 'title', showCount: false, startExpanded: false,
-    leavesOnly: false,
+    leavesOnly: false, showToggleButtons: true,
     buttonBackgroundColor: '', buttonTextColor: '', buttonHoverBackgroundColor: '', buttonHoverTextColor: ''
   },
   settingsSchema: [
@@ -283,6 +292,7 @@ const modMjQuickLinksHierarchy = {
     { name: 'showCount', type: 'boolean', label: 'Mostrar contagem de links no resumo do nó' },
     { name: 'startExpanded', type: 'boolean', label: 'Abrir a árvore expandida' },
     { name: 'leavesOnly', type: 'boolean', label: 'Somente último nível' },
+    { name: 'showToggleButtons', type: 'boolean', label: 'Mostrar botões Expandir tudo/Recolher tudo' },
     { name: 'buttonBackgroundColor', type: 'string', label: 'Cor de fundo dos botões (vazio usa o padrão)' },
     { name: 'buttonTextColor', type: 'string', label: 'Cor do texto dos botões (vazio usa o padrão)' },
     { name: 'buttonHoverBackgroundColor', type: 'string', label: 'Cor de fundo dos botões no hover (vazio usa o padrão)' },

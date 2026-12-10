@@ -2,7 +2,7 @@
 
 Quinze módulos MiniJoomla com as funcionalidades dos exemplos SPFx da comunidade PnP
 (`pnp/sp-dev-fx-webparts`, pasta `samples/`), para uso em qualquer site MiniJoomla. Exigem o host
-**MiniJoomla 0.19.0** ou posterior (gancho `bind`, `webUrl`/`categories` e `icon` no contexto, parâmetros `icon`/`color`; ver
+**MiniJoomla 0.18.0** ou posterior (gancho `bind` de módulo e `webUrl`/`categories` no contexto; ver
 [CONTRATOS.md](CONTRATOS.md)).
 
 - Código: `extensions/exemplos-spfx/modules/mod_mj_*/` (XML + `module.js`) e
@@ -421,6 +421,7 @@ descartado (não publica pasta vazia).
 | `showCount` | Mostrar contagem de links no resumo do nó (0/1) | `0` |
 | `startExpanded` | Abrir a árvore expandida (0/1) — original começa recolhido | `0` |
 | `leavesOnly` | Somente último nível (0/1) | `0` |
+| `showToggleButtons` | Mostrar botões Expandir tudo/Recolher tudo (0/1) | `1` |
 | `buttonBackgroundColor` | Cor de fundo dos botões (vazio usa o padrão) | `''` |
 | `buttonTextColor` | Cor do texto dos botões (vazio usa o padrão) | `''` |
 | `buttonHoverBackgroundColor` | Cor de fundo dos botões no hover (vazio usa o padrão) | `''` |
@@ -436,11 +437,22 @@ raiz, quando ela tem filhos — ficam ocultos, mas a estrutura de categorias at�
 as folhas continua navegável. A contagem (`showCount`) passa a refletir apenas o
 que é exibido.
 
-**Cores dos botões (pedido do usuário).** Os botões "Expandir tudo"/"Recolher
-tudo" aceitam quatro cores (`type="color"`, vazio usa o padrão): fundo, texto,
-fundo no hover e texto no hover. Aplicação por instância: cada custom property
+**Cores dos botões (lote 4, 10/12).** As quatro cores (`type="color"`, vazio usa
+o padrão) pintam os **botões da hierarquia**: cabeçalhos de categoria
+(`__header`), links dos artigos (`__child-link`) e os toggles
+"Expandir tudo"/"Recolher tudo". Aplicação por instância: cada custom property
 vem inline na raiz (`style="--mod-toggle-…: …"`) **somente quando preenchida**;
-o CSS lê com `var(--mod-…, padrão)`.
+o CSS lê com `var(--mod-…, padrão)` e o padrão é o visual atual de cada
+elemento. Prioridade sobre o template: toda regra de botão é prefixada pela
+raiz do módulo (≥ 2 classes) e define `background`, `color`, `border`,
+`border-radius`, `padding`, `min-height` e `font`, para não herdar o
+azul/44px de `.camap-v3-template button`.
+
+**Checkbox dos toggles (lote 4, 10/12).** Parâmetro novo
+`showToggleButtons` (radio 1/0, padrão 1): desligado, os botões
+"Expandir tudo/Recolher tudo" saem do HTML (a contagem, quando ligada, segue
+na toolbar; sem toggles nem contagem a toolbar inteira sai). A árvore
+continua recolhível nó a nó com o acordeão nativo.
 
 **bind.** `bind(root, ctx)` encontra cada instância
 (`[data-mj-module="mod_mj_quick_links_hierarchy"]`) e liga o clique dos botões:
@@ -499,6 +511,7 @@ publicados). Rótulo = título; destino = Link A (`attribsJson.urls.urla`, via
 | `displayStyle` | Estilo: `cards`/`buttons`/`list` | `cards` |
 | `orderBy` | Ordem sem `ordering`: `title`/`publishUp` | `title` |
 | `showIcons` | Mostrar ícones dos itens (radio 1/0) | `1` |
+| `cardWidth` | Largura de cada item em % da largura do módulo (5 a 100) | vazio |
 
 **Ordem.** `ordering` do artigo asc (equivale ao `SortOrder` do original, com
 desempate por título); sem ordering, `orderBy`.
@@ -509,6 +522,24 @@ ficam do mesmo tamanho do maior: Cartões — colunas iguais + `grid-auto-rows:
 (sem `flex-wrap` por item); Lista — mesma altura de linha e largura uniforme.
 Título/texto longo quebra linha dentro do item (`overflow-wrap: anywhere`),
 sem cortar.
+
+**Largura em % (novo `cardWidth`, pedido do usuário — M4b).** Cada item ocupa
+N% da largura do módulo nos três estilos: o `module.js` emite a grade
+inline no `<ul>` — `grid-template-columns:repeat(auto-fit, calc(N% − Gpx))`
+com `justify-content:center` — onde a track é **N% menos o gap G do estilo**
+(20px cartões, 12px botões, 4px lista), para o conjunto de itens caber na
+linha (30% ⇒ ~3 por linha; 50% ⇒ 2; 90%/100% ⇒ 1, o 90% deixando 10% de
+respiro à direita centralizado). O modificador `__grid--percent` tira o teto
+de 320px da Lista quando há largura definida; itens continuam do mesmo
+tamanho (linhas iguais) e a grade fica centralizada quando sobra espaço.
+Vazio/inválido ⇒ grade fluida automática de antes.
+
+**Prioridade sobre o template (regra 2 do lote 4).** A pílula do estilo
+"Botões" é um link usado como botão: o seletor base
+`.mod-mj-quick-links-pro .mod-mj-quick-links-pro__button` tem duas classes
+(especificidade (0,2,0)) e define explicitamente `background`, `color`,
+`border`, `border-radius`, `padding`, `min-height` e `font` para não herdar
+o azul/44px de `.camap-v3-template button`.
 
 **Ícone do item (pedido do usuário, MiniJoomla 0.19.0).** Com "Mostrar ícones"
 ligado, o **ícone do artigo** (`attribsJson.icon`, SVG via `context.icon` do
@@ -585,7 +616,7 @@ _Origem: `samples/react-hero-webpart`._
 | `buttonHoverBg` | Fundo dos demais botões no hover (vazio = padrão) | (vazio) |
 | `buttonHoverColor` | Texto dos demais botões no hover (vazio = padrão) | (vazio) |
 
-Parâmetros de cor (10/12/2026, pedido do usuário): `type="color"` validado pelo host (`#rrggbb`; vazio = padrão atual). Letras A–Z e demais botões ("Mostrar tudo"/"Expandir tudo") têm controles **separados**. Aplicação por instância: cada cor preenchida vira custom property inline na raiz (`style="--mod-gloss-…"`); o CSS consome com `var(--mod-gloss-…, padrão)`, sem declarar custom property no arquivo. Letra desabilitada (sem termos) mantém a aparência distinguível (cinza da linha) e ignora as cores do usuário.
+Parâmetros de cor (10/12/2026, pedido do usuário): `type="color"` validado pelo host (`#rrggbb`; vazio = padrão atual). Letras A–Z e demais botões ("Mostrar tudo"/"Expandir tudo") têm controles **separados**. Aplicação por instância: cada cor preenchida vira custom property inline na raiz (`style="--mod-gloss-…"`); o CSS consome com `var(--mod-gloss-…, padrão)`, sem declarar custom property no arquivo. Letra desabilitada (sem termos) mantém a aparência distinguível (cinza da linha) e ignora as cores do usuário. Prioridade sobre o template (lote 4, 10/12): toda regra de botão (pills, letras A–Z e o summary dos acordeões) é prefixada pela raiz (`@.mod-mj-glossary …`) com ≥ 2 classes e define explicitamente `min-height`, `padding`, `border`, `border-radius`, `background` e `color`, para não herdar o azul/44px de `.camap-v3-template button` (0,1,1) — a letra **com termos** mostra a cor escolhida e a letra sem termos continua distinguível.
 
 **Interação (`bind`):** índice A–Z ("Mostrar tudo" + letras; letras sem termo desabilitadas), filtro por letra, busca em termo + definição (normalização NFD + minúsculas), "Expandir tudo"/"Recolher tudo" alternando o rótulo, mensagem "Nenhum termo do glossário corresponde ao filtro atual." quando nada casa. Sem JS: todos os grupos e termos ficam visíveis e o acordeão nativo `<details>/<summary>` continua funcionando.
 
@@ -623,6 +654,10 @@ Ajuste do coordenador: o `<media>` do XML declara **somente** `css/mermaid.css` 
 | `mermaidText` | Definição do diagrama Mermaid | (vazio = seção some) |
 | `chartWidth` | Largura do desenho, em porcentagem da largura do módulo (10 a 100) | `100` |
 | `zoomControls` | Mostrar controles de zoom (`radio` 1/0, vira booleano) | `1` |
+| `buttonBackgroundColor` | Cor de fundo dos botões de zoom (vazio usa o padrão) | (vazio) |
+| `buttonTextColor` | Cor do texto dos botões de zoom (vazio usa o padrão) | (vazio) |
+| `buttonHoverBackgroundColor` | Cor de fundo dos botões de zoom no hover (vazio usa o padrão) | (vazio) |
+| `buttonHoverTextColor` | Cor do texto dos botões de zoom no hover (vazio usa o padrão) | (vazio) |
 
 **Largura em porcentual (lote 3):** o desenho ocupa `chartWidth`% da largura do módulo, centralizado
 (`margin-left/right: auto` no contêiner) — 90% ⇒ 5% de margem de cada lado. Aplicado inline no render
@@ -645,6 +680,14 @@ de zoom **0,25× a 8×** e pan clampado para as bordas do desenho nunca saírem 
 devolvida ao host é síncrona e remove **todos** os listeners (botões, roda, mouse, teclado) de
 **todas as instâncias** da página e zera o transform — o zoom de uma instância nunca interfere na
 outra, e o cleanup geral remove os listeners de cada uma (teste dedicado com duas instâncias).
+
+**Cores dos botões de zoom (lote 4, 10/12).** Parâmetros NOVOS `type="color"` — fundo, texto, fundo
+no hover e texto no hover (vazio = visual atual) — aplicados por instância como custom properties
+inline na raiz (`style="--mod-mermaid-btn-…"`); o CSS consome com
+`var(--mod-mermaid-btn-…, padrão)`. Prioridade sobre o template: a regra dos botões é prefixada pela
+raiz (`.mod-mj-mermaid .mod-mj-mermaid__zoom-btn`, ≥ 2 classes) e define `min-height`, `padding`,
+`border`, `border-radius`, `background-color` e `color`, para não herdar o azul/44px de
+`.camap-v3-template button`.
 
 **`bind`:** carrega o script **uma única vez por página** (`<script src>` com a URL de `new URL('../../media/mod_mj_mermaid/js/mermaid.min.js', import.meta.url)`, reaproveitando `globalThis.mermaid` se já existir), `mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' })` e, para cada instância, `await mermaid.render(<id único>, texto)` ⇒ insere o SVG no contêiner e oculta o `<pre>`, ligando em seguida os controles de zoom/pan descritos acima. Erro de sintaxe ⇒ "Não foi possível desenhar o diagrama." com o código-fonte permanecendo visível. A limpeza devolvida ao host cancela desenhos pendentes e remove os listeners de zoom; o `<script>` da biblioteca é injetado uma vez por página e permanece carregado (reuso deliberado — o cleanup só cancela o desenho pendente, não remove o script, e o `initialize` é idempotente).
 
@@ -681,6 +724,7 @@ _Origem: `samples/js-mermaid-diagram`._
 | `sources` | Fontes (ids newsapi por vírgula, até 20) | — |
 | `domains` / `excludeDomains` | Domínios incluídos/excluídos (vírgula) | — |
 | `sourceName` | Nome da fonte (vazio usa o título do canal RSS) | (vazio) |
+| `titleStrip` | Textos a remover do título (um por linha; vale no início ou no fim) | (vazio) |
 | `adminMessage` | Mensagem quando a fonte responde com conteúdo inválido (vazio oculta) | (vazio) |
 
 Endereço montado (somente para endpoint `https://` newsapi): `endpoint` + `URLSearchParams` com `q` (ou `qInTitle`), `category`, `country`, `language`, `sources` (máx. 20, limite do original), `domains`, `excludeDomains`, `pageSize` — só os preenchidos ("ALL"/"all" não são enviados). **Os filtros newsapi (busca, categoria, país, idioma, fontes, domínios, quantidade) continuam funcionando para o JSON newsapi e são ignorados quando o endpoint é um arquivo do próprio site ou um RSS** — o arquivo é lido inalterado, sem query params.
@@ -688,6 +732,15 @@ Endereço montado (somente para endpoint `https://` newsapi): `endpoint` + `URLS
 **`sourceName`:** nome exibido como fonte dos itens RSS sem `<source>` por item. Vazio ⇒ `channel > title` do feed (newsapi continua mostrando o `source.name` do artigo, como antes).
 
 **`adminMessage`:** mensagem amigável exibida no lugar do conteúdo quando a fonte responde, mas o conteúdo é inválido (ex.: XML com `parsererror` ou JSON sem artigos) — por exemplo "Não foi possível ler as notícias desta fonte." Vazio ⇒ nada é exibido. Falhas de rede/HTTP continuam silenciosas (seção oculta), como antes.
+
+**Pipeline de exibição do `bind` (lote 4, 10/12, acréscimos 1–6).** Antes de montar o HTML, os artigos passam, nesta ordem:
+
+1. **Itens sem título são descartados no parse** (acréscimo 2): título vazio, só espaços ou só tags (ex.: item do Google Notícias com só link) não sobrevive — JSON e RSS.
+2. **Ordenação por data** (acréscimo 4a): `publishedAt` (JSON) / `pubDate` (RSS) da mais nova para a mais antiga; itens **sem data válida** ficam no fim, mantendo a ordem original entre si. Iterações do feed vêm fora de ordem; o módulo mostra as notícias mais recentes.
+3. **`titleStrip`** (acréscimos 5 e 6): textarea, **um texto por linha** (aparadas; hífens/travessões/dois-pontos das pontas são removidos da comparação — a linha `- Agência Petrobras de Notícias` casa como `Agência Petrobras de Notícias`). Para cada linha, se o título **começar** com o texto, sai do início; se **terminar**, sai do fim — comparação sem maiúsculas/minúsculas, sem acentos e com espaços extras tolerados; o que sobra é aparado de separadores nas pontas. Repete com todas as linhas até nenhuma casar (prefixo e sufixo saem em rodadas: `AVISO DE PAUTA - X - Agência Petrobras de Notícias` ⇒ `X`). **O meio do título nunca muda**; título que cita o texto no meio fica igual. Título que **fica vazio** depois da remoção ⇒ a notícia é **descartada** (acréscimo 6). Campo vazio não muda nada.
+4. **Limite `pagesize`** (acréscimo 3): corta em N artigos (3–100 já validados) **a qualquer fonte** — JSON newsapi, arquivo do site e RSS; antes o limite só valia como query param do JSON com filtros, e a instância com `pagesize=4` mostrava os 100 itens do arquivo. O corte acontece **depois** do descarte de vazios, para preencher N com notícias válidas.
+
+**Correção do `fetch` do `bind` (acréscimo 1):** a expressão antiga chamava `fetch(undefined)` na hora quando não havia `fetchImpl` (montava a Promise, não a função) e o módulo ficava oculto com TypeError engolido pelo catch silencioso. Corrigida para uma função que só chama `globalThis.fetch` na hora da busca — medido no site: a notícia aparece chamando `bindGlobalNews(document.body, {}, { fetchImpl: window.fetch })` e, agora, também sem `fetchImpl`.
 
 **`bind`:** uma busca por instância, `credentials` conforme a origem (`same-origin` para caminho do site, `omit` para https) e tempo-limite de 10 s (`AbortController`); detecta o formato pela resposta (JSON newsapi ou RSS 2.0 em XML), monta os itens — imagem **somente `https:`** (sem imagem ⇒ bloco neutro, sem asset externo), link do título em nova aba com `rel="noopener noreferrer"`, fonte = `source.name` (fallback `author`, fallback "—"; RSS sem fonte usa `sourceName`/título do canal), data em pt-BR (`Intl.DateTimeFormat`, ex.: "1 de dezembro de 2026") — e só então revela a raiz. A limpeza devolvida ao host aborta a busca pendente.
 
@@ -800,6 +853,24 @@ Monta o organograma do usuário atual: a cadeia de gerentes acima (mais antigo n
 | Nome | Rótulo | Default |
 | --- | --- | --- |
 | `title` | Título próprio da seção (vazio oculta) | `Meu organograma` |
+| `showPhotos` | Mostrar fotos (radio 1/0) | `1` |
+
+#### Fotos (novidade M4b)
+
+- Com "Mostrar fotos" ligado (padrão), cada pessoa mostra a **fotografia do
+  perfil do SharePoint** pela mesma origem do `mod_mj_birthdays`:
+  `${context.webUrl}/_layouts/15/userphoto.aspx?size=M&accountname=<e-mail
+  codificado com encodeURIComponent>`; a `PictureUrl` do perfil continua
+  vencendo quando existe. A `<img>` tem `alt` = nome escapado e
+  `loading="lazy"`.
+- **Fallback** para o avatar atual (iniciais) quando não há e-mail/conta ou
+  quando a imagem falha: `onerror` **não** é atributo inline — o `bind`
+  anexa um listener `error` (captura, delegado na raiz da instância) e o
+  cleanup o remove junto com os aborts.
+- Nunca imprime nomes/e-mails em logs; dados pessoais só em runtime.
+- Regra 2 do lote 4: o módulo não tem `button`/`summary` nem link com
+  visual de botão (só `<a>` de navegação para o perfil), logo não há regra
+  de botão a elevar.
 
 #### O que muda em relação ao original
 

@@ -83,6 +83,31 @@ export function panForZoomAtPoint({ scale, pan, base, viewport, point, nextScale
   };
 }
 
+/* Cor por parâmetro type="color": o host valida #rrggbb; aqui só aceita esse
+ * formato (qualquer outra coisa ⇒ '' ⇒ parâmetro ignorado, padrão do CSS). */
+function safeColor(value) {
+  const color = String(value ?? '').trim().toLowerCase();
+  return /^#[0-9a-f]{6}$/.test(color) ? color : '';
+}
+
+/* Cores dos botões de zoom (+, −, Ajustar) por instância (lote 4): cada
+ * custom property SÓ quando preenchida, inline na raiz
+ * (`style="--mod-mermaid-…"`); vazio = visual atual. */
+export function resolveZoomButtonTokens(settings = {}) {
+  const tokens = [];
+  const map = [
+    ['buttonBackgroundColor', '--mod-mermaid-btn-bg'],
+    ['buttonTextColor', '--mod-mermaid-btn-fg'],
+    ['buttonHoverBackgroundColor', '--mod-mermaid-btn-hover-bg'],
+    ['buttonHoverTextColor', '--mod-mermaid-btn-hover-fg']
+  ];
+  for (const [name, token] of map) {
+    const color = safeColor(settings[name]);
+    if (color) tokens.push(`${token}: ${color}`);
+  }
+  return tokens;
+}
+
 /* O render entrega o texto escapado num <pre> (visível sem JS), a barra de
  * zoom (quando habilitada, revelada pelo `bind` após desenhar) e um contêiner
  * vazio para o SVG com a largura escolhida. Texto vazio ⇒ '' (a seção sai da
@@ -96,7 +121,9 @@ export function renderMermaid(context = {}) {
   const zoomOff = settings.zoomControls === '0' || settings.zoomControls === false || settings.zoomControls === 0;
   const heading = title ? `<h2 class="mod-mj-mermaid__heading">${escapeHtml(title)}</h2>` : '';
   const zoomBar = zoomOff ? '' : '<div class="mod-mj-mermaid__zoom" data-mermaid-zoom hidden role="group" aria-label="Controles de zoom do diagrama"><button type="button" class="mod-mj-mermaid__zoom-btn" data-mermaid-zoom-in aria-label="Ampliar o diagrama">+</button><button type="button" class="mod-mj-mermaid__zoom-btn" data-mermaid-zoom-out aria-label="Reduzir o diagrama">−</button><button type="button" class="mod-mj-mermaid__zoom-btn" data-mermaid-zoom-fit aria-label="Restaurar o tamanho original do diagrama">Ajustar</button></div>';
-  return `<section class="mod-mj-mermaid" data-mj-module="mod_mj_mermaid">${heading}<pre class="mod-mj-mermaid__source">${escapeHtml(text)}</pre>${zoomBar}<div class="mod-mj-mermaid__target" data-mermaid-target style="width:${width}%" aria-live="polite"></div><p class="mod-mj-mermaid__error" data-mermaid-error hidden>Não foi possível desenhar o diagrama.</p></section>`;
+  const tokens = resolveZoomButtonTokens(settings);
+  const rootStyle = tokens.length ? ` style="${tokens.join('; ')}"` : '';
+  return `<section class="mod-mj-mermaid" data-mj-module="mod_mj_mermaid"${rootStyle}>${heading}<pre class="mod-mj-mermaid__source">${escapeHtml(text)}</pre>${zoomBar}<div class="mod-mj-mermaid__target" data-mermaid-target style="width:${width}%" aria-live="polite"></div><p class="mod-mj-mermaid__error" data-mermaid-error hidden>Não foi possível desenhar o diagrama.</p></section>`;
 }
 
 /* Carrega a biblioteca uma única vez por página; reaproveita globalThis.mermaid. */
@@ -314,12 +341,16 @@ export function drawInstance(mermaid, sourceText, id) {
 
 export default {
   name: 'mod_mj_mermaid',
-  settings: { title: '', mermaidText: '', chartWidth: 100, zoomControls: true },
+  settings: { title: '', mermaidText: '', chartWidth: 100, zoomControls: true, buttonBackgroundColor: '', buttonTextColor: '', buttonHoverBackgroundColor: '', buttonHoverTextColor: '' },
   settingsSchema: [
     { name: 'title', type: 'text', label: 'Título' },
     { name: 'mermaidText', type: 'textarea', label: 'Definição do diagrama Mermaid' },
     { name: 'chartWidth', type: 'number', label: 'Largura do desenho, em porcentagem (10 a 100)' },
-    { name: 'zoomControls', type: 'radio', label: 'Mostrar controles de zoom' }
+    { name: 'zoomControls', type: 'boolean', label: 'Mostrar controles de zoom' },
+    { name: 'buttonBackgroundColor', type: 'color', label: 'Cor de fundo dos botões de zoom (vazio usa o padrão)' },
+    { name: 'buttonTextColor', type: 'color', label: 'Cor do texto dos botões de zoom (vazio usa o padrão)' },
+    { name: 'buttonHoverBackgroundColor', type: 'color', label: 'Cor de fundo dos botões de zoom no hover (vazio usa o padrão)' },
+    { name: 'buttonHoverTextColor', type: 'color', label: 'Cor do texto dos botões de zoom no hover (vazio usa o padrão)' }
   ],
   render: renderMermaid,
   /* O host chama o `bind` e guarda a limpeza; o desenho em si é assíncrono

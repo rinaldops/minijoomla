@@ -67,23 +67,29 @@
   display: none;
 }
 
-.mod-mj-mermaid__zoom-btn {
+/* Botões de zoom (+, −, Ajustar): prioridade sobre o template (regra 2 do
+ * lote 4 — raiz + classe, ≥ 2 classes) e cores configuráveis
+ * (`--mod-mermaid-btn-*`, inline na raiz; vazio = visual atual). */
+.mod-mj-mermaid .mod-mj-mermaid__zoom-btn {
   font-family: var(--mj-font, inherit);
   font-size: 0.95rem;
+  font-weight: 400;
   line-height: 1;
   min-width: 2.2rem;
   min-height: 2.2rem;
   padding: 0.3rem 0.6rem;
   border: 1px solid var(--mj-line, #d9dee5);
-  background-color: var(--mj-surface, #ffffff);
-  color: var(--mj-ink, #1f2933);
+  border-radius: 4px;
+  background-color: var(--mod-mermaid-btn-bg, var(--mj-surface, #ffffff));
+  color: var(--mod-mermaid-btn-fg, var(--mj-ink, #1f2933));
   cursor: pointer;
 }
 
-.mod-mj-mermaid__zoom-btn:hover,
-.mod-mj-mermaid__zoom-btn:focus-visible {
-  border-color: var(--mj-accent, #0b6e4f);
-  color: var(--mj-accent, #0b6e4f);
+.mod-mj-mermaid .mod-mj-mermaid__zoom-btn:hover,
+.mod-mj-mermaid .mod-mj-mermaid__zoom-btn:focus-visible {
+  border-color: var(--mod-mermaid-btn-hover-fg, var(--mj-accent, #0b6e4f));
+  background-color: var(--mod-mermaid-btn-hover-bg, var(--mj-surface, #ffffff));
+  color: var(--mod-mermaid-btn-hover-fg, var(--mj-accent, #0b6e4f));
 }
 
 .mod-mj-mermaid__error {

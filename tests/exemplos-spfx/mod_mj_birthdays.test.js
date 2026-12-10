@@ -19,7 +19,7 @@ test('XML válido no parser real e defaults iguais ao settings', () => {
     manifestPath: 'modules/mod_mj_birthdays/mod_mj_birthdays.xml'
   });
   assert.equal(manifest.key, 'mod_mj_birthdays');
-  assert.equal(manifest.version, '0.2.2');
+  assert.equal(manifest.version, '0.3.0');
   for (const [name, value] of Object.entries(defaultsFromManifest())) {
     assert.ok(name in module.settings, `settings deve ter ${name}`);
     assert.equal(String(module.settings[name]), value, `default de ${name}`);
@@ -184,6 +184,16 @@ test('CSS sem url(), @import ou !important; seletores raiz', () => {
     const names = selector[2].split(',').map((part) => part.trim()).filter(Boolean);
     for (const name of names) assert.ok(name.startsWith('.mod-mj-birthdays'), `seletor ${name} deve começar pela raiz`);
   }
+});
+
+test('regra 2 do lote 4 — botão "Carregar mais" com ≥ 2 classes', () => {
+  /* O template tem `.camap-v3-template button` (0,1,1); regra com uma classe
+   * (0,1,0) PERDE. O botão é prefixado pela raiz e define o próprio visual. */
+  const css = readFileSync(CSS_URL, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const selector of ['.mod-mj-birthdays__more', '.mod-mj-birthdays__more:hover']) {
+    assert.ok(css.includes(`.mod-mj-birthdays ${selector}`), `regra ${selector} prefixada pela raiz (≥ 2 classes)`);
+  }
+  assert.ok(!/(^|\n|,)\s*\.mod-mj-birthdays__more[^,{]*\{/.test(css.replace(/\.mod-mj-birthdays \.mod-mj-birthdays__more/g, '')), 'nenhuma regra do botão sem prefixo');
 });
 
 /* ---------- settingsSchema/defaults de cores e imagens ---------- */

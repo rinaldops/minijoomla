@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Links rápidos pro</name>
   <description>Links rápidos em três estilos de exibição (cartões, botões ou lista), alimentados pelos artigos publicados de uma categoria, no estilo do exemplo SPFx react-quick-links-pro.</description>
-  <version>0.2.2</version>
+  <version>0.3.0</version>
   <files>
     <filename module="mod_mj_quick_links_pro">module.js</filename>
   </files>
@@ -25,5 +25,6 @@
       <option value="1">Sim</option>
       <option value="0">Não</option>
     </field>
+    <field name="cardWidth" type="number" label="Largura de cada item em % da largura do módulo (5 a 100; vazio = automática)" min="5" max="100" default="" />
   </fieldset></fields></config>
 </extension>
