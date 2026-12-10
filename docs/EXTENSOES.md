@@ -72,6 +72,55 @@ pacote aprovado; descobrir nao copia nem importa JS.
 | PHP, SQL, scriptfile, DTD | Recusados — sem interpretador/instalador |
 | Campos customizados, required/multiple, filtros, showon | Recusados (comportamento nao implementado) |
 
+## Ícones (0.19.0)
+
+O host mantém uma biblioteca interna de ícones **Fluent UI System Icons**
+(Microsoft, licença MIT; variante *regular*, 24px), com curadoria de ~195
+ícones úteis em intranet e rótulos pt-BR para busca. Geração versionada em
+`scripts/generate-icons-library.js` (lê um tarball `npm pack @fluentui/svg-icons`
+extraído; nunca espelho alternativo); módulo em
+`src/libraries/minijoomla/icons/` (`icons.js` gerado + `index.js` com
+`renderIcon`). Licença em `docs/licenses/fluentui-system-icons-MIT.txt` e
+`docs/THIRD-PARTY-NOTICES.md`.
+
+### Contrato de módulo (público)
+
+No `render(context)` de módulos e no `ctx` do `bind`, o host expõe:
+
+```js
+context.icon(name, { size, title }) // => string SVG | ''
+```
+
+- **Nome**: string do conjunto curado (ex.: `"document"`, `"calendar"`). Nome
+  desconhecido/ausente ⇒ `''` — nunca lança, nunca renderiza placeholder.
+- **Saída**: `<svg viewBox="0 0 24 24" [width/height] fill="currentColor" ...>`
+  pronto; com `title` vira `role="img"` + `<title>`, sem título é decorativo
+  (`aria-hidden="true"`) e herda a cor do texto ao redor.
+- **Segurança**: só a ESCOLHA DO NOME vem do usuário; paths, atributos e HTML
+  nunca. Nada digitado entra no SVG.
+- **Compatibilidade**: hosts antigos não expõem `context.icon` — módulos
+  testam `typeof context.icon === 'function'` antes de usar (render opcional).
+- **Uso com artigos**: o painel grava a escolha em `attribsJson.icon` (aba
+  "Imagens e links", campo "Ícone"); módulos que representam artigos usam
+  `context.icon(attribs.icon)`.
+
+### Parâmetros de módulo `type="icon"` e `type="color"`
+
+No XML `joomla-xml-v1`:
+
+```xml
+<field name="icon" type="icon" label="Ícone" default="" />
+<field name="color" type="color" label="Cor de destaque" default="" />
+```
+
+- `icon`: o painel renderiza o **seletor de ícones** (grade com prévia, busca
+  por nome/rótulo pt-BR, "Sem ícone"); o valor salvo é o **nome do ícone**
+  (string) ou vazio. O host valida contra a biblioteca — nome inválido é
+  recusado no save; vazio é permitido e significa "sem ícone".
+- `color`: `<input type="color">` + campo de texto + botão **"Padrão"** que
+  limpa (vazio). O host valida `#rrggbb`; vazio continua significando "usar o
+  padrão do módulo".
+
 ## Perfis adicionais plugins e templates
 
 Mesmo parser compartilhado (`joomla-manifest.js`), sem segundo motor de scan.

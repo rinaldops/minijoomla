@@ -17,7 +17,8 @@
 import { escapeHtml, safeUrl } from '../../../../../libraries/minijoomla/security/sanitize.js';
 import { renderAdminForm } from '../../../com_minijoomla/render-form.js';
 import { closeIcon, saveIcon } from '../../../com_minijoomla/icons.js';
-import { ARTICLE_OPTION_FIELDS, ARTICLE_IMAGE_FIELDS, ARTICLE_LINK_FIELDS, ARTICLE_EDITOR_LIMITS } from '../../../com_minijoomla/field-schemas.js';
+import { ARTICLE_OPTION_FIELDS, ARTICLE_IMAGE_FIELDS, ARTICLE_LINK_FIELDS, ARTICLE_ICON_FIELD, ARTICLE_EDITOR_LIMITS } from '../../../com_minijoomla/field-schemas.js';
+import { iconPickerField, bindIconPicker } from '../../../com_minijoomla/icon-picker.js';
 import { MEDIA_MIME_TYPES } from '../../../../../libraries/minijoomla/application/media-upload-service.js';
 import { parseJsonObject } from '../../../../../libraries/minijoomla/application/declared-params.js';
 import { parseLocalDate } from '../../../../../libraries/minijoomla/core/format.js';
@@ -53,7 +54,11 @@ function renderArticleImagesAndLinks(formId, values, imageUpload) {
   };
   const [intro, introAlt, introCaption, full, fullAlt, fullCaption] = ARTICLE_IMAGE_FIELDS;
   const links = ['a', 'b', 'c'].map((letter) => block(`Link ${letter.toUpperCase()}`, ARTICLE_LINK_FIELDS.filter((field) => field.key.startsWith(`url${letter}`)))).join('');
-  return block('Imagem de introdução', [intro, introAlt, introCaption], intro.name) + block('Imagem do artigo completo', [full, fullAlt, fullCaption], full.name) + links + '<p id="admin-image-status" role="status" aria-live="polite" data-admin-image-status></p>';
+  // 0.19.0 — campo "Ícone" (attribsJson.icon): seletor da biblioteca do
+  // host como um fieldset próprio da aba, o lugar natural dele no formulário
+  // (apresentação do artigo, junto de imagens e links).
+  const iconPicker = iconPickerField({ pickId: `admin-article-icon-${formId}`, name: ARTICLE_ICON_FIELD.name, label: ARTICLE_ICON_FIELD.label, help: 'Ícone que representa o artigo, usado pelos módulos que têm esse recurso.', value: String(attribs.icon ?? '') });
+  return `<fieldset class="admin-fieldset admin-fieldset-icon"><legend>Ícone</legend>${iconPicker}</fieldset>` + block('Imagem de introdução', [intro, introAlt, introCaption], intro.name) + block('Imagem do artigo completo', [full, fullAlt, fullCaption], full.name) + links + '<p id="admin-image-status" role="status" aria-live="polite" data-admin-image-status></p>';
 }
 
 function formatInfoDate(value) {

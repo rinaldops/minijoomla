@@ -52,6 +52,8 @@ import { renderAdminShell } from '../../templates/atum/index.js';
 import { ADMIN_CAPABILITIES, managementFilters, filterManagementRows, renderCapabilities, renderManagementActions, renderNativeComponents } from './extension-management.js';
 import { BUILTIN_MODULE_KEYS } from '../../../libraries/minijoomla/application/extension-input.js';
 import { createExtensionPages, EXTENSION_OVERVIEW_ITEMS, MODULE_INSTANCE_COUNT_DESCRIPTION, renderModuleInstanceHelp } from './extension-pages.js';
+import { bindIconPicker } from './icon-picker.js';
+import { ARTICLE_ICON_FIELD } from './field-schemas.js';
 import { rememberListFilters, recallListFilters } from './list-memory.js';
 import { columnsForDomain, parseMulti, canonicalizeParams, bindColumnFilters } from './column-filter.js';
 import { dashboardIcon, articleIcon, categoryIcon, tagIcon, menuIcon, moduleIcon, pluginIcon, configIcon, searchIcon, backIcon, plusIcon, trashIcon, desktopIcon, imageIcon } from './icons.js';
@@ -680,6 +682,7 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
     const isCurrent = () => navigationId === latestNavigation;
     const report = (message) => { if (isCurrent() && status) status.textContent = message; };
     if (domain === 'articles') {
+      bindIconPicker(formElement, 'attribs:icon');
       const button = formElement.querySelector?.('[data-admin-article-accessibility]');
       const result = formElement.querySelector?.('[data-admin-article-accessibility-report]');
       button?.addEventListener?.('click', () => {
@@ -776,7 +779,8 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
           ? prepareArticleFormValues(rawValues, {
               record, isNew: idSegment === 'new',
               optionValues: readEditableFormValues(formElement, ARTICLE_OPTION_FIELDS),
-              groupValues: readEditableFormValues(formElement, [...ARTICLE_IMAGE_FIELDS, ...ARTICLE_LINK_FIELDS])
+              groupValues: readEditableFormValues(formElement, [...ARTICLE_IMAGE_FIELDS, ...ARTICLE_LINK_FIELDS]),
+              iconValue: formElement.querySelector?.(`[name="${ARTICLE_ICON_FIELD.name}"]`)?.value
             })
           : domain === 'menu'
           ? prepareMenuFormValues(rawValues, record)

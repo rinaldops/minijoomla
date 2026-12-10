@@ -1,6 +1,7 @@
 import { ARTICLE_OPTION_FIELDS, ARTICLE_IMAGE_FIELDS, ARTICLE_LINK_FIELDS } from '../../../com_minijoomla/field-schemas.js';
 import { READMORE_MARKER } from '../../../com_minijoomla/editor.js';
 import { parseJsonObject } from '../../../../../libraries/minijoomla/application/declared-params.js';
+import { isKnownIcon } from '../../../../../libraries/minijoomla/icons/index.js';
 import { ValidationError } from '../../../../../libraries/minijoomla/core/contracts.js';
 
 export const ARTICLE_URL_PATTERN = /^(\/(?!\/)|https?:\/\/)[^\s\\]*$/i;
@@ -28,7 +29,7 @@ export function fromArticleFormValues(values = {}) {
   return { ...rest, introtext: parts[0] ?? '', fulltext: parts.length > 1 ? parts.slice(1).join(READMORE_MARKER) : '' };
 }
 
-export function prepareArticleFormValues(rawValues, { record = {}, isNew = false, optionValues = {}, groupValues = {} } = {}) {
+export function prepareArticleFormValues(rawValues, { record = {}, isNew = false, optionValues = {}, groupValues = {}, iconValue } = {}) {
   const raw = { ...rawValues };
   const values = fromArticleFormValues(raw);
   const initial = toArticleFormValues(record);
@@ -44,11 +45,19 @@ export function prepareArticleFormValues(rawValues, { record = {}, isNew = false
 
   const activeOptions = Object.keys(optionValues).some((name) => optionValues[name] !== undefined);
   const activeGroups = Object.keys(groupValues).some((name) => groupValues[name] !== undefined);
-  if (activeOptions || activeGroups) {
+  const iconActive = iconValue !== undefined;
+  if (activeOptions || activeGroups || iconActive) {
     let attribs;
     try { attribs = parseJsonObject(record.attribsJson, { strict: true, field: 'Opções' }); }
     catch { throw new ValidationError('Opções: JSON inválido; controles não podem ser aplicados.'); }
     const original = JSON.stringify(attribs);
+    // "Ícone" do artigo (0.19.0): raiz `attribsJson.icon`, valor = nome da
+    // biblioteca do host (validado; vazio remove a chave = "Sem ícone").
+    if (iconActive) {
+      const nextIcon = String(iconValue).trim();
+      if (nextIcon && !isKnownIcon(nextIcon)) throw new ValidationError('Ícone: escolha um ícone da biblioteca.');
+      if (nextIcon) attribs.icon = nextIcon; else delete attribs.icon;
+    }
     for (const field of [...ARTICLE_IMAGE_FIELDS, ...ARTICLE_LINK_FIELDS]) {
       const value = groupValues[field.name];
       if (value === undefined) continue;

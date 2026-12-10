@@ -45,6 +45,7 @@ import { renderShell } from '../../templates/cassiopeia/index.js';
 import { escapeHtml, sanitizeEditorHtml } from './security/sanitize.js';
 import { normalizePageSize, queryInteger } from './core/contracts.js';
 import { canonicalServerRelativeUrl } from './security/server-relative-url.js';
+import { renderIcon } from './icons/index.js';
 
 const ROUTES = [
   { name: 'article', pattern: /^\/article\/([^/]+)$/, keys: ['alias'] },
@@ -244,6 +245,8 @@ export function createApplication({
       if (navigationId !== latestNavigation) return;
       const moduleContext = {
         menus: menuRows, activePath: menuActivePath, sanitizeEditorHtml, webUrl,
+        // 0.19.0 — `context.icon`: mesmo contrato dos demais escopos.
+        icon: renderIcon,
         articleLink: (alias) => routeLink(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
         link: (path, params) => routeLink(path, params),
         siteName: siteConfig.siteName, session: siteConfig.session, componentParams: siteConfig.componentParams?.content,
@@ -281,7 +284,7 @@ export function createApplication({
       const cleanupTemplate = selectedTemplate.supportsFooter === true ? selectedTemplate.bind?.(documentRef.body) ?? (() => {}) : () => {};
       // 0.18.0: comportamento de módulo no navegador por chave renderizada,
       // depois do template, como no site completo.
-      const footerContext = { webUrl, link: moduleContext.link, articleLink: moduleContext.articleLink, sanitizeEditorHtml, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
+      const footerContext = { webUrl, link: moduleContext.link, articleLink: moduleContext.articleLink, sanitizeEditorHtml, icon: renderIcon, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
       const footerCleanups = [...footerModuleKeys].map((key) => modules.bind(key, documentRef.body, footerContext));
       cleanupShell = () => { footerCleanups.forEach((cleanup) => { try { cleanup(); } catch { /* limpeza de módulo também não pode derrubar o host */ } }); cleanupTemplate(); };
     } catch (error) {
@@ -363,7 +366,10 @@ export function createApplication({
         await extensionLoader.ensurePluginsRegistered(plugins, extensions, {});
         if (navigationId !== latestNavigation) return;
         const moduleContext = {
-          menus, activePath: menuActivePath, sanitizeEditorHtml, webUrl,
+          menus: menuRows, activePath: menuActivePath, sanitizeEditorHtml, webUrl,
+          // 0.19.0 — `context.icon` (docs/CONTRATOS.md "Ícones"): renderIcon
+          // da biblioteca do host; nome desconhecido ⇒ ''.
+          icon: renderIcon,
           articleLink: (alias) => routeLink(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
           link: (path, params) => routeLink(path, params),
           siteName: siteConfig.siteName, session: siteConfig.session, componentParams: siteConfig.componentParams?.content,
@@ -412,7 +418,7 @@ export function createApplication({
         const cleanupMenu = bindMenuTree(documentRef.body);
         // 0.18.0: comportamento de módulo no navegador por chave renderizada,
         // na mesma ordem do site completo (template, menu, depois módulos).
-        const headerContext = { webUrl, link: moduleContext.link, articleLink: moduleContext.articleLink, sanitizeEditorHtml, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
+        const headerContext = { webUrl, link: moduleContext.link, articleLink: moduleContext.articleLink, sanitizeEditorHtml, icon: renderIcon, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
         const headerCleanups = [...headerModuleKeys].map((key) => modules.bind(key, documentRef.body, headerContext));
         cleanupShell = () => { cleanupMenu(); cleanupTemplate(); headerCleanups.forEach((cleanup) => { try { cleanup(); } catch { /* limpeza de módulo também não pode derrubar o host */ } }); };
         if (internalHomeUrl) {
@@ -598,6 +604,9 @@ export function createApplication({
         // `sanitizeEditorHtml(valor)`; HTML cru de módulo nunca é
         // sanitizado pelo host (o contrato é da própria extensão).
         sanitizeEditorHtml,
+        // 0.19.0 — `context.icon` (docs/CONTRATOS.md "Ícones"): renderIcon
+        // da biblioteca do host; nome desconhecido ⇒ ''.
+        icon: renderIcon,
         webUrl,
         articles: await withCategoryAlias(await listAllModuleArticles()),
         featuredArticles: await listAllModuleArticles({ featured: true }),
@@ -671,7 +680,7 @@ export function createApplication({
       // 0.18.0: `bind` por chave de módulo renderizada nesta navegação (o
       // `link` do moduleContext vive dentro do try; aqui segue o menu,
       // com o router puro, sem homeUrl).
-      const bindContext = { webUrl, link: (path, params) => router.link(path, params), articleLink: (alias) => router.link(`/article/${encodeURIComponent(alias)}`), sanitizeEditorHtml, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
+      const bindContext = { webUrl, link: (path, params) => router.link(path, params), articleLink: (alias) => router.link(`/article/${encodeURIComponent(alias)}`), sanitizeEditorHtml, icon: renderIcon, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
       const moduleCleanups = [...activeModuleKeys].map((key) => modules.bind(key, documentRef.body, bindContext));
       cleanupShell = () => { cleanupMenu(); cleanupTemplate(); moduleCleanups.forEach((cleanup) => { try { cleanup(); } catch { /* limpeza de módulo também não pode derrubar o host */ } }); };
       const searchForms = documentRef.body.querySelectorAll?.('form[role="search"]')

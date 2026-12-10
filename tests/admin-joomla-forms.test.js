@@ -278,12 +278,27 @@ export async function runAdminJoomlaFormsTests() {
 
   articleDoc.inputs.set('images:image_intro_alt', element({ value: 'Texto alt' }));
   articleDoc.inputs.set('urls:urla', element({ value: 'https://example.org/a' }));
+  articleDoc.inputs.set('attribs:icon', element({ value: 'calendar' }));
   await articleDoc.form.dispatch('submit');
   const saved = JSON.parse((await service.articles.get(article.id)).attribsJson);
   assert.deepEqual(saved.images, { image_intro: '/uploads/old.png', float_intro: 'left', image_fulltext: uploadedUrl, image_intro_alt: 'Texto alt' });
   assert.deepEqual(saved.urls, { urla: 'https://example.org/a' });
+  assert.equal(saved.icon, 'calendar', 'seletor do artigo grava o nome em attribsJson.icon');
   assert.equal(saved.show_title, 1);
   assert.deepEqual(saved.future, { keep: true });
+  // Relê: o formulário reaberto traz o ícone persistido marcado no seletor.
+  await articleApp.router.navigate(`#/articles/${article.id}`);
+  assert.match(articleDoc.documentRef.body.innerHTML, /data-icon-picker="attribs:icon"/);
+  assert.match(articleDoc.documentRef.body.innerHTML, /<input type="hidden" name="attribs:icon" value="calendar">/);
+  articleDoc.inputs.clear();
+  articleDoc.inputs.set('attribs:icon', element({ value: 'nao-existe' }));
+  await articleDoc.form.dispatch('submit');
+  assert.match(articleDoc.status.textContent, /Ícone/, 'nome fora da biblioteca é recusado no save do artigo');
+  assert.equal(JSON.parse((await service.articles.get(article.id)).attribsJson).icon, 'calendar', 'valor inválido não persiste');
+  articleDoc.inputs.clear();
+  articleDoc.inputs.set('attribs:icon', element({ value: '' }));
+  await articleDoc.form.dispatch('submit');
+  assert.equal(JSON.parse((await service.articles.get(article.id)).attribsJson).icon, undefined, '"Sem ícone" remove a chave');
   await articleApp.router.navigate(`#/articles/${article.id}`);
   articleDoc.inputs.clear();
   articleDoc.inputs.set('images:image_intro', element({ value: 'javascript:alert(1)' }));

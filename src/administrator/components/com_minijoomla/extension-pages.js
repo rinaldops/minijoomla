@@ -6,6 +6,7 @@
  * usa o ETag capturado ao renderizar a tela (concorrência otimista).
  */
 import { escapeHtml } from '../../../libraries/minijoomla/security/sanitize.js';
+import { iconPickerField, colorPickerField, bindIconPicker, bindColorPicker } from './icon-picker.js';
 import { parseLocalDate } from '../../../libraries/minijoomla/core/format.js';
 import { MODULE_ADVANCED_PARAMS } from '../../../libraries/minijoomla/application/module-catalog.js';
 import { BUILTIN_TEMPLATES } from '../../../libraries/minijoomla/application/template-styles.js';
@@ -110,6 +111,11 @@ export function renderParamField(formId, definition, value) {
   const helpHtml = help ? `<p class="admin-help" id="${esc(id)}-help">${esc(help)}</p>` : '';
   const wrap = (control, checkbox = false) => `<div class="admin-field${checkbox ? ' admin-field-checkbox' : ''}">${checkbox ? control + label : label + control}${helpHtml}</div>`;
   const maxLength = Number.isSafeInteger(definition.maxLength) ? ` maxlength="${definition.maxLength}"` : '';
+  // 0.19.0: `icon`/`color` têm seletores próprios (grade com busca e swatch
+  // + texto + "Padrão"), com o valor no MESMO `name` — `readParamInputs`
+  // continua lendo pelo `[name="param:<nome>"]` sem mudanças.
+  if (definition.type === 'icon') return iconPickerField({ pickId: id, name, label: definition.label, help, value: value ?? definition.default ?? '' });
+  if (definition.type === 'color') return colorPickerField({ pickId: id, name, label: definition.label, help, value: value ?? definition.default ?? '' });
   if (definition.type === 'checkbox') return wrap(`<input type="checkbox" ${common}${value ? ' checked' : ''}>`, true);
   if (definition.type === 'select') return wrap(`<select ${common}>${options((definition.options ?? []).map((option) => [option.value, option.label]), value)}</select>`);
   // `editor` (type="editor" do Joomla): o TinyMCE monta sozinho sobre
@@ -124,7 +130,7 @@ export function renderParamField(formId, definition, value) {
     return wrap(`<textarea ${common}${definition.type === 'json' ? ' spellcheck="false"' : maxLength} rows="${definition.type === 'json' ? 8 : 5}">${esc(text)}</textarea>`);
   }
   // type=url rejects server-relative/hash paths via native constraint validation.
-  const type = { number: 'number', color: 'color' }[definition.type] ?? 'text';
+  const type = definition.type === 'number' ? 'number' : 'text';
   const limits = definition.type === 'number' ? `${Number.isFinite(definition.min) ? ` min="${definition.min}"` : ''}${Number.isFinite(definition.max) ? ` max="${definition.max}"` : ''} step="any"` : maxLength;
   return wrap(`<input type="${type}" ${common}${limits}${definition.type === 'url' ? ' inputmode="url"' : ''} value="${esc(value)}">`);
 }
@@ -278,6 +284,15 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
   const page = (activeKey, pageTitle, crumbs, bodyHtml, toolbarActionsHtml = '') => shell({ activeKey, pageTitle, breadcrumbItems: [home(), ...crumbs], bodyHtml, toolbarActionsHtml, link });
   const body = () => documentRef.body;
   const report = (message) => { if (!isCurrent()) return; const element = body().querySelector?.('[data-ext-status]'); if (element) element.textContent = message; };
+  // 0.19.0: liga os seletores de `type="icon"`/`type="color"` renderizados
+  // em QUALQUER formulário de parâmetros (módulo, plugin, estilo, opções de
+  // componente) — todos usam renderParamField, então um único ponto de bind.
+  function bindParamPickers(scope, definitions) {
+    for (const definition of definitions ?? []) {
+      if (definition.type === 'icon') bindIconPicker(scope, `param:${definition.name}`);
+      if (definition.type === 'color') bindColorPicker(scope, `param:${definition.name}`);
+    }
+  }
 
   /*
    * Repõe no `[data-ext-status]` o recado do último lote, agora que a tela
@@ -759,6 +774,7 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
         navigate(link('/moduleInstances/new', { ...backParams, type: value }));
       });
       const formElement = body().querySelector?.('[data-ext-form="module"]');
+      if (formElement) bindParamPickers(formElement, [...typeDefinitions, ...MODULE_ADVANCED_PARAMS]);
       if (legacyScope && legacyPlan.convertible) {
         const assignmentField = formElement?.querySelector?.('[name="assignment"]');
         const tokenFields = () => Array.from(formElement?.querySelectorAll?.('[name="assignmentToken"]') ?? []);
@@ -888,6 +904,7 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const html = page('plugins', `Plugins: ${plugin.title}`, [{ label: 'Plugins', href: backTo('/plugins', location) }, { label: String(plugin.title) }], status + form);
     const bind = () => {
       const formElement = body().querySelector?.('[data-ext-form="plugin"]');
+      bindParamPickers(formElement, plugin.definitions);
       bindSubmit(formElement, async () => {
         try {
           const ordering = formElement.querySelector?.('[name="ordering"]')?.value;
@@ -954,6 +971,7 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const html = page('templateStyles', `Templates: Editar estilo — ${style.title}`, [{ label: 'Estilos de template', href: backTo('/templates/styles', location) }, { label: String(style.title) }], status + form);
     const bind = () => {
       const formElement = body().querySelector?.('[data-ext-form="style"]');
+      bindParamPickers(formElement, style.definitions);
       bindSubmit(formElement, async () => {
         try {
           const input = { title: formElement.querySelector?.('[name="title"]')?.value ?? '' };
@@ -983,6 +1001,7 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const html = page('componentOptions', `Opções: ${options.title}`, [{ label: 'Opções', href: link('/options') }, { label: options.title }], status + form);
     const bind = () => {
       const formElement = body().querySelector?.('[data-ext-form="options"]');
+      bindParamPickers(formElement, options.definitions);
       bindSubmit(formElement, async () => {
         try {
           await adminService.componentOptions.save(options.key, readParamInputs(formElement, options.definitions), { etag: options.etag });

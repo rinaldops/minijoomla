@@ -178,3 +178,19 @@ The original license and npm package integrity are retained beside the module
 in `src/libraries/vendor/parse-xml/`. See the
 [upstream source](https://github.com/rgrove/parse-xml).
 This inclusion is not a public-distribution or security certification.
+
+## Fluent UI System Icons (0.19.0)
+
+The internal icon library (`src/libraries/minijoomla/icons/`) embeds curated
+`<path d>` data from **@fluentui/svg-icons 1.1.348** — Fluent UI System
+Icons, **MIT License, Copyright (c) Microsoft Corporation** — regular variant,
+24px, downloaded with `npm pack` from the official npm registry (no
+alternative mirror; proxy/TLS untouched). The curated set (~195 icons),
+Portuguese labels and search keywords are MINIJOOMLA's own content; the
+generated module records the package version and upstream origin.
+License: [docs/licenses/fluentui-system-icons-MIT.txt](licenses/fluentui-system-icons-MIT.txt).
+`scripts/generate-icons-library.js` regenerates the module from an
+extracted tarball; icon `d` paths are upstream-generated artwork and must not
+be hand-edited. This notice records the license link required by project
+rules; it is not distribution clearance, trademark rights over Microsoft
+marks, or a public-release approval.

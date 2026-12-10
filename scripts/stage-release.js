@@ -348,15 +348,28 @@ export function stageRelease({ version, output, target = 'all', sourceRoot: sour
         coreThirdPartyLicenses.push(relativeName);
       }
     }
+    // Fluent UI System Icons (MIT, Microsoft) entram no core quando a
+    // biblioteca interna de ícones é referenciada pelo grafo de imports
+    // (0.19.0); a licença MIT acompanha a arte incluída, sem aprovação de release.
+    if (files.has('libraries/minijoomla/icons/icons.js')) {
+      const name = 'docs/licenses/fluentui-system-icons-MIT.txt';
+      const source = join(PROJECT, name);
+      noLinks(source);
+      if (!existsSync(source) || !lstatSync(source).isFile()) throw new Error(`Licença de terceiro ausente: ${name}`);
+      const data = readFileSync(source);
+      originals.set(source, data);
+      files.set(name, data);
+      coreThirdPartyLicenses.push(name);
+    }
     const parseXmlNotice = coreThirdPartyLicenses.length
-      ? '\n\nBundled parser: @rgrove/parse-xml 5.0.0, ISC License. See libraries/vendor/parse-xml/LICENSE and notices.txt.'
+      ? '\n\nBundled parser: @rgrove/parse-xml 5.0.0, ISC License. See libraries/vendor/parse-xml/LICENSE and notices.txt.\nBundled icon artwork: Fluent UI System Icons (@fluentui/svg-icons), MIT License, Copyright (c) Microsoft Corporation. See docs/licenses/fluentui-system-icons-MIT.txt.'
       : '';
     files.set('docs/THIRD-PARTY-NOTICES.md', Buffer.from(`# Notices for the core staging target\n\nOriginal MINIJOOMLA code: GPL-2.0-or-later. See ../LICENSE.md and licenses/GPL-2.0.txt.${parseXmlNotice}\n\nThis target contains the local public runtime and injectable administration UI,\nincluding MINIJOOMLA's editor bridge, but no TinyMCE runtime or SPMIDDLE source.\nTheir notices and unresolved distribution obligations are not a claim of\ncompliance for this target and still apply to distributions that include them.\n\nJoomla/Atum/Cassiopeia are references, not an endorsement or a grant of trademark\nrights. This staging operation does not audit rights, data or release readiness.\n`));
   }
   if (target !== 'core') {
     // Preserve the project's original license and bounded notices alongside
     // integration targets too. Inclusion is not a legal/publication approval.
-    for (const name of ['LICENSE.md', 'docs/licenses/GPL-2.0.txt', 'docs/THIRD-PARTY-NOTICES.md']) {
+    for (const name of ['LICENSE.md', 'docs/licenses/GPL-2.0.txt', 'docs/THIRD-PARTY-NOTICES.md', ...(files.has('libraries/minijoomla/icons/icons.js') ? ['docs/licenses/fluentui-system-icons-MIT.txt'] : [])]) {
       const source = join(PROJECT, name);
       noLinks(source);
       if (!existsSync(source) || !lstatSync(source).isFile()) throw new Error(`Aviso/licença do projeto ausente: ${name}`);
@@ -394,7 +407,7 @@ ${Object.entries(available).map(([key, path]) => `    ${key}: await import('./${
   files.set('entrypoints.json', Buffer.from(json({
     version, target, entrypoints: available, loader: 'loader.js', editorBase: files.has('media/vendor/tinymce/tinymce.min.js') ? 'media/vendor/tinymce/' : null,
     ...(target !== 'core' ? {
-      licenses: ['LICENSE.md', 'docs/licenses/GPL-2.0.txt', 'docs/THIRD-PARTY-NOTICES.md', ...(files.has('libraries/vendor/spmiddle/LICENSE') ? ['libraries/vendor/spmiddle/LICENSE'] : []), ...(files.has('libraries/vendor/parse-xml/LICENSE') ? ['libraries/vendor/parse-xml/LICENSE', 'libraries/vendor/parse-xml/notices.txt'] : [])],
+      licenses: ['LICENSE.md', 'docs/licenses/GPL-2.0.txt', 'docs/THIRD-PARTY-NOTICES.md', ...(files.has('libraries/vendor/spmiddle/LICENSE') ? ['libraries/vendor/spmiddle/LICENSE'] : []), ...(files.has('libraries/vendor/parse-xml/LICENSE') ? ['libraries/vendor/parse-xml/LICENSE', 'libraries/vendor/parse-xml/notices.txt'] : []), ...(files.has('docs/licenses/fluentui-system-icons-MIT.txt') ? ['docs/licenses/fluentui-system-icons-MIT.txt'] : [])],
       publicationApproved: false
     } : {}),
     hostInjection: target === 'core'

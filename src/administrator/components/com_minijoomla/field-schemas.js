@@ -149,6 +149,11 @@ export const ARTICLE_LINK_FIELDS = Object.freeze(['a', 'b', 'c'].flatMap((letter
   [`url${letter}`, `Link ${letter.toUpperCase()} (URL)`], [`url${letter}text`, `Link ${letter.toUpperCase()} — texto`]
 ])));
 
+// 0.19.0 — campo "Ícone" do artigo: valor em `attribsJson.icon` (raiz do
+// objeto, sem grupo), escolhido pelo seletor da biblioteca do host
+// (`icon-picker.js`). Validado contra a biblioteca no save; vazio = sem ícone.
+export const ARTICLE_ICON_FIELD = Object.freeze({ name: 'attribs:icon', label: 'Ícone' });
+
 // Subconjunto real de attribs do article.xml com consumidor público. São
 // controles de apresentação, não novas colunas de persistência.
 export const ARTICLE_OPTION_FIELDS = Object.freeze([

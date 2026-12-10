@@ -78,7 +78,7 @@ function validName(name) {
 
 function coreName(name) {
   if (CORE_VENDOR_FILES.has(name)) return true;
-  if (['index.js', 'loader.js', 'entrypoints.json', 'LICENSE.md', 'docs/licenses/GPL-2.0.txt', 'docs/THIRD-PARTY-NOTICES.md'].includes(name)) return true;
+  if (['index.js', 'loader.js', 'entrypoints.json', 'LICENSE.md', 'docs/licenses/GPL-2.0.txt', 'docs/licenses/fluentui-system-icons-MIT.txt', 'docs/THIRD-PARTY-NOTICES.md'].includes(name)) return true;
   return /^(?:libraries\/minijoomla\/|modules\/|plugins\/content\/|components\/|layouts\/joomla\/|templates\/|media\/templates\/|administrator\/)/i.test(name) &&
     !/^libraries\/minijoomla\/(?:composition\/|infrastructure\/(?:spmiddle|sharepoint)[^/]*)/i.test(name) &&
     !/^media\/vendor\//i.test(name) &&
