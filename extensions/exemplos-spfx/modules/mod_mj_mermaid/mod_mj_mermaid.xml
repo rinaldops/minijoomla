@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Diagrama Mermaid</name>
   <description>Desenha um diagrama a partir de um texto Mermaid configurado no módulo, usando a biblioteca Mermaid incluída no pacote.</description>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
   <files>
     <filename module="mod_mj_mermaid">module.js</filename>
   </files>

@@ -20,7 +20,7 @@ const manifest = parseJoomlaManifest(xml, manifestOptions);
 test('mod_mj_hero: XML válido no parser real', () => {
   assert.equal(manifest.key, 'mod_mj_hero');
   assert.equal(manifest.type, 'Module');
-  assert.equal(manifest.version, '0.2.0');
+  assert.equal(manifest.version, '0.2.1');
   assert.equal(manifest.entryPointUrl, '/x/modules/mod_mj_hero/module.js');
   assert.deepEqual([...manifest.styles], ['/x/media/mod_mj_hero/css/hero.css']);
   assert.ok(manifest.requiredFiles.includes('modules/mod_mj_hero/module.js'));

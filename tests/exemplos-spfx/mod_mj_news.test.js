@@ -25,7 +25,7 @@ const descriptor = parseJoomlaManifest(xmlText, {
 test('XML valido no parser real', () => {
   assert.equal(descriptor.key, 'mod_mj_news');
   assert.equal(descriptor.type, 'Module');
-  assert.equal(descriptor.version, '0.2.0');
+  assert.equal(descriptor.version, '0.2.1');
   assert.ok(descriptor.styles.length === 1, 'CSS do modulo declarado no media');
 });
 
@@ -389,4 +389,14 @@ test('CSS: hover do card com destaque do hero (scale + contorno + transicao) e f
   const reducedMotion = cssText.split('@media (prefers-reduced-motion: reduce)')[1] ?? '';
   assert.match(reducedMotion, /transition:\s*none/, 'transicao desligada em movimento reduzido');
   assert.match(reducedMotion, /\.mod-mj-news \.mod-mj-news-card/, 'card incluso na regra reduced-motion');
+});
+
+test('0.2.1: altura em % não vai ao contêiner (esticava o módulo dentro da posição); vazio = automática', () => {
+  for (const height of ['100%', '50%', '']) {
+    const html = renderNews({ settings: { ...modMjNews.settings, height }, articles: fixtureArticles(), ...CONTEXT });
+    assert.doesNotMatch(html, /class="mod-mj-news-root"[^>]*style="[^"]*height:/, `height ${height || '(vazio)'} não pode ir ao contêiner`);
+  }
+  assert.equal(modMjNews.settings.height, '');
+  const vh = renderNews({ settings: { ...modMjNews.settings, height: '80vh' }, articles: fixtureArticles(), ...CONTEXT });
+  assert.match(vh, /style="height:80vh;/);
 });

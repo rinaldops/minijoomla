@@ -34,7 +34,7 @@ export function runModMjQuickLinksGridTests() {
   const xml = readFileSync(resolve(repoRoot, xmlPath), 'utf8');
   const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_grid/mod_mj_quick_links_grid.xml' });
   assert.equal(manifest.key, 'mod_mj_quick_links_grid');
-  assert.equal(manifest.version, '0.2.0');
+  assert.equal(manifest.version, '0.2.1');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-grid.css')));
 
   // 2. Defaults do XML = settings; schema casa.
@@ -250,6 +250,7 @@ export function runModMjQuickLinksGridTests() {
   assert.match(css, /\.mod-mj-quick-links-grid__grid \{[^}]*grid-auto-rows: 1fr;/s, 'linhas da grade iguais ao maior cartão');
   assert.match(css, /\.mod-mj-quick-links-grid__item \{[^}]*display: flex;/s, 'item flex estica o link');
   assert.match(css, /\.mod-mj-quick-links-grid__link \{[^}]*flex: 1;/s, 'link preenche o cartão inteiro');
+  assert.match(css, /\.mod-mj-quick-links-grid__link \{[^}]*justify-content: flex-start;/s, '0.2.1: conteúdo alinhado pelo topo');
   assert.match(css, /\.mod-mj-quick-links-grid__label \{[^}]*overflow-wrap: anywhere;/s, 'título longo quebra linha sem cortar');
   assert.ok(!/white-space: nowrap|text-overflow/.test(css), 'nada corta o título');
   assert.ok(!/^\s*--mod-|\{\s*--mod-|:\s*--mod-[\w-]+\s*;/m.test(css.replace(/var\([^)]*\)/g, '')), 'sem declaração de custom property no CSS');

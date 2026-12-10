@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Notícias globais</name>
   <description>Exibe notícias de um endereço https (JSON newsapi ou RSS 2.0) ou de um arquivo do próprio site gravado por um fluxo do Power Automate, com filtros opcionais por texto, categoria, país, idioma e fontes.</description>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
   <files>
     <filename module="mod_mj_global_news">module.js</filename>
   </files>

@@ -19,7 +19,7 @@ test('XML válido no parser real e defaults iguais ao settings', () => {
     manifestPath: 'modules/mod_mj_birthdays/mod_mj_birthdays.xml'
   });
   assert.equal(manifest.key, 'mod_mj_birthdays');
-  assert.equal(manifest.version, '0.2.0');
+  assert.equal(manifest.version, '0.2.1');
   for (const [name, value] of Object.entries(defaultsFromManifest())) {
     assert.ok(name in module.settings, `settings deve ter ${name}`);
     assert.equal(String(module.settings[name]), value, `default de ${name}`);

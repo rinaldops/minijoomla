@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Aniversários</name>
   <description>Mostra os próximos aniversários da equipe lidos de uma lista do próprio site (leitura only, pelo SharePoint REST) nos layouts cartões ou linha do tempo, com dia e mês — nunca o ano.</description>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
   <files>
     <filename module="mod_mj_birthdays">module.js</filename>
   </files>

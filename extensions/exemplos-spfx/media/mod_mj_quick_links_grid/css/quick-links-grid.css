@@ -32,7 +32,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* Conteúdo alinhado pelo topo (pedido do usuário, 10/12): com cartões de altura igual, centralizar na vertical
+   * desalinhava ícones e títulos entre cartões vizinhos. */
+  justify-content: flex-start;
   text-align: center;
   padding: 20px 10px;
   background-color: var(--mj-surface, #ffffff);

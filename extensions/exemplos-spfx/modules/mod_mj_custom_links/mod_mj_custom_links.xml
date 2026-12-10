@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Links personalizados</name>
   <description>Lista de links vindos dos artigos publicados de uma categoria, com cores, tamanho de fonte e dimensões configuráveis, no estilo do exemplo SPFx react-custom-links.</description>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
   <files>
     <filename module="mod_mj_custom_links">module.js</filename>
   </files>

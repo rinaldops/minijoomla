@@ -19,7 +19,7 @@ test('XML válido no parser real e defaults iguais ao settings', () => {
     manifestPath: 'modules/mod_mj_org_chart/mod_mj_org_chart.xml'
   });
   assert.equal(manifest.key, 'mod_mj_org_chart');
-  assert.equal(manifest.version, '0.2.0');
+  assert.equal(manifest.version, '0.2.1');
   const xml = readFileSync(XML_URL, 'utf8');
   for (const match of xml.matchAll(/<field name="([^"]+)"[^>]*default="([^"]*)"/g)) {
     assert.ok(match[1] in module.settings, `settings deve ter ${match[1]}`);
