@@ -409,7 +409,7 @@ function bindNews(root) {
 const modMjNews = {
   name: 'mod_mj_news',
   settings: {
-    source: 'all', categoryAliases: '', maxNews: '10', layout: 'feature', height: '',
+    source: 'all', categoryAliases: '', maxNews: '10', layout: 'feature', height: '100%',
     headlineLines: '2', bodyLines: '2', marqueeDirection: 'vertical', allowDrag: '0',
     showAuthorDate: '1', showShare: '1'
   },
@@ -425,7 +425,7 @@ const modMjNews = {
       { value: 'grid', label: 'Grade' }, { value: 'list', label: 'Lista' },
       { value: 'marquee', label: 'Letreiro' }, { value: 'masonry', label: 'Alvenaria' }
     ] },
-    { name: 'height', type: 'text', label: 'Altura do card (ex.: 320px, 80vh; vazio = automática)' },
+    { name: 'height', type: 'text', label: 'Altura do card (ex.: 320px, 80vh; % ou vazio = automática)' },
     { name: 'headlineLines', type: 'number', label: 'Linhas do título (1 a 5)' },
     { name: 'bodyLines', type: 'number', label: 'Linhas da descrição (0 a 4; 0 oculta)' },
     { name: 'marqueeDirection', type: 'select', label: 'Direção do letreiro', options: [

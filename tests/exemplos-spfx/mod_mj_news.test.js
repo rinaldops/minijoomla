@@ -25,7 +25,7 @@ const descriptor = parseJoomlaManifest(xmlText, {
 test('XML valido no parser real', () => {
   assert.equal(descriptor.key, 'mod_mj_news');
   assert.equal(descriptor.type, 'Module');
-  assert.equal(descriptor.version, '0.2.1');
+  assert.equal(descriptor.version, '0.2.2');
   assert.ok(descriptor.styles.length === 1, 'CSS do modulo declarado no media');
 });
 
@@ -396,7 +396,7 @@ test('0.2.1: altura em % não vai ao contêiner (esticava o módulo dentro da po
     const html = renderNews({ settings: { ...modMjNews.settings, height }, articles: fixtureArticles(), ...CONTEXT });
     assert.doesNotMatch(html, /class="mod-mj-news-root"[^>]*style="[^"]*height:/, `height ${height || '(vazio)'} não pode ir ao contêiner`);
   }
-  assert.equal(modMjNews.settings.height, '');
+  assert.equal(modMjNews.settings.height, '100%', 'padrão mantido (mudar o default bloqueia a atualização automática); % é ignorado');
   const vh = renderNews({ settings: { ...modMjNews.settings, height: '80vh' }, articles: fixtureArticles(), ...CONTEXT });
   assert.match(vh, /style="height:80vh;/);
 });

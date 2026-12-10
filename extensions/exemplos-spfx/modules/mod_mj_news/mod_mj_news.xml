@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Feed de notícias</name>
   <description>Feed de artigos publicados do site com seis layouts, altura e linhas configuráveis, marquee e reordenação por arraste.</description>
-  <version>0.2.1</version>
+  <version>0.2.2</version>
   <files>
     <filename module="mod_mj_news">module.js</filename>
   </files>
@@ -25,7 +25,7 @@
       <option value="marquee">Letreiro</option>
       <option value="masonry">Alvenaria</option>
     </field>
-    <field name="height" type="text" label="Altura do card (ex.: 320px, 80vh; vazio = automática)" default="" />
+    <field name="height" type="text" label="Altura do card (ex.: 320px, 80vh; % ou vazio = automática)" default="100%" />
     <field name="headlineLines" type="number" label="Linhas do título" min="1" max="5" default="2" />
     <field name="bodyLines" type="number" label="Linhas da descrição (0 = oculta)" min="0" max="4" default="2" />
     <field name="marqueeDirection" type="list" label="Direção do letreiro" default="vertical">

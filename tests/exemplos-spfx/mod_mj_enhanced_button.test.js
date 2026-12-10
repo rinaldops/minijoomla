@@ -36,7 +36,7 @@ export function runModMjEnhancedButtonTests() {
   }
   if (manifest) {
     assert.equal(manifest.key, 'mod_mj_enhanced_button');
-    assert.equal(manifest.version, '0.2.1');
+    assert.equal(manifest.version, '0.2.2');
     assert.ok(manifest.styles.some((style) => style.includes('enhanced-button.css')));
 
     // 2. Defaults do XML = settings; schema casa com o XML.
