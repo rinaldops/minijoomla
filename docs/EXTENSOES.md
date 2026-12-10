@@ -121,6 +121,45 @@ No XML `joomla-xml-v1`:
   limpa (vazio). O host valida `#rrggbb`; vazio continua significando "usar o
   padrão do módulo".
 
+## Posicionamento do módulo na posição (0.20.0)
+
+Todo módulo — nativo, CAMAP-V3 ou extensão XML/JSON — ganhou parâmetros
+avançados de posicionamento por instância, na aba **Avançado** do formulário
+de módulo (o mesmo lugar de `moduleClass`/`headerTag`/`headerClass`). Eles
+posicionam o módulo DENTRO da posição do template em que a instância está
+publicada, nos três escopos do host (`full`, `header` e `footer` das páginas
+híbridas).
+
+- **Margem superior/direita/inferior/esquerda (px)** (`moduleMarginTop`,
+  `moduleMarginRight`, `moduleMarginBottom`, `moduleMarginLeft`; 0–400;
+  vazio = sem margem extra). O nome interno usa o prefixo `module` para não
+  colidir com parâmetros `marginTop`… de extensões (Missão, feature-band),
+  que seguem sendo delas; o rótulo e o efeito para o administrador são os
+  descritos aqui.
+- **Alinhamento na posição** (`moduleAlign`): Padrão, `left` (Esquerda),
+  `center` (Centralizado) ou `right` (Direita).
+- **Largura na posição (%)** (`moduleWidth`; 10–100; vazio = largura
+  natural). Ex.: 90% + Centralizado deixa ~5% de cada lado.
+
+Os três se combinam. As margens superior/inferior sempre aplicam; para as
+laterais vale a regra do alinhamento: **Centralizado** ignora margens
+laterais em px (usa `margin-left:auto;margin-right:auto`), **Direita** usa
+`margin-left:auto` e mantém a margem direita em px, **Esquerda/Padrão**
+mantém as margens laterais informadas. Com os sete campos vazios o HTML é
+idêntico ao das versões anteriores — nenhum `div` novo, nenhum `style`. Com
+qualquer valor preenchido, o host envolve o chrome completo da instância
+(inclusive o título) em `<div class="mj-module-box" style="…">` com
+`width:N%` + `max-width:100%` + `box-sizing:border-box` quando há largura.
+
+Valores são validados no save do painel (fora de faixa/alinhamento fora da
+lista ⇒ `ValidationError`) e o `style` gerado aceita apenas números e a
+enumeração — nunca texto livre do formulário. O contrato completo, com a
+regra de soma exata e o comportamento do `bind`, está em
+`docs/CONTRATOS.md`, seção **"Posicionamento do módulo (0.20.0)"**.
+Uma extensão que salva esses campos não precisa de mudança: a leitura é do
+settings avançado comum. XML legado que redeclare esses nomes como campos
+próprios continua **recusado** como antes (nomes avançados são reservados).
+
 ## Perfis adicionais plugins e templates
 
 Mesmo parser compartilhado (`joomla-manifest.js`), sem segundo motor de scan.

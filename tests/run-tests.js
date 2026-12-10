@@ -158,6 +158,7 @@ export const TEST_SUITES = Object.freeze([
      ['deploy-pages-scope.test.js', 'runDeployPagesScopeTests', true],
   ['hybrid-pages.test.js', 'runHybridPagesTests'],
   ['module-bind.test.js', 'runModuleBindTests'],
+  ['module-positioning.test.js', 'runModulePositioningTests'],
   ['generic-installation-host-assertions.test.js', 'runGenericInstallationHostAssertionsTests'],
   ['update-hybrid-pages-cli.test.js', 'runUpdateHybridPagesCliTests']
 ].map(([file, entryPoint, requiresSPMiddle = false, requiresParserClosure = false]) =>

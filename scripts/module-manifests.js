@@ -9,7 +9,11 @@ function field(definition) {
   const kind = type === 'select' ? 'list' : type === 'checkbox' ? 'radio' : type === 'json' ? 'textarea' : type;
   const value = typeof fallback === 'boolean' ? Number(fallback) : fallback && typeof fallback === 'object' ? JSON.stringify(fallback) : fallback;
   const options = type === 'checkbox' ? [{ value: '1', label: 'Sim' }, { value: '0', label: 'Não' }] : definition.options ?? [];
-  const attributes = Object.entries({ name, type: kind, label, description, min, max, maxlength: maxLength, default: value,
+  // 0.20.0: params de posicionamento usam `default === null` = "vazio" —
+  // emitir `default="null"` no XML viraria a string "null" no parser e
+  // falharia na coerção numérica; ausência do atributo lega o mesmo vazio.
+  const attributes = Object.entries({ name, type: kind, label, description, min, max, maxlength: maxLength,
+    ...(value === null || value === undefined ? {} : { default: value }),
     'mj:type': type === 'json' ? 'json' : undefined, 'mj:valueType': type === 'json' ? definition.valueType : undefined }).map(([key, entry]) => attribute(key, entry)).join('');
   return options.length
     ? `        <field${attributes}>\n${options.map((option) => `          <option value="${xml(option.value)}">${xml(option.label)}</option>`).join('\n')}\n        </field>`

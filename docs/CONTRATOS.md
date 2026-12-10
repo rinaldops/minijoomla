@@ -440,6 +440,61 @@ A adoção e os limites por módulo estão em [Extensões](EXTENSOES.md).
 - **Saída.** `<svg viewBox="0 0 24 24" [width/height] fill="currentColor">`; com `title` vira `role="img"` + `<title>`, sem título é decorativo (`aria-hidden="true"`) e herda a cor do texto ao redor. Nome desconhecido/ausente ⇒ `''` — nunca lança, nunca renderiza placeholder. **Segurança:** só a escolha do nome vem do usuário (`settings.icon` de parâmetro `type="icon"` ou `attribs.icon` do artigo); paths/atributos/HTML nunca.
 - **Contrato fixo.** Nome = string do conjunto curado (ex.: `"document"`); valor do artigo em `attribsJson.icon`; parâmetro de módulo `type="icon"` salva o nome (validado contra a biblioteca no save; **vazio permitido** = "sem ícone"); hosts antigos não expõem `context.icon` — módulos testam `typeof context.icon === 'function'` antes de usar (render opcional). Ver `docs/EXTENSOES.md`, seção "Ícones (0.19.0)", para o lado da extensão (XML, seletor do painel e `type="color"`).
 
+## Posicionamento do módulo (0.20.0)
+
+Parâmetros avançados de instância de módulo que posicionam o módulo dentro da
+posição do template. Valem para **todos** os módulos — nativos, CAMAP-V3 e
+extensões XML/JSON — porque são lidos do `settingsJson` avançado comum, e nos
+**três escopos** (`full`, `header`, `footer` das páginas híbridas).
+
+- **Parâmetros (`MODULE_ADVANCED_PARAMS`).** `moduleMarginTop`,
+  `moduleMarginRight`, `moduleMarginBottom`, `moduleMarginLeft` (number, px,
+  0–400, vazio = sem margem extra), `moduleAlign` (list: vazio "Padrão",
+  `left` "Esquerda", `center` "Centralizado", `right` "Direita") e
+  `moduleWidth` (number, %, 10–100, vazio = largura natural). Os campos de
+  margem usam o prefixo `module` justamente para NÃO colidir com parâmetros
+  próprios de extensões (ex.: `marginTop` da Missão/feature-band, que
+  continuam funcionando e continuam sendo só delas); o invólucro do host lê
+  apenas os nomes `module*`. O painel os exibe na aba **Avançado** do
+  formulário de módulo, em pt-BR ("Margem superior (px)", "Alinhamento na
+  posição", "Largura na posição (%)"), lidos e gravados como os avançados
+  existentes (`moduleClass`/`headerTag`/`headerClass`). Os campos numéricos
+  não declaram `default`: vazio é ausência (o save do painel persiste `null`
+  para número vazio, como o `''` do `headerClass`); o XML gerado dos módulos
+  nativos omite `default` nesses campos.
+- **Sem estilo inline ⇒ HTML idêntico.** Com os sete campos vazios (ou só com
+  nulos/Padrão), nenhuma marca nova é emitida — o HTML é byte a byte o das
+  versões anteriores. Com qualquer valor preenchido, o invólucro
+  `<div class="mj-module-box" style="…">` envolve o chrome completo do
+  módulo naquela instância: o `<div class="module …">` do `moduleClass`,
+  quando presente, e o título/header — o header fica DENTRO do invólucro.
+- **Regra de soma (documentada e testada).** `width:N%` sempre acompanha
+  `max-width:100%` e `box-sizing:border-box`. Margens superior/inferior em px
+  sempre aplicam. Alinhamento por margem lateral `auto`: **centralizado** =
+  `margin-left:auto;margin-right:auto` e **ignora** margens laterais em px;
+  **direita** = `margin-left:auto` e mantém a margem direita em px;
+  **esquerda/Padrão** mantém as margens laterais em px informadas. Ex.: 90% +
+  centralizado ⇒ 5% sobrando de cada lado.
+- **Segurança.** O `style` é string gerada por `moduleBoxStyle()`
+  (dynamic-modules.js): só números validados (0–400 px, 10–100 %) e a
+  enumeração fechada de alinhamento entram nele — nunca texto livre do painel.
+  O save do painel rejeita número não numérico, fora da faixa e alinhamento
+  fora da lista (`ValidationError`); o runtime tolera dados legados inválidos
+  ignorando o valor (o módulo renderiza sem posicionamento, sem quebrar a
+  página). Strings numéricas legadas ("40") continuam aceitas no runtime.
+- **Leitura e aplicação.** `chromeAndSettings()` extrai as seis chaves junto
+  com os avançados existentes e as remove de `settings` do tipo; o entry ganha
+  `moduleBoxStyle` (a chave só existe quando há posicionamento).
+  `registry.renderPosition()` aplica o invólucro. O `root` do `bind` continua
+  sendo o elemento raiz do documento escopo (o `body`), como no contrato
+  0.18.0 — o invólucro não remove a raiz `data-mj-module` do módulo, que
+  continua localizável por `querySelectorAll`.
+- **Templates.** O estilo é inline, vence o CSS do template; nenhum template
+  embutido usa `!important` nas margens/largura de `.module`. Um template com
+  regras de filho direto (`.position > .modulo-x`) deixa de casar quando um
+  invólucro é inserido — o posicionamento é opt-in por instância; sem ele,
+  nada muda.
+
 ## Plugins: captura, registro e persistência
 
 - `captureSaveOperation` captura handlers e parâmetros de `beforeSave` e `afterSave` antes da operação; lifecycle é serializado. Guarda síncrona é verificada antes de persistir; valor inválido ou Promise de guarda customizada é recusado. Observer recebe cópias e seu retorno não altera o snapshot; falha de observer/readback não mascara o resultado primário do save.

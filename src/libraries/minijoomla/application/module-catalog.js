@@ -47,15 +47,29 @@ export const NATIVE_MODULE_PACKAGES = Object.freeze([
  * Allowlist alinhada às 9 tags realmente aceitas pela validação do
  * serviço (admin-service.js, linha `headerTag inválida`) e pelo runtime
  * público (HEADER_TAGS em src/libraries/minijoomla/modules/dynamic-modules.js e
- * src/libraries/minijoomla/modules/content-runtime.js). Achado real: esta lista ficava com só
- * 7 opções (sem `h1`/`p`), impedindo o administrador de escolher valores
- * que o backend e o runtime já aceitavam — a UI era mais restrita que o
- * próprio contrato que ela existe para configurar.
+ * src/libraries/minijoomla/modules/content-runtime.js).
+ *
+ * Posicionamento do módulo (0.20.0): margens, alinhamento e largura dentro
+ * da posição. Tudo opcional — vazio em tudo significa "sem invólucro", com
+ * HTML idêntico ao das versões anteriores. As margens e a largura são
+ * números validados (nunca texto livre no style inline); o alinhamento é
+ * enumeração fechada.
  */
 export const MODULE_ADVANCED_PARAMS = normalizeParamDefinitions([
   { name: 'moduleClass', type: 'text', label: 'Classe CSS do módulo', default: '' },
   { name: 'headerTag', type: 'select', label: 'Tag do título', options: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div', 'span', 'p'], default: 'h2' },
-  { name: 'headerClass', type: 'text', label: 'Classe CSS do título', default: '' }
+  { name: 'headerClass', type: 'text', label: 'Classe CSS do título', default: '' },
+  { name: 'moduleMarginTop', type: 'number', label: 'Margem superior (px)', min: 0, max: 400 },
+  { name: 'moduleMarginRight', type: 'number', label: 'Margem direita (px)', min: 0, max: 400 },
+  { name: 'moduleMarginBottom', type: 'number', label: 'Margem inferior (px)', min: 0, max: 400 },
+  { name: 'moduleMarginLeft', type: 'number', label: 'Margem esquerda (px)', min: 0, max: 400 },
+  { name: 'moduleAlign', type: 'select', label: 'Alinhamento na posição', options: [
+    { value: '', label: 'Padrão' },
+    { value: 'left', label: 'Esquerda' },
+    { value: 'center', label: 'Centralizado' },
+    { value: 'right', label: 'Direita' }
+  ] },
+  { name: 'moduleWidth', type: 'number', label: 'Largura na posição (%)', min: 10, max: 100 }
 ]);
 
 export const MODULE_CLASS_PATTERN = /^[a-zA-Z0-9_ -]{0,120}$/;

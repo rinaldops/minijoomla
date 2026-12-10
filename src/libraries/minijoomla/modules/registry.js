@@ -30,7 +30,14 @@ export function createModuleRegistry() {
             ...context, settings: { ...this.settings(entry.name), ...(entry.settings ?? {}) },
             moduleTitle: entry.title, showTitle: entry.showTitle, headerTag: entry.headerTag, headerClass: entry.headerClass
           });
-          return entry.moduleClass ? `<div class="module ${escapeHtml(entry.moduleClass)}">${html}</div>` : html;
+          // Posicionamento (0.20.0): o invólucro ENVOLVE o chrome completo do
+          // módulo (título incluído). `moduleBoxStyle` é string gerada por
+          // moduleBoxStyle() — só números e enumeração fechada, nunca texto
+          // do painel. Sem nenhum valor preenchido, nenhum div extra.
+          const wrapped = entry.moduleBoxStyle
+            ? `<div class="mj-module-box" style="${entry.moduleBoxStyle}">${entry.moduleClass ? `<div class="module ${escapeHtml(entry.moduleClass)}">${html}</div>` : html}</div>`
+            : entry.moduleClass ? `<div class="module ${escapeHtml(entry.moduleClass)}">${html}</div>` : html;
+          return wrapped;
         }).join('');
     },
     settings(name) { return { ...(modules.get(name)?.settings ?? {}) }; },

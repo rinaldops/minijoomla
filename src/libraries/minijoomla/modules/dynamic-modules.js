@@ -240,15 +240,53 @@ function isAssignedRow(row, scope) {
   return matchesScope(row, scope);
 }
 
-/* Extrai os três avançados (chrome de apresentação) de settingsJson, sem alterar os demais parâmetros do tipo de módulo. */
+const MODULE_ALIGN_KEYS = new Set(['left', 'center', 'right']);
+const MARGIN_RE = /^-?\d+(?:\.\d+)?$/;
+
+/*
+ * Estilo inline do invólucro de posicionamento (0.20.0). String gerada —
+ * só números validados e enumeração fechada, nunca texto do painel no
+ * `style`. Regra de soma (documentada em docs/CONTRATOS.md, seção
+ * "Posicionamento do módulo"): margens superior/inferior em px sempre
+ * somam ao que a posição já dá; o alinhamento lateral SOBREPÕE as margens
+ * laterais em px — centralizado usa `margin-left:auto;margin-right:auto`
+ * (margens laterais em px ignoradas), direita usa `margin-left:auto` e
+ * mantém a margem direita em px, esquerda/padrão mantém as duas em px.
+ * Os nomes moduleMargin* (com prefixo) são deliberadamente distintos dos
+ * marginTop…marginLeft que extensões como a Missão/feature-band declaram
+ * como parâmetros próprios: o invólucro do host lê apenas os nomes module*.
+ */
+export function moduleBoxStyle({ moduleMarginTop, moduleMarginRight, moduleMarginBottom, moduleMarginLeft, moduleAlign, moduleWidth } = {}) {
+  const margin = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 400 ? value : (typeof value === 'string' && MARGIN_RE.test(value) && Number(value) >= 0 && Number(value) <= 400 ? Number(value) : null);
+  const top = margin(moduleMarginTop), right = margin(moduleMarginRight), bottom = margin(moduleMarginBottom), left = margin(moduleMarginLeft);
+  const widthNumber = typeof moduleWidth === 'number' ? moduleWidth : (typeof moduleWidth === 'string' && /^\d+(?:\.\d+)?$/.test(moduleWidth) ? Number(moduleWidth) : NaN);
+  const width = Number.isFinite(widthNumber) && widthNumber >= 10 && widthNumber <= 100 ? widthNumber : null;
+  const align = MODULE_ALIGN_KEYS.has(moduleAlign) ? moduleAlign : '';
+  const declarations = [];
+  if (width !== null) declarations.push(`width:${width}%`, 'max-width:100%', 'box-sizing:border-box');
+  if (top !== null) declarations.push(`margin-top:${top}px`);
+  if (bottom !== null) declarations.push(`margin-bottom:${bottom}px`);
+  if (align === 'center') declarations.push('margin-left:auto', 'margin-right:auto');
+  else if (align === 'right') {
+    declarations.push('margin-left:auto');
+    if (right !== null) declarations.push(`margin-right:${right}px`);
+  } else {
+    if (right !== null) declarations.push(`margin-right:${right}px`);
+    if (left !== null) declarations.push(`margin-left:${left}px`);
+  }
+  return declarations.join(';');
+}
+
+/* Extrai os avançados (chrome de apresentação) de settingsJson, sem alterar os demais parâmetros do tipo de módulo. */
 function chromeAndSettings(settingsJson) {
   const parsed = safeParseSettings(settingsJson);
-  if (!parsed) return { showTitle: true, moduleClass: '', headerTag: 'h2', headerClass: '', settings: undefined };
-  const { moduleClass, headerTag, headerClass, ...settings } = parsed;
+  if (!parsed) return { showTitle: true, moduleClass: '', headerTag: 'h2', headerClass: '', moduleBoxStyle: '', settings: undefined };
+  const { moduleClass, headerTag, headerClass, moduleMarginTop, moduleMarginRight, moduleMarginBottom, moduleMarginLeft, moduleAlign, moduleWidth, ...settings } = parsed;
   return {
     moduleClass: typeof moduleClass === 'string' ? moduleClass : '',
     headerTag: HEADER_TAGS.has(headerTag) ? headerTag : 'h2',
     headerClass: typeof headerClass === 'string' ? headerClass : '',
+    moduleBoxStyle: moduleBoxStyle({ moduleMarginTop, moduleMarginRight, moduleMarginBottom, moduleMarginLeft, moduleAlign, moduleWidth }),
     settings: Object.keys(settings).length ? settings : undefined
   };
 }
@@ -277,10 +315,10 @@ export function resolveModuleEntries(moduleInstances, scope = {}, now = new Date
     if (!isPublishedRow(row, now) || !isAssignedRow(row, scope)) continue;
     const position = knownForThisRender.has(row.position) ? row.position : 'sidebar';
     const { showTitle } = row;
-    const { moduleClass, headerTag, headerClass, settings } = chromeAndSettings(row.settingsJson);
+    const { moduleClass, headerTag, headerClass, moduleBoxStyle, settings } = chromeAndSettings(row.settingsJson);
     byPosition[position].push({
       name: row.extensionKey, title: row.title, position, order: Number(row.ordering) || 0, settings,
-      showTitle: showTitle === false ? false : true, moduleClass, headerTag, headerClass
+      showTitle: showTitle === false ? false : true, moduleClass, headerTag, headerClass, ...(moduleBoxStyle ? { moduleBoxStyle } : {})
     });
   }
   return byPosition;
