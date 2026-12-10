@@ -2,7 +2,7 @@
 
 Quinze módulos MiniJoomla com as funcionalidades dos exemplos SPFx da comunidade PnP
 (`pnp/sp-dev-fx-webparts`, pasta `samples/`), para uso em qualquer site MiniJoomla. Exigem o host
-**MiniJoomla 0.18.0** ou posterior (gancho `bind` de módulo e `webUrl`/`categories` no contexto; ver
+**MiniJoomla 0.19.0** ou posterior (gancho `bind`, `webUrl`/`categories` e `icon` no contexto, parâmetros `icon`/`color`; ver
 [CONTRATOS.md](CONTRATOS.md)).
 
 - Código: `extensions/exemplos-spfx/modules/mod_mj_*/` (XML + `module.js`) e
@@ -131,6 +131,11 @@ devolve `''` (a seção sai da composição).
 - **Letreiro**: animação CSS contínua (`marqueeDirection` vertical/horizontal), pausa com hover/foco
   (`animation-play-state: paused`) e desligada quando o usuário pede movimento reduzido
   (`prefers-reduced-motion`).
+- **Hover do card** (10/12/2026, pedido do usuário): o cartão recebe o mesmo destaque do `mod_mj_hero`
+  ao passar o ponteiro — `transform: scale(1.02)`, contorno de 2px `--mj-accent` e transição
+  `transform 0.4s ease` (sem o overlay de descrição do hero). Equivalente de teclado com `:focus-within`
+  (link do título e botão compartilhar dentro do card) e desligado com `prefers-reduced-motion: reduce`.
+  Vale para todos os layouts que têm cartão (Destaque, Tira de filme, Grade, Lista, Letreiro, Alvenaria).
 - `bind` devolve função de limpeza que remove todos os listeners registrados.
 
 #### Parâmetros
@@ -292,6 +297,9 @@ instância (`context.settings`). Apenas parâmetros, como pedido.
 | `borderRadius` | Raio: `0`/`4px`/`9999px`/`100%` | `4px` |
 | `width` | Largura (px/%/em/rem; vazio ⇒ auto) | `''` |
 | `height` | Altura (px/%/em/rem; vazio ⇒ auto) | `''` |
+| `icon` | Ícone do botão (vazio não mostra ícone) | `''` |
+| `iconPosition` | Posição do ícone: `left`/`right`/`top`/`bottom` | `left` |
+| `iconSize` | Tamanho do ícone em px (8 a 64) | `20` |
 | `containerStyles` | Estilos do container (CSS livre por allowlist) | `''` |
 | `buttonStyles` | Estilos do botão (CSS livre por allowlist) | `''` |
 | `buttonOnHoverStyles` | Estilos do botão no hover (CSS livre por allowlist) | `''` |
@@ -314,6 +322,16 @@ instâncias idênticas compartilham a regra (o original usava `useId()` aleatór
 **Default de `label`.** Vazio, igual ao original (`PropertyPaneTextField` sem
 default); sem rótulo, `render` devolve `''` — o original renderizava um botão
 sem texto, aqui vale o estado vazio honesto da convenção.
+
+**Ícone (pedido do usuário, MiniJoomla 0.19.0).** Parâmetro `icon`
+(`type="icon"` no painel) escolhe um ícone que fica à esquerda (padrão), à
+direita, acima ou abaixo do texto (`iconPosition`), no tamanho `iconSize` px
+(padrão 20, limitado a 8–64), como os botões nativos do SharePoint. O SVG vem
+**sempre** de `context.icon(nome, { size })` do host (só nomes da biblioteca,
+seguro por construção); o módulo nunca monta SVG. O ícone é decorativo
+(`aria-hidden` no wrapper e no SVG do host) — o texto do botão continua sendo
+o nome acessível. Sem ícone configurado, host antigo sem `context.icon` ou
+nome desconhecido ⇒ markup exatamente igual ao botão sem ícone.
 
 _Origem: `samples/react-enhanced-button`._
 
@@ -346,9 +364,22 @@ do texto do artigo (introtext; senão fulltext), lida por regex restrita (não l
 | `categoryAlias` | Alias da categoria dos links | `''` |
 | `listTitle` | Título da grade (vazio oculta) | `''` |
 | `orderBy` | Ordem sem `ordering` no artigo: `title`/`publishUp` | `title` |
+| `showIcons` | Mostrar ícones dos cartões (radio 1/0) | `1` |
 
 **Ordem.** `ordering` do artigo asc (equivale ao `orderField` do original v2.0);
 sem ordering, `orderBy` (título pt-BR ou publicação decrescente).
+
+**Tamanho uniforme (pedido do usuário).** Todos os cartões ficam do tamanho do
+maior: colunas iguais (`minmax(120px, 1fr)`) + `grid-auto-rows: 1fr` +
+item/link esticados no CSS; título longo quebra linha dentro do cartão
+(`overflow-wrap: anywhere`), sem cortar.
+
+**Ícone do cartão (pedido do usuário, MiniJoomla 0.19.0).** Com "Mostrar
+ícones" ligado, o **ícone do artigo** (`attribsJson.icon`, SVG via
+`context.icon` do host — nunca montado no módulo) vence; sem ícone no artigo,
+mantém o comportamento do portê (imagem de introdução/inicial). O ícone é
+decorativo (`aria-hidden`); o rótulo continua acessível pelo título e pelo
+`title` do link. Host antigo sem `context.icon` ⇒ sem SVG e sem erro.
 
 **Mudanças em relação ao original.** (1) Os campos `titleField`/`urlField` do
 original (nomes internos de colunas da lista) não se aplicam — rótulo é sempre o
@@ -389,9 +420,27 @@ descartado (não publica pasta vazia).
 | `orderBy` | Ordem dos links sem `ordering`: `title`/`publishUp` | `title` |
 | `showCount` | Mostrar contagem de links no resumo do nó (0/1) | `0` |
 | `startExpanded` | Abrir a árvore expandida (0/1) — original começa recolhido | `0` |
+| `leavesOnly` | Somente último nível (0/1) | `0` |
+| `buttonBackgroundColor` | Cor de fundo dos botões (vazio usa o padrão) | `''` |
+| `buttonTextColor` | Cor do texto dos botões (vazio usa o padrão) | `''` |
+| `buttonHoverBackgroundColor` | Cor de fundo dos botões no hover (vazio usa o padrão) | `''` |
+| `buttonHoverTextColor` | Cor do texto dos botões no hover (vazio usa o padrão) | `''` |
 
 **Ordem.** Artigos por `ordering` asc; sem ordering, `orderBy` (título pt-BR ou
 publicação decrescente). Nós por título.
+
+**"Somente último nível" (pedido do usuário).** Com `leavesOnly` ligado, só os
+artigos das categorias folha (as mais inferiores da hierarquia, sem
+subcategorias) aparecem; artigos de categorias intermediárias — e da própria
+raiz, quando ela tem filhos — ficam ocultos, mas a estrutura de categorias até
+as folhas continua navegável. A contagem (`showCount`) passa a refletir apenas o
+que é exibido.
+
+**Cores dos botões (pedido do usuário).** Os botões "Expandir tudo"/"Recolher
+tudo" aceitam quatro cores (`type="color"`, vazio usa o padrão): fundo, texto,
+fundo no hover e texto no hover. Aplicação por instância: cada custom property
+vem inline na raiz (`style="--mod-toggle-…: …"`) **somente quando preenchida**;
+o CSS lê com `var(--mod-…, padrão)`.
 
 **bind.** `bind(root, ctx)` encontra cada instância
 (`[data-mj-module="mod_mj_quick_links_hierarchy"]`) e liga o clique dos botões:
@@ -449,9 +498,24 @@ publicados). Rótulo = título; destino = Link A (`attribsJson.urls.urla`, via
 | `description` | Texto introdutório da seção (vazio oculta) | `''` |
 | `displayStyle` | Estilo: `cards`/`buttons`/`list` | `cards` |
 | `orderBy` | Ordem sem `ordering`: `title`/`publishUp` | `title` |
+| `showIcons` | Mostrar ícones dos itens (radio 1/0) | `1` |
 
 **Ordem.** `ordering` do artigo asc (equivale ao `SortOrder` do original, com
 desempate por título); sem ordering, `orderBy`.
+
+**Tamanho uniforme (pedido do usuário).** Em **todos** os estilos os itens
+ficam do mesmo tamanho do maior: Cartões — colunas iguais + `grid-auto-rows:
+1fr` e cartão esticado; Botões — grade de pílulas com colunas e linhas iguais
+(sem `flex-wrap` por item); Lista — mesma altura de linha e largura uniforme.
+Título/texto longo quebra linha dentro do item (`overflow-wrap: anywhere`),
+sem cortar.
+
+**Ícone do item (pedido do usuário, MiniJoomla 0.19.0).** Com "Mostrar ícones"
+ligado, o **ícone do artigo** (`attribsJson.icon`, SVG via `context.icon` do
+host — nunca montado no módulo) vence; sem ícone no artigo, mantém a
+imagem/inicial do portê. O tamanho do SVG acompanha o estilo (40 nos cartões,
+20 nas pílulas, 24 na lista). Ícone decorativo (`aria-hidden`); rótulo segue
+acessível. Host antigo sem `context.icon` ⇒ sem SVG e sem erro.
 
 **Mudanças em relação ao original.** (1) Painel inline de CRUD (engrenagem,
 escolher lista, adicionar/editar/excluir link) ⇒ **edição pelo painel** do
@@ -470,7 +534,7 @@ _Origem: `samples/react-quick-links-pro`._
 
 ### mod_mj_hero
 
-**O que faz:** vitrine em estilo "hero" (um item grande em destaque e itens menores ao lado, ou colagem em grade) com os artigos publicados de uma categoria — imagem de introdução como fundo, título e resumo em overlay, link para o artigo. Porta do exemplo SPFx `react-hero-webpart`.
+**O que faz:** vitrine em estilo "hero" (um item grande em destaque e itens menores ao lado, ou colagem em grade) com os artigos publicados de uma categoria — imagem de introdução como fundo, título e resumo em overlay, link para o artigo. Porta do exemplo SPFx `react-hero-webpart`. Na colagem (showCollage), cada item mostra **só o Título, sempre visível** (sem hover e sem overlay de texto; 10/12/2026, pedido do usuário) — a animação de hover do cartão continua; fora da colagem, nada muda.
 
 **De onde vêm os dados:** artigos publicados do site (`context.articles`) filtrados pela categoria `categoryAlias`, mais recentes primeiro (`publishUp`, fallback `created`, decrescente). Título = título do artigo; resumo = introtext+fulltext em texto puro (truncado em 150 caracteres); imagem de introdução = `attribsJson.images.image_intro` ou, quando vazia, a primeira `<img>` do texto do artigo (introtext; senão fulltext) — mesma regra do `camap-v3-news-band` —, validada por `safeUrl` e aplicada como fundo inline; destino = Link A (`attribsJson.urls.urla`, alvo `targeta`) ou a rota real do artigo. Toda edição é no painel de artigos do MiniJoomla.
 
@@ -491,6 +555,7 @@ _Origem: `samples/react-quick-links-pro`._
 - Coleção editada no painel do SPFx (PropertyFieldCollectionData + FilePicker) ⇒ artigos da categoria ("edição pelo painel"); itens fictícios "Coming soon!" e placeholder de configuração não existem (sem artigos ⇒ seção sai da composição).
 - A paginação, que no original era um controle React (`Pagination` PnP) com pageLimit fixo 5, acontece no `bind` com degradação graciosa: o render entrega todos os itens com `data-page` (a primeira página fica visível sem JS) e o bind liga os botões primeira/anterior/próxima/última com `aria-label` em pt-BR. `totalShow` torna o antigo pageLimit fixo configurável (default 5 = mesma semântica). A variante da grade (`--one`/`--three`) segue a contagem de itens da página em exibição (o original escolhia `heroOne`/`heroThree` pela fatia em tela).
 - `isPaginated` existia na interface do original mas não era exposto no painel; aqui é um parâmetro real (liga/desliga a paginação, que só aparece com `showAllHero`, como no original).
+- **Colagem (10/12/2026, pedido do usuário):** o item da colagem mostra apenas o Título, sempre visível (antes ele sumia no hover para dar lugar ao overlay de título+texto). O overlay de texto não é renderizado na colagem (nem o resumo); a animação de hover do cartão (escala/contorno) continua a mesma. Fora da colagem, nada muda.
 - **Teto de itens (proteção que o original não tinha):** com `showAllHero` o módulo renderiza no máximo `MAX_ITEMS = 500` artigos (`module.js`, `buildHeroItems`) — trava de sanidade para categorias gigantes, garantindo página leve; o original não tinha limite.
 - Datas: imagem via thumbnail do Akamai CDN não se aplica (a imagem é a do próprio artigo).
 - URLs: transformação de thumbnail, `sp.setup` PnP, spinner de loading e `displayMode` SPFx não se aplicam.
@@ -509,6 +574,18 @@ _Origem: `samples/react-hero-webpart`._
 | --- | --- | --- |
 | `categoryAlias` | Alias da categoria dos termos | (vazio = seção some) |
 | `title` | Título | (vazio oculta) |
+| `letterBg` | Cor de fundo das letras A–Z (vazio = padrão) | (vazio) |
+| `letterColor` | Cor do texto das letras A–Z (vazio = padrão) | (vazio) |
+| `letterHoverBg` | Fundo da letra A–Z no hover (vazio = padrão) | (vazio) |
+| `letterHoverColor` | Texto da letra A–Z no hover (vazio = padrão) | (vazio) |
+| `letterActiveBg` | Fundo da letra A–Z ativa/selecionada (vazio = padrão) | (vazio) |
+| `letterActiveColor` | Texto da letra A–Z ativa/selecionada (vazio = padrão) | (vazio) |
+| `buttonBg` | Cor de fundo dos demais botões (vazio = padrão) | (vazio) |
+| `buttonColor` | Cor do texto dos demais botões (vazio = padrão) | (vazio) |
+| `buttonHoverBg` | Fundo dos demais botões no hover (vazio = padrão) | (vazio) |
+| `buttonHoverColor` | Texto dos demais botões no hover (vazio = padrão) | (vazio) |
+
+Parâmetros de cor (10/12/2026, pedido do usuário): `type="color"` validado pelo host (`#rrggbb`; vazio = padrão atual). Letras A–Z e demais botões ("Mostrar tudo"/"Expandir tudo") têm controles **separados**. Aplicação por instância: cada cor preenchida vira custom property inline na raiz (`style="--mod-gloss-…"`); o CSS consome com `var(--mod-gloss-…, padrão)`, sem declarar custom property no arquivo. Letra desabilitada (sem termos) mantém a aparência distinguível (cinza da linha) e ignora as cores do usuário.
 
 **Interação (`bind`):** índice A–Z ("Mostrar tudo" + letras; letras sem termo desabilitadas), filtro por letra, busca em termo + definição (normalização NFD + minúsculas), "Expandir tudo"/"Recolher tudo" alternando o rótulo, mensagem "Nenhum termo do glossário corresponde ao filtro atual." quando nada casa. Sem JS: todos os grupos e termos ficam visíveis e o acordeão nativo `<details>/<summary>` continua funcionando.
 
@@ -544,8 +621,32 @@ Ajuste do coordenador: o `<media>` do XML declara **somente** `css/mermaid.css` 
 | --- | --- | --- |
 | `title` | Título | (vazio oculta) |
 | `mermaidText` | Definição do diagrama Mermaid | (vazio = seção some) |
+| `chartWidth` | Largura do desenho, em porcentagem da largura do módulo (10 a 100) | `100` |
+| `zoomControls` | Mostrar controles de zoom (`radio` 1/0, vira booleano) | `1` |
 
-**`bind`:** carrega o script **uma única vez por página** (`<script src>` com a URL de `new URL('../../media/mod_mj_mermaid/js/mermaid.min.js', import.meta.url)`, reaproveitando `globalThis.mermaid` se já existir), `mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' })` e, para cada instância, `await mermaid.render(<id único>, texto)` ⇒ insere o SVG no contêiner e oculta o `<pre>`. Erro de sintaxe ⇒ "Não foi possível desenhar o diagrama." com o código-fonte permanecendo visível. A limpeza devolvida ao host cancela desenhos pendentes; o `<script>` da biblioteca é injetado uma vez por página e permanece carregado (reuso deliberado — o cleanup só cancela o desenho pendente, não remove o script, e o `initialize` é idempotente).
+**Largura em porcentual (lote 3):** o desenho ocupa `chartWidth`% da largura do módulo, centralizado
+(`margin-left/right: auto` no contêiner) — 90% ⇒ 5% de margem de cada lado. Aplicado inline no render
+(`style="width:X%"` no contêiner do diagrama); valores fora de 10–100 são limitados.
+
+**Zoom e mover (lote 3, sem biblioteca externa):** depois de desenhado, o diagrama ganha —
+
+- botões acessíveis **+** (ampliar), **−** (reduzir) e **Ajustar** (reset), com `aria-label`; a barra só
+  aparece após o desenho existir (no CSS, o `[hidden]` vence o `display:flex` da barra — regra
+  `.mod-mj-mermaid__zoom[hidden] { display: none; }`, mesmo padrão do hero.css — correção M1 da revisão);
+- **Ctrl+roda do mouse** sobre o diagrama amplia/reduz mantendo fixo o ponto sob o cursor (roda sem
+  Ctrl rola a página normalmente, sem interferência);
+- **arrastar com o botão esquerdo** para mover, somente quando há zoom (com o desenho em 100% não
+  arrasta);
+- **teclado** com foco no diagrama (`tabindex="0"`): `+`/`=` amplia, `-`/`_` reduz, `0` restaura e as
+  setas movem o desenho.
+
+Implementado no `bind` com `transform: translate(pan) scale(s)` no SVG (transform-origin 0 0), limites
+de zoom **0,25× a 8×** e pan clampado para as bordas do desenho nunca saírem da janela. A limpeza
+devolvida ao host é síncrona e remove **todos** os listeners (botões, roda, mouse, teclado) de
+**todas as instâncias** da página e zera o transform — o zoom de uma instância nunca interfere na
+outra, e o cleanup geral remove os listeners de cada uma (teste dedicado com duas instâncias).
+
+**`bind`:** carrega o script **uma única vez por página** (`<script src>` com a URL de `new URL('../../media/mod_mj_mermaid/js/mermaid.min.js', import.meta.url)`, reaproveitando `globalThis.mermaid` se já existir), `mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' })` e, para cada instância, `await mermaid.render(<id único>, texto)` ⇒ insere o SVG no contêiner e oculta o `<pre>`, ligando em seguida os controles de zoom/pan descritos acima. Erro de sintaxe ⇒ "Não foi possível desenhar o diagrama." com o código-fonte permanecendo visível. A limpeza devolvida ao host cancela desenhos pendentes e remove os listeners de zoom; o `<script>` da biblioteca é injetado uma vez por página e permanece carregado (reuso deliberado — o cleanup só cancela o desenho pendente, não remove o script, e o `initialize` é idempotente).
 
 **O que muda em relação ao original:**
 - `import mermaid from 'mermaid'` (bundled SPFx) ⇒ script UMD servido como mídia do próprio pacote, carregado sob demanda pelo `bind` (sem CDN, sem bundler).
@@ -558,15 +659,17 @@ _Origem: `samples/js-mermaid-diagram`._
 
 ### mod_mj_global_news
 
-**O que faz:** exibe notícias recebidas de um endereço `https:` configurável que responde no formato JSON da newsapi (`{ status, articles: [{ source: { name }, author, title, description, url, urlToImage, publishedAt }] }`) — por exemplo um proxy corporativo. Porta do exemplo SPFx `react-global-news-sp2019`, **sem chave de API** (decisão do usuário: nunca há parâmetro de chave/token; nada de segredo em código, senão "não se aplica (proibido guardar chave)").
+**O que faz:** exibe notícias de um endereço configurável que responde no formato **JSON newsapi** (`{ status, articles: [{ source: { name }, author, title, description, url, urlToImage, publishedAt }] }`) ou **RSS 2.0 em XML**. Porta do exemplo SPFx `react-global-news-sp2019`, **sem chave de API** (decisão do usuário: nunca há parâmetro de chave/token; nada de segredo em código, senão "não se aplica (proibido guardar chave)").
 
-**De onde vêm os dados:** `fetch` do próprio `bind` no endereço montado (a única rede; sem proxy de terceiros, sem CDN). A raiz nasce `hidden` e só aparece quando os itens estão montados; falha de rede, status ≠ 200, JSON inválido, `status: "error"` ou lista vazia ⇒ a seção continua oculta ("endereço sem resposta ⇒ a seção some").
+**De onde vêm os dados:** `fetch` do próprio `bind`. O endpoint aceita **(a)** URL `https://` (proxy corporativo que fala newsapi ou feed RSS de provedor que libere CORS — lido com `credentials: 'omit'`) ou **(b)** caminho server-relative do próprio site (começa com `/`, dentro do `context.webUrl`, sem `..`, sem `//`, sem esquema — lido com `credentials: 'same-origin'`), tipicamente o JSON gravado no SiteAssets pelo fluxo do Power Automate (seção abaixo). **Validação do caminho do site (correção B1):** o caminho é validado e buscado na forma **canônica** — resolvido contra a origem da página e decodificado em camadas até estabilizar; qualquer Travessia codificada (`%2e`, `%2E`, `%2e%2e`, `.%2e`, `%252e` duplo, `%2f`, `%5c`), segmentos `.`/`..`, `//`, `\`, caracteres de controle e esquema é recusada, e o `fetch` recebe exatamente o caminho canônico validado (nunca a string digitada), sempre dentro de `webUrl + '/'`. A raiz nasce `hidden` e só aparece quando os itens estão montados; falha de rede/HTTP/JSON inválido ⇒ a seção continua oculta ("endereço sem resposta ⇒ a seção some"). Conteúdo recebido mas inválido (ex.: XML com `parsererror`, JSON sem artigos) revela a mensagem de administrador (`adminMessage`), sem a lista.
+
+**Detecção do formato pela resposta:** content-type com `xml` ou texto começando com `<` ⇒ `DOMParser(text, 'text/xml')`; `parsererror` ⇒ recusado; senão lê `channel > item` (`title`, `link`, `pubDate`, `description`, `source`, `enclosure[url]`/`media:content[url]` como imagem) e converte para o mesmo formato interno de artigo do newsapi (`source: { id, name }`, `title`, `url`, `publishedAt`, `description`). A `description` do RSS pode trazer HTML: só o texto é exibido (tags removidas). Links de itens só `https:`; datas inválidas são toleradas (campo vazio). Fora isso, JSON é parseado como newsapi, como antes.
 
 **Parâmetros** (nome, rótulo, default):
 
 | Nome | Rótulo | Default |
 | --- | --- | --- |
-| `endpoint` | Endereço https que responde no formato JSON newsapi | (vazio ⇒ `render` devolve `''`) |
+| `endpoint` | Endereço https (JSON newsapi ou RSS 2.0) ou caminho do próprio site (`/site/…`) | (vazio ⇒ `render` devolve `''`) |
 | `title` | Título | (vazio oculta) |
 | `viewOption` | Visualização (Lista/Cartões) | `list` |
 | `pagesize` | Quantidade de artigos (3 a 100) | 12 |
@@ -577,18 +680,51 @@ _Origem: `samples/js-mermaid-diagram`._
 | `language` | Idioma (mesmas 13 opções do original) | all (não envia) |
 | `sources` | Fontes (ids newsapi por vírgula, até 20) | — |
 | `domains` / `excludeDomains` | Domínios incluídos/excluídos (vírgula) | — |
+| `sourceName` | Nome da fonte (vazio usa o título do canal RSS) | (vazio) |
+| `adminMessage` | Mensagem quando a fonte responde com conteúdo inválido (vazio oculta) | (vazio) |
 
-Endereço montado: `endpoint` + `URLSearchParams` com `q` (ou `qInTitle`), `category`, `country`, `language`, `sources` (máx. 20, limite do original), `domains`, `excludeDomains`, `pageSize` — só os preenchidos ("ALL"/"all" não são enviados).
+Endereço montado (somente para endpoint `https://` newsapi): `endpoint` + `URLSearchParams` com `q` (ou `qInTitle`), `category`, `country`, `language`, `sources` (máx. 20, limite do original), `domains`, `excludeDomains`, `pageSize` — só os preenchidos ("ALL"/"all" não são enviados). **Os filtros newsapi (busca, categoria, país, idioma, fontes, domínios, quantidade) continuam funcionando para o JSON newsapi e são ignorados quando o endpoint é um arquivo do próprio site ou um RSS** — o arquivo é lido inalterado, sem query params.
 
-**`bind`:** uma busca por instância com `credentials: 'omit'`, `Accept: application/json` e tempo-limite de 10 s (`AbortController`); monta os itens — imagem **somente `https:`** (sem imagem ⇒ bloco neutro, sem asset externo), link do título em nova aba com `rel="noopener noreferrer"`, fonte = `source.name` (fallback `author`, fallback "—"), data em pt-BR (`Intl.DateTimeFormat`, ex.: "1 de dezembro de 2026") — e só então revela a raiz. A limpeza devolvida ao host aborta a busca pendente.
+**`sourceName`:** nome exibido como fonte dos itens RSS sem `<source>` por item. Vazio ⇒ `channel > title` do feed (newsapi continua mostrando o `source.name` do artigo, como antes).
+
+**`adminMessage`:** mensagem amigável exibida no lugar do conteúdo quando a fonte responde, mas o conteúdo é inválido (ex.: XML com `parsererror` ou JSON sem artigos) — por exemplo "Não foi possível ler as notícias desta fonte." Vazio ⇒ nada é exibido. Falhas de rede/HTTP continuam silenciosas (seção oculta), como antes.
+
+**`bind`:** uma busca por instância, `credentials` conforme a origem (`same-origin` para caminho do site, `omit` para https) e tempo-limite de 10 s (`AbortController`); detecta o formato pela resposta (JSON newsapi ou RSS 2.0 em XML), monta os itens — imagem **somente `https:`** (sem imagem ⇒ bloco neutro, sem asset externo), link do título em nova aba com `rel="noopener noreferrer"`, fonte = `source.name` (fallback `author`, fallback "—"; RSS sem fonte usa `sourceName`/título do canal), data em pt-BR (`Intl.DateTimeFormat`, ex.: "1 de dezembro de 2026") — e só então revela a raiz. A limpeza devolvida ao host aborta a busca pendente.
+
+#### Fonte RSS via Power Automate
+
+O navegador não consegue ler o RSS do Google Notícias a partir do SharePoint (sem CORS — testado: "Failed to fetch"). A solução é um **fluxo agendado do Power Automate** que lê o feed no servidor e grava um **arquivo JSON no próprio site**; o módulo lê esse arquivo (mesma origem). No campo **Endpoint** do módulo entra o caminho do arquivo, ex.: `/teams/camap-agp/SiteAssets/minijoomla/feeds/agencia-petrobras.json`.
+
+**Formato exato do JSON que o fluxo deve gravar** (formato newsapi; `totalResults` é a contagem de itens):
+
+```json
+{
+  "status": "ok",
+  "totalResults": 2,
+  "articles": [
+    {
+      "source": { "id": "agencia-petrobras", "name": "Agência Petrobras" },
+      "title": "Título da notícia",
+      "url": "https://news.google.com/rss/articles/…",
+      "publishedAt": "2026-12-10T12:00:00Z",
+      "description": "Resumo em texto (HTML é removido na exibição)"
+    }
+  ]
+}
+```
+
+- `status` deve ser `"ok"` (`"error"` esconde a seção); `articles` é a lista; cada item usa `title`, `url`, `publishedAt` (ISO 8601 ou data do feed), `description` e `source.name` como fonte exibida.
+- **Endpoint do módulo:** o caminho server-relative do arquivo (ex.: `/teams/camap-agp/SiteAssets/minijoomla/feeds/agencia-petrobras.json`). O passo a passo do fluxo (ações RSS/Selecionar/Compor/Criar arquivo) está em `CAMAP-V3/docs/FLUXO-RSS-NOTICIAS-GLOBAIS.md`, com o coordenador.
 
 **O que muda em relação ao original:**
-- **Sem apiKey** (o original exigia e usava o proxy CORS público `api.allorigins.win` + `encodeURIComponent` da URL inteira): aqui o endereço configurado é o endpoint (proxy corporativo), sem chamada à API de `sources` para popular o multi-select (lista de ids documentada no rótulo).
-- Escolha de endpoint Top Headlines/All News ⇒ "adaptada": o endereço configurado já É o endpoint; os filtros preenchidos viram query params independentemente de qual endpoint o proxy sirva (a semântica de aceitação fica lá).
+- **Sem apiKey** (o original exigia e usava o proxy CORS público `api.allorigins.win` + `encodeURIComponent` da URL inteira): aqui o endereço configurado é o endpoint (proxy corporativo, arquivo do próprio site ou RSS 2.0 com CORS liberado), sem chamada à API de `sources` para popular o multi-select (lista de ids documentada no rótulo).
+- **Endpoint de arquivo do site / RSS (lote 3):** o original só falava com a API newsapi por trás de proxy; agora o módulo lê JSON newsapi **ou RSS 2.0 em XML** (provedores com CORS) ou o **arquivo gravado pelo fluxo do Power Automate** no próprio site (mesma origem, `credentials: 'same-origin'`), além de aceitar caminho server-relative do site (dentro do `webUrl`, sem `..`/`//`/esquema). **Correção B1 (revisão):** travessias codificadas (`%2e%2e`, `.%2e`, `%252e` duplo etc.) que o `fetch` do navegador normalizaria para `..`, saindo do site com as credenciais da mesma origem, são recusadas — a validação e o `fetch` usam o MESMO caminho canônico resolvido contra a origem da página, decodificado em camadas até estabilizar.
+- `sourceName` e `adminMessage` são novos (lote 3): nome da fonte quando o RSS não traz `source` por item, e mensagem amigável para conteúdo inválido (o original não tinha tratamento específico de `parsererror`).
+- Escolha de endpoint Top Headlines/All News ⇒ "adaptada": o endereço configurado já É o endpoint; os filtros preenchidos viram query params independentemente de qual endpoint o proxy sirva (a semântica de aceitação fica lá). **Para arquivo do site e RSS, esses filtros são ignorados** (documentado acima).
 - Paginação do Material UI por `&page=` ⇒ "não se aplica": só a primeira página de resultados é exibida.
 - Imagem default `news.jpg` do SPFx ⇒ "não se aplica": item sem imagem https mostra bloco neutro.
-- `NoNews` card e Placeholder de configuração ⇒ "não se aplica": estados falho/vazio escondem a seção inteira.
-- Data `moment().format("LL")` ⇒ `Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' })` (mesmo formato sem dependência).
+- `NoNews` card e Placeholder de configuração ⇒ "adaptado": estado de conteúdo inválido mostra `adminMessage` quando configurada; falhas de rede/HTTP continuam escondendo a seção inteira.
+- Data `moment().format("LL")` ⇒ `Intl.DateTimeFormat('pt-BR', { dateStyle: 'long' })` (mesmo formato sem dependência); datas inválidas (comuns em RSS) ficam vazias, toleradas.
 - Temas `[data-theme]`/Material ⇒ tokens `--mj-*` com fallback neutro.
 
 _Origem: `samples/react-global-news-sp2019`._

@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Agregador de conteúdo</name>
   <description>Lista os artigos publicados mais recentes do site ou de uma categoria, filtrados por texto, em quatro layouts.</description>
-  <version>0.1.1</version>
+  <version>0.2.0</version>
   <files>
     <filename module="mod_mj_content_rollup">module.js</filename>
   </files>
