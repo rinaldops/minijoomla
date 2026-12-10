@@ -7,7 +7,7 @@ const esc = (value) => escapeHtml(String(value ?? ''));
 const STATE_LABELS = { published: 'Publicado', unpublished: 'Despublicado', trashed: 'Na lixeira' };
 const COLUMN_LABELS = { state: 'Estado', title: 'Título', type: 'Tipo de módulo', position: 'Posição', pages: 'Páginas', ordering: 'Ordem' };
 
-export function renderModulesTable(rows, { link, types, positions, columnFilters = [], columnFormId = 'admin-list' }) {
+export function renderModulesTable(rows, { link, types, positions, columnFilters = [], columnFormId = 'admin-list', returnParams = {} }) {
   /*
    * O cabeçalho é montado à parte porque os mesmos botões de filtro por
    * coluna precisam aparecer também quando a lista está vazia — sem
@@ -27,7 +27,7 @@ export function renderModulesTable(rows, { link, types, positions, columnFilters
     const toggle = state === 'trashed'
       ? `<button type="button" class="admin-btn admin-btn-ghost" data-ext-action="restore" data-ext-id="${esc(row.id)}" aria-label="Restaurar ${esc(row.title)}">Restaurar</button>`
       : `<button type="button" class="admin-btn admin-btn-ghost" data-ext-action="${state === 'published' ? 'unpublish' : 'publish'}" data-ext-id="${esc(row.id)}" aria-label="${state === 'published' ? 'Despublicar' : 'Publicar'} ${esc(row.title)}">${stateIcon(state, STATE_LABELS[state])}</button>`;
-    return `<tr>${selectionCell(row.id, row.title)}<td>${toggle}</td><td><a href="${esc(link(`/moduleInstances/${row.id}`))}">${esc(row.title)}</a>${row.note ? `<div class="admin-list-note">Nota: ${esc(row.note)}</div>` : ''}</td><td>${esc(type?.title ?? row.extensionKey)}</td><td><span class="admin-badge${positions.positions.includes(row.position) ? '' : ' is-muted'}">${esc(row.position)}</span></td><td>${esc(assignmentSummary(row))}</td><td>${esc(row.ordering ?? 0)}</td><td class="admin-col-action"><button type="button" class="admin-btn admin-btn-ghost" data-ext-action="duplicate" data-ext-id="${esc(row.id)}" aria-label="Duplicar ${esc(row.title)}">Duplicar</button></td></tr>`;
+    return `<tr>${selectionCell(row.id, row.title)}<td>${toggle}</td><td><a href="${esc(link(`/moduleInstances/${row.id}`, returnParams))}">${esc(row.title)}</a>${row.note ? `<div class="admin-list-note">Nota: ${esc(row.note)}</div>` : ''}</td><td>${esc(type?.title ?? row.extensionKey)}</td><td><span class="admin-badge${positions.positions.includes(row.position) ? '' : ' is-muted'}">${esc(row.position)}</span></td><td>${esc(assignmentSummary(row))}</td><td>${esc(row.ordering ?? 0)}</td><td class="admin-col-action"><button type="button" class="admin-btn admin-btn-ghost" data-ext-action="duplicate" data-ext-id="${esc(row.id)}" aria-label="Duplicar ${esc(row.title)}">Duplicar</button></td></tr>`;
   }).join('');
   return `<div class="admin-table-wrap"><table class="admin-list" data-colfilter-form="${esc(columnFormId)}"><caption class="visually-hidden">Módulos do site</caption><thead><tr>${head}</tr></thead><tbody>${tableRows}</tbody></table></div>`;
 }

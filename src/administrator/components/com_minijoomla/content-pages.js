@@ -7,7 +7,8 @@
  */
 import { escapeHtml } from '../../../libraries/minijoomla/security/sanitize.js';
 import { MEDIA_MIME_TYPES, MEDIA_MAX_BYTES } from '../../../libraries/minijoomla/application/media-upload-service.js';
-import { options, filterBar, pagination, extensionErrorMessage } from './extension-pages.js';
+import { options, filterBar, pagination, extensionErrorMessage, clearFiltersButton, hasListFilters } from './extension-pages.js';
+import { rememberListFilters } from './list-memory.js';
 import { renderArticlesTable } from '../com_content/tmpl/articles/default.js';
 import { renderCategoriesTable } from '../com_categories/tmpl/categories/default.js';
 import { renderTagsTable } from '../com_tags/tmpl/tags/default.js';
@@ -223,10 +224,15 @@ export function createContentPages({ adminService, documentRef, router, shell, m
     const label = bar.querySelector?.('[data-ext-batch-count]');
     if (label) label.textContent = `${count} selecionado(s)`;
     const form = bar.querySelector?.('[data-ext-batch]');
-    // "Categoria de destino" só faz sentido para a ação de mover.
+    // "Categoria de destino" só faz sentido para a ação de mover. O rótulo
+    // e o select são DOIS nós com o mesmo atributo — `querySelector`
+    // alternava só o primeiro (o `<label>`) e o `<select>` permanecia
+    // escondido, o defeito 2b relatado na listagem de módulos. O fallback do
+    // `querySelector` cobre documentos mínimos que só expõem um nó.
     const action = form?.querySelector?.('[name="batchAction"]')?.value ?? '';
-    const category = bar.querySelector?.('[data-ext-batch-category-field]');
-    if (category) category.hidden = action !== 'move';
+    const targets = Array.from(bar.querySelectorAll?.('[data-ext-batch-category-field]') ?? []);
+    if (targets.length) for (const field of targets) field.hidden = action !== 'move';
+    else if (bar.querySelector?.('[data-ext-batch-category-field]')) bar.querySelector('[data-ext-batch-category-field]').hidden = action !== 'move';
   }
 
   /*
@@ -321,6 +327,20 @@ export function createContentPages({ adminService, documentRef, router, shell, m
     });
   }
 
+  /*
+   * "Limpar filtros" (pedido 1, 09/12): remove TODOS os recortes da tabela —
+   * busca, filtros da barra e filtros de coluna — de uma vez, volta à lista
+   * limpa e apaga a memória daquela lista. A URL limpa já esvazia a memória
+   * em `effectiveListParams`; apagar aqui também torna o contrato explícito.
+   */
+  function bindClearFilters(location) {
+    body().querySelector?.('[data-ext-clear-filters]')?.addEventListener?.('click', () => {
+      if (!isCurrent()) return;
+      rememberListFilters(location.path, {});
+      navigate(link(location.path));
+    });
+  }
+
   async function runBatch(run, ids, action, extra, location) {
     try {
       return await batchReport(await run(ids, action, extra), location);
@@ -406,7 +426,7 @@ export function createContentPages({ adminService, documentRef, router, shell, m
       { name: 'language', label: 'Idioma', value: params.language, options: [['', '— Idioma —'], ...result.facets.languages.map((language) => [language, language])] },
       { name: 'limit', label: 'Itens por página', value: params.limit || String(result.limit), options: PAGE_LIMITS.map((limit) => [String(limit), `${limit} por página`]) }
     ];
-    const filters = filterBar('admin-articles-filter', articlesFilters, 'Filtrar', { columnKeys: contentBarColumnKeys('articles', ['limit']) });
+    const filters = `${filterBar('admin-articles-filter', articlesFilters, 'Filtrar', { columnKeys: contentBarColumnKeys('articles', ['limit']) })}${clearFiltersButton(hasListFilters(params))}`;
     const table = renderArticlesTable(result, {
       link, params, now,
       columnFilters: columnFiltersFor('articles', result, params),
@@ -421,6 +441,7 @@ export function createContentPages({ adminService, documentRef, router, shell, m
               `<a class="admin-btn admin-btn-success" href="${esc(link('/articles/new', listState(params, {}, 'articles')))}">${plusIcon()}Novo</a>`);
     const bind = () => {
       bindFilter(location, ['q', 'state', 'categoryId', 'featured', 'author', 'tag', 'language', 'limit']);
+      bindClearFilters(location);
           bindColumnFilters({ location, link, navigate, scope: body(), domain: 'articles', filters: columnFiltersFor('articles', result, params) });
       bindSelectAll();
       flushBatchStatus();
@@ -449,7 +470,7 @@ export function createContentPages({ adminService, documentRef, router, shell, m
       { name: 'q', label: 'Buscar por título, alias ou id:N', type: 'search', value: params.q },
       { name: 'state', label: 'Estado', value: params.state, options: TAXONOMY_STATE_OPTIONS }
     ];
-    const filters = filterBar(`admin-${cfg.domain}-filter`, taxonomyFilters, 'Filtrar', { columnKeys: contentBarColumnKeys(cfg.domain) });
+    const filters = `${filterBar(`admin-${cfg.domain}-filter`, taxonomyFilters, 'Filtrar', { columnKeys: contentBarColumnKeys(cfg.domain) })}${clearFiltersButton(hasListFilters(params))}`;
     const facets = rows.columnFacets ? rows : { columnFacets: {} };
     const taxonomyBar = activeFiltersFor(cfg.domain, facets, params, []);
     const table = cfg.domain === 'categories'
@@ -459,6 +480,7 @@ export function createContentPages({ adminService, documentRef, router, shell, m
               `<a class="admin-btn admin-btn-success" href="${esc(link(`/${cfg.domain}/new`, listState(params, {}, cfg.domain)))}">${plusIcon()}Novo</a>`);
     const bind = () => {
       bindFilter(location, ['q', 'state']);
+      bindClearFilters(location);
           bindColumnFilters({ location, link, navigate, scope: body(), domain: cfg.domain, filters: columnFiltersFor(cfg.domain, rows, params) });
       bindSelectAll();
       flushBatchStatus();

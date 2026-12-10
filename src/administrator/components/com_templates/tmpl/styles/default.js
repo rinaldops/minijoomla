@@ -21,7 +21,7 @@ const COLUMN_LABELS = { style: 'Estilo', template: 'Template' };
  * cabeçalho sobreviver ao estado vazio — senão um filtro por coluna sem
  * resultado deixaria o usuário sem como voltar a "Todos".
  */
-export function renderTemplateStylesTable(styles, { link, columnFilters = [], columnFormId = 'admin-styles' }) {
+export function renderTemplateStylesTable(styles, { link, columnFilters = [], columnFormId = 'admin-styles', returnParams = {} }) {
   const items = Array.isArray(styles) ? styles : [];
   const filterFor = (column) => columnFilters.find((filter) => filter.column === column);
   const header = Object.entries(COLUMN_LABELS).map(([column, label], index) => {
@@ -35,7 +35,7 @@ export function renderTemplateStylesTable(styles, { link, columnFilters = [], co
       ? `<span class="admin-default-star" role="img" aria-label="Estilo padrão do site">${starIcon()}</span>`
       : `<button type="button" class="admin-btn admin-btn-ghost" data-ext-action="default" data-ext-id="${esc(style.id)}" aria-label="Definir ${esc(style.title)} como padrão">${style.home ? starIcon() : starOutlineIcon()}</button>`;
     const remove = style.home || style.virtual ? '' : `<button type="button" class="admin-btn admin-btn-danger" data-ext-action="remove" data-ext-id="${esc(style.id)}" aria-label="Excluir ${esc(style.title)}">${trashIcon()}Excluir</button>`;
-    return `<tr><td class="admin-col-default">${star}</td><td class="admin-col-style"><a href="${esc(link(`/templates/styles/${encodeURIComponent(style.id)}`))}">${esc(style.title)}</a>${style.home && !style.isDefault ? '<div class="admin-list-note">Padrão deste template</div>' : ''}</td><td class="admin-col-template">${esc(style.templateTitle)}</td><td class="admin-col-action"><button type="button" class="admin-btn admin-btn-ghost" data-ext-action="duplicate" data-ext-id="${esc(style.id)}" aria-label="Duplicar ${esc(style.title)}">Duplicar</button><a class="admin-btn admin-btn-ghost" href="${esc(link('/templates/positions', { template: style.template }))}">Posições</a>${remove}</td></tr>`;
+    return `<tr><td class="admin-col-default">${star}</td><td class="admin-col-style"><a href="${esc(link(`/templates/styles/${encodeURIComponent(style.id)}`, returnParams))}">${esc(style.title)}</a>${style.home && !style.isDefault ? '<div class="admin-list-note">Padrão deste template</div>' : ''}</td><td class="admin-col-template">${esc(style.templateTitle)}</td><td class="admin-col-action"><button type="button" class="admin-btn admin-btn-ghost" data-ext-action="duplicate" data-ext-id="${esc(style.id)}" aria-label="Duplicar ${esc(style.title)}">Duplicar</button><a class="admin-btn admin-btn-ghost" href="${esc(link('/templates/positions', { template: style.template }))}">Posições</a>${remove}</td></tr>`;
   }).join('');
   return `<div class="admin-table-wrap"><table class="admin-list" data-colfilter-form="${esc(columnFormId)}"><caption class="visually-hidden">Estilos de template</caption><thead><tr>${head}</tr></thead><tbody>${tableRows}</tbody></table></div>`;
 }

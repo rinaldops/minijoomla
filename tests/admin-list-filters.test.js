@@ -2246,7 +2246,330 @@ async function runArticleColumnButtonsTests() {
       assert.ok(!/undefined/.test(html), 'nenhum "undefined" vaza para o HTML renderizado');
     } finally { app.stop(); }
   });
-  console.log('ok - artigos: Titulo, Alias e Categoria tem botao de filtro proprio e nenhum link carrega page=undefined');
+      console.log('ok - artigos: Titulo, Alias e Categoria tem botao de filtro proprio e nenhum link carrega page=undefined');
+}
+
+/*
+ * Frentes da 0.18.2 (pedidos do usuário de 09/12):
+ *  - faceta Estado de Módulos com valores de fato (derivação por
+ *    `moduleState`, não `row.state`);
+ *  - lote "Mover para a posição" revelando o <select>, não só o rótulo;
+ *  - memória dos filtros sobrevivendo ao Salvar nas listas de extensão
+ *    MESMO quando o formulário foi aberto sem query (Novo/Duplicar/edição
+ *    pela tabela) — o caso relatado em produção;
+ *  - botão "Limpar filtros" em todas as listas com filtros, apagando a
+ *    memória e voltando à lista sem recorte.
+ */
+async function runModulesStateFacetTests() {
+  const storage = createFakeStorage();
+  await withStorage(storage, async () => {
+    const moduleRows = [
+      { id: 301, title: 'Mod Publicado', extensionKey: 'mod_a', position: 'sidebar-right', ordering: 1, enabled: true, scopeKind: 'All' },
+      { id: 302, title: 'Mod Despublicado', extensionKey: 'mod_a', position: 'sidebar-right', ordering: 2, enabled: false, scopeKind: 'All' },
+      { id: 303, title: 'Mod Lixeira', extensionKey: 'mod_b', position: 'sidebar-left', ordering: 3, enabled: false, trashed: true, scopeKind: 'All' }
+    ];
+    const admin = createFakeAdminService({ domains: { moduleInstances: moduleRows } });
+    admin.moduleInstances.catalog = async () => [{ key: 'mod_a', title: 'Tipo A' }, { key: 'mod_b', title: 'Tipo B' }];
+    admin.moduleInstances.positions = async () => ({ template: 'cassiopeia', positions: ['sidebar-right', 'sidebar-left'], all: ['sidebar-right', 'sidebar-left'] });
+    admin.moduleInstances.batch = async (items, action) => ({ succeeded: items.map((item) => item.id), failed: [], action });
+    const fake = createFakeDocumentRef();
+    fake.setWireOnRender((body, html) => wireColumnFilters(fake, html));
+    const app = await mountApp(admin, storage, fake.documentRef);
+    try {
+      await app.router.navigate('#/moduleInstances');
+      // O botão da coluna Estado publica os valores derivados (2b do pedido
+      // 2: sem a derivação por moduleState o atributo vinha vazio e o painel
+      // abria sem NENHUMA opção, só "(Selecionar tudo)").
+      await fake.dispatch('document', 'click', { target: fake.element('toggle:state') });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const panelHtml = fake.layerHtml('.admin-colfilter-layer');
+      assert.match(panelHtml, /data-colfilter-panel/, 'o painel da coluna Estado de módulos abre');
+      wirePanelControls(fake, panelHtml, 'state');
+      const boxes = fake.panelOptionBoxes?.() ?? [];
+      const labelOf = (value) => boxes.find((box) => box.value === value)?.label;
+      const countOf = (value) => boxes.find((box) => box.value === value)?.count;
+      assert.ok(boxes.some((box) => box.value === 'published'), 'a faceta de Estado lista "published"');
+      assert.ok(boxes.some((box) => box.value === 'unpublished'), 'a faceta de Estado lista "unpublished"');
+      assert.ok(boxes.some((box) => box.value === 'trashed'), 'a faceta de Estado lista "trashed"');
+      assert.equal(labelOf('published'), 'Publicado', 'o valor publicado tem o rótulo humano');
+      assert.equal(labelOf('unpublished'), 'Despublicado', 'o valor despublicado tem o rótulo humano');
+      assert.equal(labelOf('trashed'), 'Na lixeira', 'o valor de lixeira tem o rótulo humano');
+      assert.equal(Number(countOf('published')), 1, 'a contagem de publicados vem das linhas reais');
+      assert.equal(Number(countOf('unpublished')), 1, 'a contagem de despublicados vem das linhas reais');
+
+      // ...e cada estado FILTRA de fato, separadamente.
+      const rowsOf = () => (/<tbody>([\s\S]*?)<\/tbody>/.exec(fake.documentRef.body.innerHTML) ?? ['', ''])[1];
+      await app.router.navigate('#/moduleInstances?state=unpublished');
+      const unpublishedRows = rowsOf();
+      assert.ok(/Mod Despublicado/.test(unpublishedRows), 'o estado despublicado traz a linha despublicada');
+      assert.ok(!/Mod Publicado/.test(unpublishedRows), 'o estado despublicado esconde a linha publicada');
+      assert.ok(!/Mod Lixeira/.test(unpublishedRows), 'o estado despublicado esconde a lixeira');
+      await app.router.navigate('#/moduleInstances?state=' + encodeURIComponent('~m:published,trashed'));
+      const multiRows2 = rowsOf();
+      assert.ok(/Mod Publicado/.test(multiRows2) && /Mod Lixeira/.test(multiRows2), 'a forma multi-valor soma publicado + lixeira');
+      assert.ok(!/Mod Despublicado/.test(multiRows2), 'o estado fora da seleção não entra');
+    } finally { app.stop(); }
+  });
+  console.log('ok - faceta Estado de modulos: publica os tres valores com rotulos e filtra cada um separadamente');
+}
+
+async function runBatchMoveSelectTests() {
+  const storage = createFakeStorage();
+  await withStorage(storage, async () => {
+    const moduleRows = [
+      { id: 101, title: 'Mod A', extensionKey: 'mod_a', position: 'sidebar-right', ordering: 1, enabled: true, scopeKind: 'All' },
+      { id: 102, title: 'Mod B', extensionKey: 'mod_b', position: 'sidebar-left', ordering: 2, enabled: true, scopeKind: 'All' }
+    ];
+    const admin = createFakeAdminService({ domains: { moduleInstances: moduleRows } });
+    admin.moduleInstances.catalog = async () => [{ key: 'mod_a', title: 'Tipo A' }, { key: 'mod_b', title: 'Tipo B' }];
+    admin.moduleInstances.positions = async () => ({ template: 'cassiopeia', positions: ['sidebar-right', 'sidebar-left'], all: ['sidebar-right', 'sidebar-left', 'top-a'] });
+    admin.moduleInstances.batch = async (items, action, extra) => ({ succeeded: items.map((item) => item.id), failed: [], action, extra });
+    const fake = createFakeDocumentRef();
+    const app = await mountApp(admin, storage, fake.documentRef);
+    try {
+      await app.router.navigate('#/moduleInstances');
+      fake.setList('[data-ext-select]', [{ value: '101', checked: true, dataset: { extId: '101' } }]);
+      fake.element('[data-ext-select-all]').checked = true;
+      await fake.dispatch('[data-ext-select-all]', 'change');
+      // A ação "move" precisa revelar o SELECT de posições, não só o rótulo:
+      // o defeito relatado era "Posição de destino" sem a lista para escolher.
+      fake.element('name:batchAction').value = 'move';
+      await fake.dispatch('name:batchAction', 'change');
+      const selects = fake.element('name:batchPosition');
+      assert.notEqual(selects, undefined, 'o <select name="batchPosition"> existe no registro da barra');
+      const positionsHtml = /<select id="admin-batch-position"[\s\S]*?<\/select>/.exec(fake.documentRef.body.innerHTML) ?? [''];
+      assert.match(positionsHtml[0], /sidebar-right/, 'o select de posições lista as posições do template');
+      assert.match(positionsHtml[0], /top-a/, 'o select de posições lista as demais posições conhecidas');
+      // O formulário envia a posição escolhida ao serviço de lote.
+      fake.element('name:batchPosition').value = 'top-a';
+      const seen = [];
+      const batchCalls = [];
+      admin.moduleInstances.batch = async (items, action, extra) => { batchCalls.push({ action, extra }); return { succeeded: items.map((item) => item.id), failed: [] }; };
+      const original = app.router.navigate.bind(app.router);
+      app.router.navigate = async (href) => { seen.push(String(href)); return original(href); };
+      await fake.dispatch('[data-ext-batch]', 'submit');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(batchCalls.length, 1, 'o lote chama o serviço uma vez');
+      assert.equal(batchCalls[0].action, 'move', 'a ação enviada é move');
+      assert.equal(batchCalls[0].extra?.position, 'top-a', 'a posição escolhida no select viaja no lote');
+    } finally { app.stop(); }
+  });
+  console.log('ok - lote mover: o select de posicoes aparece junto do rotulo e a posicao escolhida e enviada');
+}
+
+async function runSaveMemoryAcrossListsTests() {
+  const settle = async (attempts = 40) => { for (let i = 0; i < attempts; i += 1) await new Promise((resolve) => setTimeout(resolve, 0)); };
+
+  /*
+   * Módulos: o caso relatado em produção — editar um módulo pela TABELA
+   * (link sem query), gravar e voltar para a lista sem os filtros. Em
+   * 0.18.1 a listagem filtrada gravava a memória, mas o retorno da edição
+   * vinha com `backParams` VAZIO (a edição foi aberta sem query), e a URL
+   * limpa apagava a memória. O retorno precisa resolver pela MEMÓRIA.
+   */
+  const moduleRows = () => ([
+    { id: 1, title: 'Mod A', extensionKey: 'mod_a', position: 'sidebar-right', ordering: 1, enabled: true, scopeKind: 'All' },
+    { id: 2, title: 'Mod B', extensionKey: 'mod_b', position: 'sidebar-left', ordering: 2, enabled: true, scopeKind: 'All' }
+  ]);
+  const withModuleSave = async (run) => {
+    const storage = createFakeStorage();
+    await withStorage(storage, async () => {
+      const admin = createFakeAdminService({ domains: { moduleInstances: moduleRows() } });
+      admin.moduleInstances.catalog = async () => [{ key: 'mod_a', title: 'Tipo A' }, { key: 'mod_b', title: 'Tipo B' }];
+      admin.moduleInstances.positions = async () => ({ template: 'cassiopeia', positions: ['sidebar-right', 'sidebar-left'], all: ['sidebar-right', 'sidebar-left'] });
+      admin.moduleInstances.batch = async (items) => ({ succeeded: items.map((item) => item.id), failed: [] });
+      const fake = createFakeDocumentRef();
+      const app = await mountApp(admin, storage, fake.documentRef);
+      const navigations = [];
+      const original = app.router.navigate.bind(app.router);
+      app.router.navigate = async (href) => { navigations.push(String(href)); return original(href); };
+      try {
+        // 1. o usuário filtra a lista e a memória é gravada.
+        await app.router.navigate('#/moduleInstances?position=sidebar-left&q=Mod%20B');
+        assert.deepEqual(recallListFilters('/moduleInstances', storage), { position: 'sidebar-left', q: 'Mod B' }, 'a visita filtrada grava a memória da lista de módulos');
+        await run({ admin, fake, navigations, storage, app });
+      } finally { app.stop(); }
+    });
+  };
+
+  await withModuleSave(async ({ fake, navigations, app }) => {
+    // (a) o link de EDIÇÃO da tabela carrega o recorte — o defeito de 0.18.1
+    //     era o link LIMPO, que fazia o retorno apagar a memória.
+    const listHtml = fake.documentRef.body.innerHTML;
+    const editHref = /href="(#[^"]*\/moduleInstances\/2[^"]*)"/.exec(listHtml);
+    assert.ok(editHref, 'a linha de módulo tem link de edição');
+    assert.match(editHref[1], /position=sidebar-left/, 'o link de edição da tabela carrega o filtro de posição');
+    assert.match(editHref[1], /q=Mod%20B|q=Mod\+B/, 'o link de edição da tabela carrega a busca');
+
+    // (b) o formulário aberto SEM query (link externo, histórico) também
+    //     volta com o recorte: o retorno resolve pela MEMÓRIA da lista.
+    await app.router.navigate('#/moduleInstances/2');
+    const before = navigations.length;
+    captureFormSubmit(fake, '[data-ext-form="module"]');
+    await fake.submitForm();
+    await settle();
+    const back = navigations.slice(before).find((href) => /\/moduleInstances(\?|$)/.test(href) && !/\/moduleInstances\/(new|\d+)/.test(href));
+    assert.ok(back, `salvar módulo volta para a listagem com query (vistos: ${navigations.slice(before).join(' | ')})`);
+    assert.match(decodeURIComponent(back), /position=sidebar-left/, 'o retorno do salvar mantém o filtro de posição (pela URL ou pela memória)');
+    assert.ok(/q=Mod(%20|\+)B/.test(back), `o retorno do salvar mantém a busca: ${back}`);
+  });
+
+  // Plugins: mesmo contrato — editar pela tabela sem query e salvar volta
+  // com o recorte que a memória guardou.
+  const storage2 = createFakeStorage();
+  await withStorage(storage2, async () => {
+    const plugins = [
+      { id: 5, title: 'Plg Alfa', key: 'plg_a', group: 'content', ordering: 1, enabled: true, version: '1.0', definitions: [], params: {} },
+      { id: 6, title: 'Plg Beta', key: 'plg_b', group: 'system', ordering: 2, enabled: false, version: '1.1', definitions: [], params: {} }
+    ];
+    const admin = createFakeAdminService({ domains: { plugins } });
+    const fake = createFakeDocumentRef();
+    const app = await mountApp(admin, storage2, fake.documentRef);
+    const navigations = [];
+    const original = app.router.navigate.bind(app.router);
+    app.router.navigate = async (href) => { navigations.push(String(href)); return original(href); };
+    try {
+      await app.router.navigate('#/plugins?group=system&enabled=false');
+      assert.deepEqual(recallListFilters('/plugins', storage2), { group: 'system', enabled: 'false' }, 'a visita filtrada grava a memória de plugins');
+      const listHtml = fake.documentRef.body.innerHTML;
+      const editHref = /href="(#[^"]*\/plugins\/6[^"]*)"/.exec(listHtml);
+      assert.ok(editHref, 'a linha de plugin tem link de edição');
+      assert.match(editHref[1], /group=system/, 'o link de edição de plugin carrega o filtro de grupo');
+      await app.router.navigate(editHref[1]);
+      captureFormSubmit(fake, '[data-ext-form="plugin"]');
+      await fake.submitForm();
+      await settle();
+      const back = navigations.find((href, index) => index > 0 && /\/plugins\?/.test(href));
+      assert.ok(back, `salvar plugin volta para a listagem com query (vistos: ${navigations.join(' | ')})`);
+      assert.match(decodeURIComponent(back), /group=system/, 'o retorno do salvar de plugin mantém o grupo');
+      assert.match(decodeURIComponent(back), /enabled=false/, 'o retorno do salvar de plugin mantém o estado');
+    } finally { app.stop(); }
+  });
+
+  // Conteúdo (Artigos): o fluxo que JÁ funcionava continua funcionando —
+  // filtrar, abrir a edição, salvar e voltar ao recorte.
+  const storage3 = createFakeStorage();
+  await withStorage(storage3, async () => {
+    const rows = [
+      { id: 1, title: 'Alfa', alias: 'alfa', state: 'Published' },
+      { id: 2, title: 'Beta', alias: 'beta', state: 'Draft' }
+    ];
+    const admin = createFakeAdminService({ domains: { articles: rows, categories: [], tags: [] } });
+    admin.articles.query = async () => ({ rows, total: rows.length, totalBase: rows.length, page: 1, limit: 20, facets: { authors: [], languages: [] }, columnFacets: {} });
+    admin.categories.treeOptions = async () => [];
+    const fake = createFakeDocumentRef();
+    const app = await mountApp(admin, storage3, fake.documentRef);
+    const navigations = [];
+    const original = app.router.navigate.bind(app.router);
+    app.router.navigate = async (href) => { navigations.push(String(href)); return original(href); };
+    try {
+      await app.router.navigate('#/articles?state=Draft');
+      assert.equal(recallListFilters('/articles', storage3).state, 'Draft', 'a visita filtrada grava a memória de artigos');
+      await app.router.navigate('#/articles/2?state=Draft');
+      fake.element('name:title').value = 'Beta atualizado';
+      fake.element('name:alias').value = 'beta';
+      fake.element('name:state').value = 'Draft';
+      await fake.dispatch('[data-admin-form]', 'submit');
+      await settle();
+      assert.equal((await admin.articles.get(2)).title, 'Beta atualizado', 'o artigo foi gravado de fato');
+      const back = navigations.find((href) => /\/articles\?/.test(href));
+      assert.ok(back, `salvar artigo volta para a listagem com query (vistos: ${navigations.join(' | ')})`);
+      assert.match(back, /state=Draft/, 'o retorno do salvar de artigo mantém o estado');
+    } finally { app.stop(); }
+  });
+
+  console.log('ok - memoria apos salvar: modulos, plugins e artigos voltam ao recorte da lista');
+}
+
+async function runClearFiltersButtonTests() {
+  const storage = createFakeStorage();
+  await withStorage(storage, async () => {
+    const moduleRows = [
+      { id: 1, title: 'Mod A', extensionKey: 'mod_a', position: 'sidebar-right', ordering: 1, enabled: true, scopeKind: 'All' },
+      { id: 2, title: 'Mod B', extensionKey: 'mod_a', position: 'sidebar-left', ordering: 2, enabled: true, scopeKind: 'All' }
+    ];
+    const admin = createFakeAdminService({ domains: { moduleInstances: moduleRows } });
+    admin.moduleInstances.catalog = async () => [{ key: 'mod_a', title: 'Tipo A' }];
+    admin.moduleInstances.positions = async () => ({ template: 'cassiopeia', positions: ['sidebar-right', 'sidebar-left'], all: ['sidebar-right', 'sidebar-left'] });
+    admin.moduleInstances.batch = async (items) => ({ succeeded: items.map((item) => item.id), failed: [] });
+    const fake = createFakeDocumentRef();
+    fake.setWireOnRender((body, html) => wireColumnFilters(fake, html));
+    const app = await mountApp(admin, storage, fake.documentRef);
+    try {
+      // Sem filtro: o botão existe, mas DESABILITADO.
+      await app.router.navigate('#/moduleInstances');
+      assert.match(fake.documentRef.body.innerHTML, /data-ext-clear-filters[^>]*disabled/, 'sem filtro, "Limpar filtros" vem desabilitado');
+      // Com filtro (barra e coluna): habilitado.
+      await app.router.navigate('#/moduleInstances?position=sidebar-left&type=mod_a');
+      assert.ok(!/data-ext-clear-filters[^>]*disabled/.test(fake.documentRef.body.innerHTML), 'com filtro ativo, "Limpar filtros" fica habilitado');
+      // O clique volta à lista limpa E apaga a memória.
+      const navigations = [];
+      const original = app.router.navigate.bind(app.router);
+      app.router.navigate = async (href) => { navigations.push(String(href)); return original(href); };
+      await fake.dispatch('[data-ext-clear-filters]', 'click');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const cleared = navigations[navigations.length - 1] ?? '';
+      assert.ok(!/[?&]/.test(cleared), `"Limpar filtros" navega sem query: ${cleared}`);
+      assert.deepEqual(recallListFilters('/moduleInstances', storage), {}, '"Limpar filtros" apaga a memória da lista');
+      assert.ok(/Mod A/.test(fake.documentRef.body.innerHTML) && /Mod B/.test(fake.documentRef.body.innerHTML), 'a lista limpa traz as duas linhas de volta');
+    } finally { app.stop(); }
+  });
+
+  // Artigos (lista de conteúdo): o botão também existe e cumpre o contrato.
+  const storage2 = createFakeStorage();
+  await withStorage(storage2, async () => {
+    const rows = [
+      { id: 1, title: 'Alfa', alias: 'alfa', state: 'Published' },
+      { id: 2, title: 'Beta', alias: 'beta', state: 'Draft' }
+    ];
+    const admin = createFakeAdminService({ domains: { articles: rows, categories: [], tags: [] } });
+    admin.articles.query = async () => ({ rows, total: rows.length, totalBase: rows.length, page: 1, limit: 20, facets: { authors: [], languages: [] }, columnFacets: {} });
+    admin.categories.treeOptions = async () => [];
+    const fake = createFakeDocumentRef();
+    fake.setWireOnRender((body, html) => wireColumnFilters(fake, html));
+    const app = await mountApp(admin, storage2, fake.documentRef);
+    try {
+      await app.router.navigate('#/articles');
+      assert.match(fake.documentRef.body.innerHTML, /data-ext-clear-filters[^>]*disabled/, 'artigos sem filtro: botão desabilitado');
+      await app.router.navigate('#/articles?state=Draft&q=Beta');
+      assert.ok(!/data-ext-clear-filters[^>]*disabled/.test(fake.documentRef.body.innerHTML), 'artigos com filtro: botão habilitado');
+      const navigations = [];
+      const original = app.router.navigate.bind(app.router);
+      app.router.navigate = async (href) => { navigations.push(String(href)); return original(href); };
+      await fake.dispatch('[data-ext-clear-filters]', 'click');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const cleared = navigations[navigations.length - 1] ?? '';
+      assert.ok(!/[?&]/.test(cleared), `artigos: "Limpar filtros" navega sem query: ${cleared}`);
+      assert.deepEqual(recallListFilters('/articles', storage2), {}, 'artigos: "Limpar filtros" apaga a memória');
+    } finally { app.stop(); }
+  });
+
+  // Lista de domínio puro (/extensions): mesma barra, mesmo contrato.
+  const storage3 = createFakeStorage();
+  await withStorage(storage3, async () => {
+    const admin = createFakeAdminService({ domains: { extensions: [
+      { id: 1, title: 'Ext A', key: 'ext_a', type: 'Module', enabled: true },
+      { id: 2, title: 'Ext B', key: 'ext_b', type: 'Plugin', enabled: false }
+    ] } });
+    const fake = createFakeDocumentRef();
+    const app = await mountApp(admin, storage3, fake.documentRef);
+    try {
+      await app.router.navigate('#/extensions');
+      assert.match(fake.documentRef.body.innerHTML, /data-ext-clear-filters[^>]*disabled/, 'extensões sem filtro: botão desabilitado');
+      await app.router.navigate('#/extensions?type=Module');
+      assert.ok(!/data-ext-clear-filters[^>]*disabled/.test(fake.documentRef.body.innerHTML), 'extensões com filtro: botão habilitado');
+      const navigations = [];
+      const original = app.router.navigate.bind(app.router);
+      app.router.navigate = async (href) => { navigations.push(String(href)); return original(href); };
+      await fake.dispatch('[data-ext-clear-filters]', 'click');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const cleared = navigations[navigations.length - 1] ?? '';
+      assert.ok(!/[?&]/.test(cleared), `extensões: "Limpar filtros" navega sem query: ${cleared}`);
+      assert.deepEqual(recallListFilters('/extensions', storage3), {}, 'extensões: "Limpar filtros" apaga a memória');
+    } finally { app.stop(); }
+  });
+
+  console.log('ok - limpar filtros: botao em modulos, artigos e extensoes, habilitado so com filtro e apaga a memoria');
 }
 
 export async function runAdminListFiltersTests() {
@@ -2270,5 +2593,9 @@ export async function runAdminListFiltersTests() {
   await runPanelKeyboardTests();
   await runBatchBarTests();
   await runArticleColumnButtonsTests();
+  await runModulesStateFacetTests();
+  await runBatchMoveSelectTests();
+  await runSaveMemoryAcrossListsTests();
+  await runClearFiltersButtonTests();
   console.log('ok - filtros administrativos persistentes e por coluna');
 }

@@ -169,7 +169,7 @@ function renderCell(row, column, domain, now, cellRenderers = {}) {
  * aberto quando um desses filtros está ativo: se o painel viesse fechado, o
  * recorte aplicado ficaria invisível, sem nenhuma pista de como desfazê-lo.
  */
-function renderSearchBar(searchHref, searchValue, extraFilters = []) {
+function renderSearchBar(searchHref, searchValue, extraFilters = [], { clearFilters = '' } = {}) {
   if (searchHref === undefined) return '';
   const id = 'admin-list-search';
   const active = extraFilters.some((filter) => String(filter.value ?? '') !== '');
@@ -177,7 +177,13 @@ function renderSearchBar(searchHref, searchValue, extraFilters = []) {
   const more = extraFilters.length
     ? `<button type="button" class="admin-morefilters-toggle" data-morefilters-toggle aria-expanded="${active ? 'true' : 'false'}" aria-controls="admin-morefilters">Mais filtros</button><div class="admin-morefilters" id="admin-morefilters" data-morefilters${active ? '' : ' hidden'}>${controls}</div>`
     : '';
-  return `<form class="admin-searchbar" method="get" action="${safeUrl(searchHref)}" role="search"><label for="${id}">Buscar</label><input type="search" id="${id}" name="q" value="${escapeHtml(searchValue ?? '')}" placeholder="Buscar por título..."><button type="submit" class="admin-btn admin-btn-ghost">Buscar</button></form>${more}`;
+  /*
+   * "Limpar filtros" (pedido 1, 09/12): o HTML vem pronto de
+   * `clearFiltersButton` (extension-pages.js, mesma fonte de todas as
+   * listas). O estado habilitado foi computado por quem conhece a query
+   * inteira (busca, barra e colunas) e chega em `clearFilters`.
+   */
+  return `<form class="admin-searchbar" method="get" action="${safeUrl(searchHref)}" role="search"><label for="${id}">Buscar</label><input type="search" id="${id}" name="q" value="${escapeHtml(searchValue ?? '')}" placeholder="Buscar por título..."><button type="submit" class="admin-btn admin-btn-ghost">Buscar</button></form>${more}${clearFilters}`;
 }
 
 /*
@@ -235,7 +241,7 @@ function renderPagination(pagination) {
   return `<nav class="admin-pagination" aria-label="Páginas"><ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul></nav>`;
 }
 
-export function renderAdminList({ rows = [], columns, columnLabels = {}, titleField = 'title', emptyLabel = 'Nenhum registro encontrado.', editHref = () => '#', newHref, searchValue, searchHref, searchFilters = [], columnFilters = [], activeFilters, activeFilterClearHref, total, totalBase, totalLabel, cellRenderers = {}, tableFooter = '', columnFormId, rowActions = () => '', pagination, domain, now = new Date() } = {}) {
+export function renderAdminList({ rows = [], columns, columnLabels = {}, titleField = 'title', emptyLabel = 'Nenhum registro encontrado.', editHref = () => '#', newHref, searchValue, searchHref, searchFilters = [], columnFilters = [], activeFilters, activeFilterClearHref, clearFiltersHtml = '', total, totalBase, totalLabel, cellRenderers = {}, tableFooter = '', columnFormId, rowActions = () => '', pagination, domain, now = new Date() } = {}) {
   const items = Array.isArray(rows) ? rows : [];
   const activeColumns = Array.isArray(columns) && columns.length ? columns : [titleField];
   const newLink = newHref ? `<p class="admin-list-actions"><a class="admin-new-link admin-btn admin-btn-success" href="${safeUrl(newHref)}">${plusIcon()}Novo</a></p>` : '';
@@ -248,7 +254,7 @@ export function renderAdminList({ rows = [], columns, columnLabels = {}, titleFi
    * `category`).
    */
   const hasColumn = (filter) => columnFilters.some((column) => [column.name, column.key, column.column].filter(Boolean).includes(filter.name));
-  const searchBar = renderSearchBar(searchHref, searchValue, searchFilters.filter((filter) => !hasColumn(filter)));
+  const searchBar = renderSearchBar(searchHref, searchValue, searchFilters.filter((filter) => !hasColumn(filter)), { clearFilters: clearFiltersHtml });
   const activeBar = renderActiveFilterBar(activeFilters ?? columnFilters, totalLabel);
   const filterFor = (column) => columnFilters.find((filter) => filter.column === column || filter.key === column);
     const headerCells = activeColumns.map((column, index) => {

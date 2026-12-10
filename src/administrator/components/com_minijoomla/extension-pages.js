@@ -28,6 +28,7 @@ import { renderAdminForm } from './render-form.js';
 import { SITE_CONFIG_FIELDS } from './field-schemas.js';
 import { plusIcon, saveIcon, closeIcon, checkIcon, banIcon, trashIcon, moduleIcon, pluginIcon, configIcon, desktopIcon } from './icons.js';
 import { bindColumnFilters, columnsForDomain, parseMulti } from './column-filter.js';
+import { rememberListFilters, recallListFilters } from './list-memory.js';
 
 const PAGE_SIZE = 20;
 
@@ -189,6 +190,23 @@ export function pagination({ page, pageCount }, href) {
  * `columnKeys` são as chaves canônicas com coluna (ver `columnsForDomain`);
  * sem ele o comportamento antigo é preservado integralmente.
  */
+/*
+ * Botão "Limpar filtros" (pedido 1, 09/12): remove de UMA VEZ tudo o que
+ * recorta a tabela — busca, filtros da barra e filtros de coluna — e apaga
+ * a memória da lista. `hasListFilters` decide o estado habilitado olhando
+ * a query EFETIVA da listagem (URL + memória já resolvidas), porque os
+ * filtros de coluna vivem na URL e não nos campos visíveis da barra.
+ * `limit` é controle de paginação (não recorta o conteúdo) e `page`
+ * pertence à listagem: nenhum dos dois conta como "filtro ativo".
+ */
+export function hasListFilters(params = {}) {
+  return Object.entries(params ?? {}).some(([key, value]) => key !== 'page' && key !== 'limit' && value !== undefined && value !== null && value !== '');
+}
+
+export function clearFiltersButton(hasActive = true) {
+  return `<button type="button" class="admin-btn admin-btn-ghost" data-ext-clear-filters${hasActive ? '' : ' disabled aria-disabled="true"'}>Limpar filtros</button>`;
+}
+
 export function filterBar(id, fields, label = 'Filtrar', { columnKeys = [] } = {}) {
   const hasColumn = (field) => columnKeys.includes(field.name);
   const control = (field) => field.type === 'search'
@@ -230,20 +248,32 @@ export function assignmentSummary(row = {}) {
 export function createExtensionPages({ adminService, documentRef, router, shell, isCurrent = () => true, syncEditors }) {
   const link = (path, params) => router.link(path, params);
   /*
-   * Link de VOLTA que preserva o recorte da listagem. As telas de edição
-   * levam a query nos próprios `location.params`; o "Cancelar" dos formulários
-   * precisa reenviá-la, senão sair sem salvar descarta os filtros por coluna,
-   * a busca, a ordenação e a página em que o usuário estava.
+   * Volta com o recorte EFETIVO da listagem (pedido 1, 09/12). A tela de
+   * edição herda a query da URL com que foi aberta — mas os PONTOS DE
+   * ENTRADA do formulário nem sempre a carregam: em 0.18.1 os links de
+   * edição da tabela, o "Novo" da barra e o Duplicar iam LIMPOS, então
+   * `listParams(location)` vinha vazio e `navigate(link('/moduleInstances', {}))`
+   * regravava a URL limpa — o que APAGA a memória em `effectiveListParams`
+   * (URL explícita sem parâmetros vence a memória). O fallback para
+   * `recallListFilters` restabelece o contrato de Artigos: voltar SEMPRE
+   * reencontra o recorte, tenha ele chegado pela URL ou pela memória.
    */
-  const backLink = (path, location) => link(path, listParams(location));
+  const effectiveBackParams = (path, location) => {
+    const fromUrl = listParams(location);
+    const meaningful = Object.fromEntries(Object.entries(fromUrl).filter(([, value]) => value !== undefined && value !== null && value !== ''));
+    return Object.keys(meaningful).length ? fromUrl : { ...fromUrl, ...recallListFilters(path) };
+  };
+  const backTo = (path, location) => link(path, effectiveBackParams(path, location));
   /*
    * `link` para os formulários de edição: as telas de edição usam o mesmo
    * `link` para fatos DIFERENTES — o "Cancelar" do rodapé (que deve voltar com
    * o recorte) e links internos do formulário (que apontam para a própria
    * edição e não devem carregar filtro de listagem). Somente o primeiro
-   * recebe a query; os demais continuam limpos.
+   * recebe a query; os demais continuam limpos. O recorte também resolve
+   * pela MEMÓRIA quando a URL chegou limpa (`effectiveBackParams`), cobrindo
+   * o "Novo" da barra e o Duplicar, que até 0.18.1 abriam a edição SEM query.
    */
-  const listLinkFor = (location, listPath) => (path, params) => (path === listPath ? link(path, { ...listParams(location), ...params }) : link(path, params));
+  const listLinkFor = (location, listPath) => (path, params) => (path === listPath ? link(path, { ...effectiveBackParams(listPath, location), ...params }) : link(path, params));
   const home = () => ({ label: 'Painel de controle', href: link('/') });
   const page = (activeKey, pageTitle, crumbs, bodyHtml, toolbarActionsHtml = '') => shell({ activeKey, pageTitle, breadcrumbItems: [home(), ...crumbs], bodyHtml, toolbarActionsHtml, link });
   const body = () => documentRef.body;
@@ -297,6 +327,22 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
               params[key] = value;
             }
       await navigate(link(location.path, params));
+    });
+  }
+
+  /*
+   * "Limpar filtros" (pedido 1): volta à lista SEM nenhum recorte e apaga a
+   * memória daquela lista. A navegação limpa JÁ apaga a memória por si
+   * (`effectiveListParams`: URL explícita sem parâmetros vence a memória),
+   * mas apagar aqui também torna o contrato independente do caminho de
+   * navegação — a próxima visita pela sidebar encontra a lista limpa.
+   */
+  function bindClearFilters(location) {
+    const button = body().querySelector?.('[data-ext-clear-filters]');
+    button?.addEventListener?.('click', () => {
+      if (!isCurrent() || button.disabled) return;
+      rememberListFilters(location.path, {});
+      navigate(link(location.path));
     });
   }
 
@@ -377,6 +423,22 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
    * literal quanto a lista multi-valor `~m:a,b`.
    */
   function columnFiltersFor(domain, rows, params = {}, match = null) {
+      /*
+       * Leitores de valor por domínio. A coluna `state` de módulos não existe
+       * no registro: o estado é DERIVADO de `enabled`/`trashed` por
+       * `moduleState` (a tabela desenha o ícone por ele). Ler `row.state`
+       * devolvia indefinido para toda linha, e o painel do filtro abria com a
+       * lista de valores VAZIA — só "(Selecionar tudo)" — sem Publicado nem
+       * Despublicado para escolher. Plugins desenham o estado pela MESMA
+       * regra (`enabled`), mantida aqui para o painel e a tabela nunca
+       * divergirem sobre o que a coluna exibe.
+       */
+      const readsValue = (entry, row) => {
+        if (entry.key === 'state' && (domain === 'modules' || domain === 'plugins')) {
+          return domain === 'modules' ? moduleState(row) : (row.enabled ? 'enabled' : 'disabled');
+        }
+        return row[entry.key];
+      };
     return columnsForDomain(domain).map((entry) => ({
       key: entry.key,
       column: entry.column,
@@ -393,7 +455,7 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
           ?? entry.aliases.map((alias) => params[alias]).find((value) => value !== undefined && value !== null && value !== '')
           ?? ''
         ),
-        options: uniqueValues(rows, (row) => row[entry.key], match ? {
+          options: uniqueValues(rows, (row) => readsValue(entry, row), match ? {
           base: rows,
                   /*
                    * `match` é o MESMO predicado da listagem (`moduleFiltered`,
@@ -497,9 +559,15 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
       const label = bar.querySelector?.('[data-ext-batch-count]');
       if (label) label.textContent = `${count} selecionado(s)`;
       const action = bar.querySelector?.('[name="batchAction"]')?.value ?? '';
-      // "Posição de destino" só se aplica à ação de mover.
-      const target = bar.querySelector?.('[data-ext-batch-target-field]');
-      if (target) target.hidden = action !== 'move';
+      // "Posição de destino" é um PAR label+select: é o `<label>` que vem
+      // primeiro na ordem do DOM, então `querySelector` alternava só ele —
+      // o rótulo aparecia e o `<select>` continuava escondido, ou seja, a
+      // ação de mover mostrava "Posição de destino" SEM a lista de posições.
+      // O fallback do `querySelector` cobre documentos mínimos que só
+      // expõem um nó marcado.
+      const targets = Array.from(bar.querySelectorAll?.('[data-ext-batch-target-field]') ?? []);
+      if (targets.length) for (const target of targets) target.hidden = action !== 'move';
+      else if (bar.querySelector?.('[data-ext-batch-target-field]')) bar.querySelector('[data-ext-batch-target-field]').hidden = action !== 'move';
     }
 
     function bindBatchBar() {
@@ -597,24 +665,26 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const paged = paginate(filtered, params.page);
     const snapshots = (await Promise.all(paged.pageRows.map((row) => adminService.moduleInstances.get(row.id)))).filter(Boolean);
     const etags = new Map(snapshots.map((row) => [String(row.id), row.etag]));
-    const filters = filterBar('admin-modules-filter', [
+    const filters = `${filterBar('admin-modules-filter', [
       { name: 'q', label: 'Buscar', type: 'search', value: params.q },
       { name: 'state', label: 'Estado', value: params.state, options: [['', '— Estado (exceto lixeira) —'], ['published', 'Publicados'], ['unpublished', 'Despublicados'], ['trashed', 'Na lixeira'], ['*', 'Todos']] },
       { name: 'position', label: 'Posição', value: params.position, options: [['', '— Posição —'], ...positions.all.map((position) => [position, position])] },
       { name: 'type', label: 'Tipo de módulo', value: params.type, options: [['', '— Tipo de módulo —'], ...catalog.map((type) => [type.key, type.title])] }
-    ]);
+    ])}${clearFiltersButton(hasListFilters(params))}`;
     const batch = `<div class="admin-batchbar" data-ext-batchbar role="region" aria-label="Ações em lote" hidden><span class="admin-batchbar-count" data-ext-batch-count aria-live="polite">0 selecionado(s)</span><form data-ext-batch><select name="batchAction" aria-label="Ação em lote">${options([['', '— Selecione —'], ...Object.entries(BATCH_LABELS)], '')}</select><label for="admin-batch-position" data-ext-batch-target-field hidden>Posição de destino</label><select id="admin-batch-position" name="batchPosition" data-ext-batch-target-field hidden>${options([['', '— Posição —'], ...positions.all.map((position) => [position, position])], '')}</select><button type="submit" class="admin-btn">Aplicar</button></form><button type="button" class="admin-btn admin-btn-ghost" data-ext-batch-clear>Limpar seleção</button></div>`;
     const table = renderModulesTable(snapshots, {
       link,
       types,
       positions,
       columnFormId: 'admin-moduleInstances',
-            columnFilters: columnFiltersFor('modules', rows, params, moduleFiltered)
+            columnFilters: columnFiltersFor('modules', rows, params, moduleFiltered),
+      returnParams: params
     });
-    const toolbar = `<a class="admin-btn admin-btn-success" href="${esc(link('/moduleInstances/select'))}">${plusIcon()}Novo</a><a class="admin-btn admin-btn-ghost" href="${esc(link('/templates/positions'))}">Pré-visualizar posições</a>`;
+    const toolbar = `<a class="admin-btn admin-btn-success" href="${esc(link('/moduleInstances/select', params))}">${plusIcon()}Novo</a><a class="admin-btn admin-btn-ghost" href="${esc(link('/templates/positions', params))}">Pré-visualizar posições</a>`;
     const html = page('moduleInstances', 'Módulos do site', [{ label: 'Módulos do site' }], `${renderModuleInstanceHelp(link)}${status}${filters}${batch}${table}${pagination(paged, (number) => link('/moduleInstances', { ...location.params, page: String(number) }))}`, toolbar);
     const bind = () => {
       bindFilter(location, ['q', 'state', 'position', 'type']);
+      bindClearFilters(location);
       bindColumnFilters({ location, link, navigate, scope: body(), domain: 'modules', filters: columnFiltersFor('modules', rows, params, moduleFiltered) });
       bindSelectAll();
       bindBatchBar();
@@ -622,7 +692,7 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
       const run = async (ids, action, extra) => runBatch((batchIds, batchAction, batchExtra) => adminService.moduleInstances.batch(batchIds.map((id) => ({ id: Number(id), etag: etags.get(String(id)) })), batchAction, batchExtra), ids, action, extra, location);
       bindActions({
         publish: (id) => run([id], 'publish'), unpublish: (id) => run([id], 'unpublish'), restore: (id) => run([id], 'restore'),
-        duplicate: async (id) => { const created = await adminService.moduleInstances.duplicate(Number(id)); await navigate(link(`/moduleInstances/${created.id}`)); }
+        duplicate: async (id) => { const created = await adminService.moduleInstances.duplicate(Number(id)); await navigate(link(`/moduleInstances/${created.id}`, params)); }
       });
       const form = body().querySelector?.('[data-ext-batch]');
       bindSubmit(form, async () => {
@@ -636,9 +706,16 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     return { html, bind };
   }
 
-  async function moduleTypeSelectPage() {
+  async function moduleTypeSelectPage(location) {
     const catalog = await adminService.moduleInstances.catalog();
-    return { html: page('moduleInstances', 'Selecionar um tipo de módulo', [{ label: 'Módulos do site', href: link('/moduleInstances') }, { label: 'Novo' }], `${renderModuleInstanceHelp(link)}${renderModuleTypeCatalog(catalog, { link })}`) };
+    /*
+     * A tela de seleção é o primeiro passo do "Novo": a query da listagem
+     * precisa ATRAVESSAR o catálogo até o formulário de criação, senão a
+     * volta do "Criar" perde o recorte — o mesmo contrato do "Novo" de
+     * Artigos, que já embute a query no próprio link (pedido 1).
+     */
+    const carry = listParams(location);
+    return { html: page('moduleInstances', 'Selecionar um tipo de módulo', [{ label: 'Módulos do site', href: backTo('/moduleInstances', location) }, { label: 'Novo' }], `${renderModuleInstanceHelp(link)}${renderModuleTypeCatalog(catalog, { link: (path, params2) => (params2 ? link(path, { ...carry, ...params2 }) : link(path, params2)) })}`) };
   }
 
   async function moduleEditPage(location, idSegment) {
@@ -647,10 +724,12 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
        * A tela de edição carrega a query da listagem (filtros por coluna,
        * busca, ordenação, página) em `location.params`. Salvar, cancelar ou
        * excluir precisa VOLTAR com esse estado, senão o usuário perde o
-       * recorte ao gravar e a lista reaparece inteira. `listParams` limpa o
-       * que é só de leitura, restando exatamente o que viaja de volta.
+       * recorte ao gravar e a lista reaparece inteira. `effectiveBackParams`
+       * cobre também a chegada SEM query (sidebar, link externo): o recorte
+       * volta pela MEMÓRIA da lista, como em Artigos — voltar limpo para uma
+       * lista filtrada apagava a memória, que é exatamente o defeito relatado.
        */
-      const backParams = listParams(location);
+      const backParams = effectiveBackParams('/moduleInstances', location);
     const record = isNew ? null : await adminService.moduleInstances.get(Number(idSegment));
     if (!isNew && !record) return null;
     const [catalog, positions, menu, categories] = await Promise.all([
@@ -672,12 +751,12 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const legacyPlan = legacyScope ? planLegacyModuleAssignment(values) : null;
     const form = renderModuleForm({ isNew, typeKey, type, catalog, values, positions, menu, categories, settings, paramValues, state, tokens, initialDates, legacyScope, legacyPlan, link: listLinkFor(location, '/moduleInstances') });
     const title = isNew ? 'Módulos: Novo' : `Módulos: Editar — ${values.title}`;
-    const html = page('moduleInstances', title, [{ label: 'Módulos do site', href: backLink('/moduleInstances', location) }, { label: isNew ? 'Novo' : String(values.title) }], status + form);
+    const html = page('moduleInstances', title, [{ label: 'Módulos do site', href: backTo('/moduleInstances', location) }, { label: isNew ? 'Novo' : String(values.title) }], status + form);
     const bind = () => {
       body().querySelector?.('[data-ext-type-select]')?.addEventListener?.('change', (event) => {
         if (!isCurrent()) return;
         const value = event?.target?.value ?? body().querySelector?.('[data-ext-type-select]')?.value;
-        navigate(link('/moduleInstances/new', value ? { type: value } : {}));
+        navigate(link('/moduleInstances/new', { ...backParams, type: value }));
       });
       const formElement = body().querySelector?.('[data-ext-form="module"]');
       if (legacyScope && legacyPlan.convertible) {
@@ -749,9 +828,9 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const positions = requested ? await adminService.moduleInstances.positions(requested) : catalog;
     const templates = (await adminService.templateStyles?.list?.())?.catalog ?? [{ key: positions.template, title: positions.template }];
     const modules = (await adminService.moduleInstances.list()).filter((row) => moduleState(row) !== 'trashed');
-    const filters = filterBar('admin-positions-filter', [{ name: 'template', label: 'Template', value: positions.template, options: templates.map((template) => [template.key, template.title]) }], 'Mostrar');
-    const html = page('templateStyles', `Posições do template: ${positions.template}`, [{ label: 'Estilos de template', href: link('/templates/styles') }, { label: 'Posições' }], `<p>Equivalente administrativo da visualização de posições (tp=1): mostra os módulos atribuídos a cada posição declarada pelo template.</p>${filters}${renderPositionsPreview(positions, modules, { link })}`);
-    return { html, bind: () => bindFilter(location, ['template']) };
+    const filters = `${filterBar('admin-positions-filter', [{ name: 'template', label: 'Template', value: positions.template, options: templates.map((template) => [template.key, template.title]) }], 'Mostrar')}${clearFiltersButton(hasListFilters(listParams(location)))}`;
+    const html = page('templateStyles', `Posições do template: ${positions.template}`, [{ label: 'Estilos de template', href: backTo('/templates/styles', location) }, { label: 'Posições' }], `<p>Equivalente administrativo da visualização de posições (tp=1): mostra os módulos atribuídos a cada posição declarada pelo template.</p>${filters}${renderPositionsPreview(positions, modules, { link })}`);
+    return { html, bind: () => { bindFilter(location, ['template']); bindClearFilters(location); } };
   }
 
   // ---------- Plugins (com_plugins) ----------
@@ -764,21 +843,23 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const paged = paginate(filtered, params.page);
     const snapshots = (await Promise.all(paged.pageRows.map((row) => (row.virtual ? row : adminService.plugins.get(row.id).then((fresh) => fresh && row.native ? { ...fresh, description: fresh.description || row.description } : fresh))))).filter(Boolean);
     const etags = new Map(snapshots.map((row) => [String(row.id), row.etag]));
-    const filters = filterBar('admin-plugins-filter', [
+    const filters = `${filterBar('admin-plugins-filter', [
       { name: 'q', label: 'Buscar', type: 'search', value: params.q },
       { name: 'group', label: 'Grupo', value: params.group, options: [['', '— Grupo —'], ...groups.map((group) => [group, group])] },
       { name: 'enabled', label: 'Estado', value: params.enabled, options: [['', '— Estado —'], ['true', 'Habilitados'], ['false', 'Desabilitados']] }
-    ]);
+    ])}${clearFiltersButton(hasListFilters(params))}`;
     const batch = `<div class="admin-batchbar" data-ext-batchbar role="region" aria-label="Ações em lote" hidden><span class="admin-batchbar-count" data-ext-batch-count aria-live="polite">0 selecionado(s)</span><button type="button" class="admin-btn admin-btn-success" data-ext-action="batch-enable">Habilitar selecionados</button><button type="button" class="admin-btn admin-btn-danger" data-ext-action="batch-disable">Desabilitar selecionados</button><button type="button" class="admin-btn admin-btn-ghost" data-ext-batch-clear>Limpar seleção</button></div>`;
     const table = renderPluginsTable(snapshots, {
       link,
       columnFormId: 'admin-plugins',
-            columnFilters: columnFiltersFor('plugins', rows, params, pluginFiltered)
+            columnFilters: columnFiltersFor('plugins', rows, params, pluginFiltered),
+      returnParams: params
     });
     const toolbar = `<a class="admin-btn admin-btn-ghost" href="${esc(link('/installer'))}">${plusIcon()}Instalar</a>`;
     const html = page('plugins', 'Plugins', [{ label: 'Plugins' }], `${status}${filters}${batch}${table}${pagination(paged, (number) => link('/plugins', { ...location.params, page: String(number) }))}`, toolbar);
     const bind = () => {
       bindFilter(location, ['q', 'group', 'enabled', 'state', 'title', 'key']);
+      bindClearFilters(location);
       bindColumnFilters({ location, link, navigate, scope: body(), domain: 'plugins', filters: columnFiltersFor('plugins', rows, params, pluginFiltered) });
       bindSelectAll();
       bindBatchBar();
@@ -800,10 +881,11 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const plugin = await adminService.plugins.get(Number(id));
     if (!plugin) return null;
       // Mesma razão de `moduleEditPage`: a gravação volta para a listagem com o
-      // recorte que o usuário tinha, não com a lista inteira.
-      const backParams = listParams(location);
+      // recorte que o usuário tinha, não com a lista inteira — e a CHEGADA sem
+      // query é coberta pela memória da lista (`effectiveBackParams`).
+      const backParams = effectiveBackParams('/plugins', location);
     const form = renderPluginForm(plugin, { link: listLinkFor(location, '/plugins') });
-    const html = page('plugins', `Plugins: ${plugin.title}`, [{ label: 'Plugins', href: backLink('/plugins', location) }, { label: String(plugin.title) }], status + form);
+    const html = page('plugins', `Plugins: ${plugin.title}`, [{ label: 'Plugins', href: backTo('/plugins', location) }, { label: String(plugin.title) }], status + form);
     const bind = () => {
       const formElement = body().querySelector?.('[data-ext-form="plugin"]');
       bindSubmit(formElement, async () => {
@@ -830,7 +912,7 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
         // valor cru — `matchesColumn` cobre as duas formas.
     const templateTitle = new Map(catalog.map((template) => [String(template.key), template.title]));
     const filtered = styleFiltered(styles, params);
-    const filters = filterBar('admin-styles-filter', [{ name: 'template', label: 'Template', value: params.template, options: [['', '— Template —'], ...catalog.map((template) => [template.key, template.title])] }]);
+    const filters = `${filterBar('admin-styles-filter', [{ name: 'template', label: 'Template', value: params.template, options: [['', '— Template —'], ...catalog.map((template) => [template.key, template.title])] }])}${clearFiltersButton(hasListFilters(params))}`;
     const toolbar = `<a class="admin-btn admin-btn-ghost" href="${esc(link('/templates'))}">Templates registrados</a>`;
         // Estilo e Template têm menus INDEPENDENTES, no mesmo padrão das
         // demais listas: cada um filtra só a sua coluna e os dois podem
@@ -845,15 +927,17 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const table = renderTemplateStylesTable(filtered, {
       link,
       columnFormId: 'admin-styles',
-          columnFilters
+          columnFilters,
+      returnParams: params
     });
     const html = page('templateStyles', 'Templates: Estilos (Site)', [{ label: 'Estilos de template' }], `${status}${filters}${table}`, toolbar);
     const bind = () => {
       bindFilter(location, ['template']);
+      bindClearFilters(location);
           bindColumnFilters({ location, link, navigate, scope: body(), domain: 'styles', filters: columnFilters });
       bindActions({
         default: async (id) => { await adminService.templateStyles.setDefault(id, { etag }); await reload(location); },
-        duplicate: async (id) => { const created = await adminService.templateStyles.duplicate(id, { etag }); await navigate(link(`/templates/styles/${encodeURIComponent(created)}`)); },
+        duplicate: async (id) => { const created = await adminService.templateStyles.duplicate(id, { etag }); await navigate(link(`/templates/styles/${encodeURIComponent(created)}`, params)); },
         remove: async (id) => { await adminService.templateStyles.remove(id, { etag }); await reload(location); }
       });
     };
@@ -863,10 +947,11 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
   async function styleEditPage(location, id) {
     const style = await adminService.templateStyles.get(id);
     if (!style) return null;
-      // Idem: o estilo salvo volta para a listagem filtrada, não para a lista crua.
-      const backParams = listParams(location);
+      // Idem: o estilo salvo volta para a listagem filtrada, não para a lista
+      // crua; sem query na chegada, o recorte vem da memória (`effectiveBackParams`).
+      const backParams = effectiveBackParams('/templates/styles', location);
     const form = renderTemplateStyleForm(style, { link: listLinkFor(location, '/templates/styles') });
-    const html = page('templateStyles', `Templates: Editar estilo — ${style.title}`, [{ label: 'Estilos de template', href: backLink('/templates/styles', location) }, { label: String(style.title) }], status + form);
+    const html = page('templateStyles', `Templates: Editar estilo — ${style.title}`, [{ label: 'Estilos de template', href: backTo('/templates/styles', location) }, { label: String(style.title) }], status + form);
     const bind = () => {
       const formElement = body().querySelector?.('[data-ext-form="style"]');
       bindSubmit(formElement, async () => {
@@ -936,15 +1021,16 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const filtered = rows.filter((row) => (!params.kind || row.kind === params.kind) && (!term || `${row.title} ${row.key}`.toLowerCase().includes(term)));
     const paged = paginate(filtered, params.page);
     const snapshots = new Map((await Promise.all(paged.pageRows.filter((row) => !row.core).map(async (row) => [row.uid, await adminService[row.domain]?.get?.(row.id)]))).filter(([, record]) => record?.etag));
-    const filters = filterBar('admin-installer-filter', [
+    const filters = `${filterBar('admin-installer-filter', [
       { name: 'q', label: 'Buscar', type: 'search', value: params.q },
       { name: 'kind', label: 'Tipo', value: params.kind, options: [['', '— Tipo —'], ...Object.entries(KIND_LABELS)] }
-    ]);
+    ])}${clearFiltersButton(hasListFilters(params))}`;
     const table = renderInstalledExtensionsTable(paged.pageRows, { snapshots });
     const install = renderInstallForm(link);
     const html = page('installer', 'Extensões: Gerenciar', [{ label: 'Extensões' }], `${status}${install}<h2 class="admin-section-title">Extensões instaladas</h2>${filters}${table}${pagination(paged, (number) => link('/installer', { ...params, page: String(number) }))}`);
     const bind = () => {
       bindFilter(location, ['q', 'kind']);
+      bindClearFilters(location);
       const formElement = body().querySelector?.('[data-ext-form="install"]');
       const manifest = () => formElement?.querySelector?.('[name="manifest"]')?.value ?? '';
       bindActions({
@@ -966,7 +1052,7 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
         try {
           const created = await adminService.installer.install(manifest());
           report(`Extensão "${created?.title ?? ''}" instalada (desabilitada).`);
-          await navigate(link('/installer'));
+          await navigate(link('/installer', params));
         } catch (error) { report(extensionErrorMessage(error, 'Não foi possível instalar a extensão.')); }
       });
     };
@@ -978,7 +1064,7 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     if (path === '/config') return configPage();
     const modules = adminService.moduleInstances?.catalog && adminService.moduleInstances?.batch;
     if (modules && path === '/moduleInstances') return moduleListPage(location);
-    if (modules && path === '/moduleInstances/select') return moduleTypeSelectPage();
+    if (modules && path === '/moduleInstances/select') return moduleTypeSelectPage(location);
     const moduleMatch = path.match(/^\/moduleInstances\/(new|\d+)$/);
     if (modules && moduleMatch) return moduleEditPage(location, moduleMatch[1]);
     if (modules && path === '/templates/positions') return positionsPage(location);

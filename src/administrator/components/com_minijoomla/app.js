@@ -47,6 +47,7 @@ import { loadSampleDataPage } from '../../modules/mod_sampledata/mod_sampledata.
 import { renderAdminForm, readAdminFormValues } from './render-form.js';
 import { renderArticleAdminForm } from '../com_content/tmpl/article/edit.js';
 import { renderAdminList, renderCategoryCounts, renderCategoryLegend } from './render-list.js';
+import { clearFiltersButton, hasListFilters } from './extension-pages.js';
 import { renderAdminShell } from '../../templates/atum/index.js';
 import { ADMIN_CAPABILITIES, managementFilters, filterManagementRows, renderCapabilities, renderManagementActions, renderNativeComponents } from './extension-management.js';
 import { BUILTIN_MODULE_KEYS } from '../../../libraries/minijoomla/application/extension-input.js';
@@ -465,6 +466,13 @@ function renderDomainListPage(domain, rows, link, { searchTerm, pageNumber, para
   const totalBase = searchTermLower
     ? managementRows.filter((row) => String(row[config.titleField] ?? '').toLocaleLowerCase().includes(searchTermLower)).length
     : managementRows.length;
+  /*
+   * "Limpar filtros" (pedido 1, 09/12): habilitado só quando há algum
+   * recorte ativo — busca, filtro da barra ou filtro de coluna. A query
+   * EFETIVA (`params`) já traz tudo o que a URL pediu; a memória não entra
+   * aqui porque uma lista com URL LIMPA não tem filtro ativo por definição.
+   */
+  const clearFiltersHtml = clearFiltersButton(hasListFilters(listState) || Boolean(searchTerm));
   const body = renderAdminList({
     domain, now,
     rows: domain === 'extensions' ? pageRows.map((row) => ({ ...row, etag: row.etag, type: extensionTypeLabel(row.type) })) : pageRows,
@@ -473,6 +481,7 @@ function renderDomainListPage(domain, rows, link, { searchTerm, pageNumber, para
     editHref: (id) => link(`/${domain}/${id}`, listState),
     searchValue: searchTerm, searchHref: link(`/${domain}`, listState),
     searchFilters: filters,
+    clearFiltersHtml,
     activeFilters,
     total: filteredRows.length, totalBase,
     totalLabel: `${filteredRows.length} de ${totalBase} ${domain === 'articles' ? 'artigos' : 'itens'}`,
@@ -842,6 +851,21 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
   }
 
   /*
+   * "Limpar filtros" nas listagens de domínio puro (pedido 1, 09/12): volta
+   * à lista sem NENHUM recorte e apaga a memória. A navegação limpa já
+   * esvazia a memória em `effectiveListParams`; o `rememberListFilters`
+   * aqui deixa o contrato explícito e independente do caminho navegado.
+   */
+  function bindListClearFilters(location, navigationId) {
+    const button = documentRef.body.querySelector?.('[data-ext-clear-filters]');
+    button?.addEventListener?.('click', () => {
+      if (navigationId !== latestNavigation || button.disabled) return;
+      rememberListFilters(location.path, {});
+      router.navigate(router.link(location.path));
+    });
+  }
+
+  /*
    * Botão "hambúrguer" (só visível em telas estreitas, via media query em
    * admin.css) que abre/fecha a sidebar — equivalente ao
    * `.toggler-burger` real do template Atum do Joomla. Precisa ser
@@ -1048,6 +1072,7 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
     bindTabHandlers();
     if (bind) { await bindRichTextEditors(navigationId); if (navigationId === latestNavigation) bind(); return; }
     bindListSearch(location, navigationId);
+    bindListClearFilters(location, navigationId);
     bindManagementHandlers(management, location, navigationId);
     await bindRichTextEditors(navigationId);
     if (navigationId !== latestNavigation) return;

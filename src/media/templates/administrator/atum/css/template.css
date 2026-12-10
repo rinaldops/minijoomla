@@ -112,6 +112,9 @@ body{margin:0;background:var(--atum-bg-light)}
 .admin-searchbar label{font-size:.85rem;color:var(--atum-gray-700)}
 .admin-searchbar input[type="search"]{flex:1 1 16rem;min-width:0;max-width:100%;min-height:2.45rem;border:1px solid var(--atum-control-border);border-radius:var(--atum-radius);padding:.4rem .6rem;font:inherit;background:#fff;color:var(--atum-gray-700)}
 .admin-searchbar select{min-width:0;min-height:2.45rem;border:1px solid var(--atum-control-border);border-radius:var(--atum-radius);padding:.4rem;font:inherit;background:#fff;color:var(--atum-gray-700)}
+.admin-searchbar [data-ext-clear-filters]{flex:0 0 auto}
+/* Botao Limpar filtros (pedido 1, 09/12):Alinhado a barra de filtros quando emenda fora do flex inicial */
+.admin-searchbar ~ [data-ext-clear-filters]:not(.admin-searchbar [data-ext-clear-filters]){display:inline-flex;margin:.25rem 0 .5rem}
 
 /* ---------- Tabela de listagem (estilo real .table/thead do Atum: cabeçalho claro, link azul, hover sutil) ---------- */
 .admin-list{width:100%;border-collapse:collapse;margin:0;background:#fff;box-shadow:var(--atum-shadow)}
