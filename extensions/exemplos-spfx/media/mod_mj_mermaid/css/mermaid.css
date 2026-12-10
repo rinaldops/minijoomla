@@ -28,13 +28,62 @@
   overflow-wrap: break-word;
 }
 
+/* Contêiner do desenho: largura em % (inline no HTML), centralizado. */
 .mod-mj-mermaid__target {
+  margin-left: auto;
+  margin-right: auto;
   padding: 0.5rem 0;
+  position: relative;
+  overflow: hidden;
 }
 
 .mod-mj-mermaid__target svg {
   max-width: 100%;
   height: auto;
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Com zoom: arraste disponível; sem zoom, o mouse segue normal. */
+.mod-mj-mermaid__target--zoomed {
+  cursor: grab;
+}
+
+.mod-mj-mermaid__target--zoomed:active {
+  cursor: grabbing;
+}
+
+/* Barra de zoom: revelada pelo bind só depois que o desenho existe. */
+.mod-mj-mermaid__zoom {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem;
+}
+
+/* O [hidden] precisa vencer o display:flex acima (a regra do UA perde na
+ * cascata para regras de autor — mesmo padrão do hero.css). */
+.mod-mj-mermaid__zoom[hidden] {
+  display: none;
+}
+
+.mod-mj-mermaid__zoom-btn {
+  font-family: var(--mj-font, inherit);
+  font-size: 0.95rem;
+  line-height: 1;
+  min-width: 2.2rem;
+  min-height: 2.2rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--mj-line, #d9dee5);
+  background-color: var(--mj-surface, #ffffff);
+  color: var(--mj-ink, #1f2933);
+  cursor: pointer;
+}
+
+.mod-mj-mermaid__zoom-btn:hover,
+.mod-mj-mermaid__zoom-btn:focus-visible {
+  border-color: var(--mj-accent, #0b6e4f);
+  color: var(--mj-accent, #0b6e4f);
 }
 
 .mod-mj-mermaid__error {

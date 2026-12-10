@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <extension type="module" client="site" method="upgrade">
   <name>Notícias globais</name>
-  <description>Exibe notícias recebidas de um endereço https no formato JSON newsapi (por exemplo um proxy corporativo), com filtros opcionais por texto, categoria, país, idioma e fontes.</description>
+  <description>Exibe notícias de um endereço https (JSON newsapi ou RSS 2.0) ou de um arquivo do próprio site gravado por um fluxo do Power Automate, com filtros opcionais por texto, categoria, país, idioma e fontes.</description>
   <version>0.1.1</version>
   <files>
     <filename module="mod_mj_global_news">module.js</filename>
@@ -10,7 +10,7 @@
     <filename>css/global-news.css</filename>
   </media>
   <config><fields name="params"><fieldset name="basic">
-    <field name="endpoint" type="url" label="Endereço https que responde no formato JSON newsapi" default="" />
+    <field name="endpoint" type="url" label="Endereço https (JSON newsapi ou RSS 2.0) ou caminho do próprio site (/site/…)" default="" />
     <field name="title" type="text" label="Título" default="" />
     <field name="viewOption" type="list" label="Visualização" default="list">
       <option value="list">Lista</option>
@@ -107,5 +107,7 @@
     <field name="sources" type="text" label="Fontes (ids newsapi separados por vírgula, até 20)" default="" />
     <field name="domains" type="text" label="Domínios (separados por vírgula)" default="" />
     <field name="excludeDomains" type="text" label="Domínios excluídos (separados por vírgula)" default="" />
+    <field name="sourceName" type="text" label="Nome da fonte (vazio usa o título do canal RSS)" default="" />
+    <field name="adminMessage" type="text" label="Mensagem quando a fonte responde com conteúdo inválido (vazio oculta)" default="" />
   </fieldset></fields></config>
 </extension>

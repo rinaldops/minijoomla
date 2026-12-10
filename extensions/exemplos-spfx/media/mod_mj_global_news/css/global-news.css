@@ -96,6 +96,14 @@
   margin: 0;
 }
 
+.mod-mj-global-news__admin {
+  font-size: 0.9rem;
+  color: var(--mj-muted, #5f6b7a);
+  margin: 0;
+  border-left: 3px solid var(--mj-accent, #0b6e4f);
+  padding-left: 0.6rem;
+}
+
 @media (max-width: 600px) {
   .mod-mj-global-news__item {
     flex-direction: column;

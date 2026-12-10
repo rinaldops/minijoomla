@@ -1,9 +1,13 @@
 /*
- * mod_mj_global_news — notícias de um endereço https configurável no formato
- * JSON da newsapi (por exemplo um proxy corporativo). Porta do exemplo SPFx
- * `react-global-news-sp2019`, SEM chave de API (decisão do usuário): o
- * endereço configurado já é o endpoint; filtros preenchidos viram parâmetros
- * de query. A raiz nasce oculta e só aparece quando há itens montados.
+ * mod_mj_global_news — notícias de um endereço configurável: JSON no formato
+ * newsapi (por exemplo o arquivo gravado por um fluxo do Power Automate) ou
+ * RSS 2.0 em XML de provedores que liberem CORS. Porta do exemplo SPFx
+ * `react-global-news-sp2019`, SEM chave de API (decisão do usuário): nunca há
+ * parâmetro de chave/token. O endpoint aceita URL https ou caminho
+ * server-relative do próprio site (lido com credenciais da mesma origem).
+ * A raiz nasce oculta e só aparece quando há itens montados; falha ⇒ a
+ * seção continua oculta (a mensagem de administrador aparece no lugar da
+ * lista quando a fonte responde com conteúdo inválido).
  */
 
 function escapeHtml(value = '') {
@@ -62,15 +66,110 @@ function normalizeDomains(value) {
 }
 
 /*
- * Monta o endereço final: endpoint https + filtros preenchidos como parâmetros
- * de query (URLSearchParams). Retorna '' quando o endpoint não é https válido.
+ * Normaliza o endpoint: URL https (como hoje) OU caminho server-relative do
+ * próprio site (começa com "/", dentro do webUrl do site, sem "..", sem "//",
+ * sem esquema). Devolve { kind: 'https' | 'site', url } ou null. Os filtros
+ * newsapi (país, categoria, idioma, domínios…) só se aplicam ao kind https.
+ *
+ * Caminho do site: a validação e o `fetch` usam o MESMO caminho canônico,
+ * nunca a string crua — o parser de URL do navegador trata `.%2e`, `%2e.` e
+ * `%2e%2e` como segmento ".." ao resolver, o que sairia do site com as
+ * credenciais da mesma origem. O caminho bruto é decodificado em camadas até
+ * estabilizar (cobre dupla codificação, ex.: `%252e`); recusa qualquer "%"
+ * que decodifique para ".", "/" ou "\", segmentos "."/ "..", "//", "\",
+ * caracteres de controle e esquema, em qualquer camada. O caminho canônico
+ * (`pathname` resolvido contra a origem da página) precisa ficar dentro de
+ * `webUrl + '/'`, e é ele que o `fetch` recebe.
+ */
+const PERCENT_PATH_TRIPLET = /%2e|%2f|%5c/i;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+
+/* Percorre o valor bruto em camadas de decodificação até estabilizar
+ * (máx. 6); null quando um percent-encoding é inválido ou não estabiliza. */
+function decodeLayers(value) {
+  const layers = [String(value)];
+  let current = String(value);
+  for (let round = 0; round < 6; round += 1) {
+    let next;
+    try { next = decodeURIComponent(current); } catch { return null; }
+    if (next === current) return layers;
+    layers.push(next);
+    current = next;
+  }
+  return null;
+}
+
+function hasDotSegment(pathname) {
+  return pathname.split('/').some((segment) => segment === '.' || segment === '..');
+}
+
+/* Recusa, em qualquer camada, as formas de travessia exigidas pela ordem. */
+function layerIsSafe(layers) {
+  return layers.every((layer) => !PERCENT_PATH_TRIPLET.test(layer)
+    && !layer.includes('\\')
+    && !layer.includes('//')
+    && !CONTROL_CHARS.test(layer)
+    && !hasDotSegment(layer));
+}
+
+/*
+ * Caminho server-relative ⇒ pathname canônico (a forma exata que o fetch do
+ * navegador pediria, já com travessias simples colapsadas pelo parser de
+ * URL). `origin` permite testar fora do navegador; na página é a própria
+ * origem (`location.origin`), e um caminho "//outro-host/…" muda a origem
+ * resolvida e é recusado. Retorna '' quando o pedido sairia do site.
+ */
+export function canonicalSitePath(path, origin = 'https://site.invalid') {
+  const raw = String(path ?? '');
+  if (!raw.startsWith('/') || raw.includes('?') || raw.includes('#') || raw.includes('\\') || CONTROL_CHARS.test(raw)) return '';
+  const layers = decodeLayers(raw);
+  if (!layers || !layerIsSafe(layers)) return '';
+  try {
+    const pageOrigin = new URL(String(origin));
+    const resolved = new URL(raw, String(origin));
+    /* "//outro-host/…" (protocol-relative) muda a origem resolvida ⇒ fora.
+     * Fora disso, o scheme vem da própria origem da página — o pedido é
+     * sempre da mesma origem; o caminho é que decide o resto. */
+    if (resolved.origin !== pageOrigin.origin) return '';
+    const pathname = resolved.pathname;
+    if (pathname.includes('\\') || pathname.includes('//') || CONTROL_CHARS.test(pathname) || hasDotSegment(pathname)) return '';
+    return pathname;
+  } catch {
+    return '';
+  }
+}
+
+export function normalizeEndpoint(endpoint, webUrl = '/') {
+  const raw = String(endpoint ?? '').trim();
+  if (!raw) return null;
+  if (/^https:\/\//i.test(raw)) {
+    let parsed;
+    try { parsed = new URL(raw); } catch { return null; }
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return null;
+    return { kind: 'https', url: parsed.toString() };
+  }
+  if (!raw.startsWith('/')) return null;
+  const pageOrigin = typeof globalThis.location === 'object' && globalThis.location !== null && typeof globalThis.location.origin === 'string' && globalThis.location.origin ? globalThis.location.origin : 'https://site.invalid';
+  const pathname = canonicalSitePath(raw, pageOrigin);
+  if (!pathname) return null;
+  const web = String(webUrl ?? '/').replace(/\/+$/, '');
+  if (web) {
+    const prefix = web.toLowerCase();
+    if (pathname.length < prefix.length || pathname.slice(0, prefix.length + 1).toLowerCase() !== `${prefix}/`) return null;
+  }
+  return { kind: 'site', url: pathname };
+}
+
+/*
+ * Monta o endereço final (somente endpoint https): endpoint + filtros
+ * preenchidos como parâmetros de query (URLSearchParams). Retorna '' quando
+ * o endpoint não é https válido (caminho do site não recebe filtros).
  */
 export function buildNewsUrl(settings = {}) {
-  const base = String(settings.endpoint ?? '').trim();
-  if (!base || !/^https:\/\//i.test(base)) return '';
+  const normalized = normalizeEndpoint(settings.endpoint, settings.webUrl);
+  if (!normalized || normalized.kind !== 'https') return '';
   let url;
-  try { url = new URL(base); } catch { return ''; }
-  if (url.protocol !== 'https:' || url.username || url.password) return '';
+  try { url = new URL(normalized.url); } catch { return ''; }
   const params = url.searchParams;
   const query = String(settings.query ?? '').trim();
   const queryTitleOnly = boolSetting(settings, 'queryTitleOnly');
@@ -91,6 +190,26 @@ export function buildNewsUrl(settings = {}) {
   return url.toString();
 }
 
+/* HTML do RSS na descrição ⇒ só texto (sem HTML cru). */
+export function stripTags(html) {
+  const text = String(html ?? '')
+    .replace(/<script[\s\S]*?<\/script\s*>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style\s*>/gi, ' ')
+    .replace(/<\/?[a-z][^>]*>/gi, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&#(\d+);/g, (_, code) => {
+      const codePoint = Number.parseInt(code, 10);
+      return codePoint > 0 && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : ' ';
+    })
+    .replace(/&[a-z]+;/gi, ' ');
+  return text.replace(/\s+/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim();
+}
+
 /* Item de notícia normalizado: imagem só https; campos como texto puro. */
 export function normalizeArticle(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -99,8 +218,8 @@ export function normalizeArticle(raw) {
   const image = /^https:\/\//i.test(String(raw.urlToImage ?? '').trim()) ? String(raw.urlToImage).trim() : '';
   const source = raw.source && typeof raw.source === 'object' ? String(raw.source.name ?? '').trim() : '';
   return {
-    title: String(raw.title ?? '').trim(),
-    description: String(raw.description ?? '').trim(),
+    title: stripTags(raw.title),
+    description: stripTags(raw.description),
     url: safeLink,
     image,
     source: source || String(raw.author ?? '').trim() || '—',
@@ -129,6 +248,61 @@ export function parseNewsResponse(payload) {
     .filter((article) => article && article.title && article.url !== '#');
 }
 
+/*
+ * RSS 2.0 (documento DOM já parseado) ⇒ itens no mesmo formato interno do
+ * JSON newsapi. Recusa `parsererror` (devolve []). Lê `channel > item`:
+ * title, link, pubDate, description (HTML ⇒ só texto), source e imagem de
+ * enclosure[url] ou media:content[url] (somente https). `fallbackSource` é o
+ * sourceName do painel; vazio usa `channel > title`.
+ */
+export function parseRssDocument(doc, { fallbackSource = '' } = {}) {
+  if (!doc || typeof doc.querySelector !== 'function') return [];
+  if (doc.querySelector('parsererror')) return [];
+  const channel = doc.querySelector('channel');
+  if (!channel) return [];
+  const channelTitle = stripTags(channel.querySelector('title')?.textContent ?? '');
+  const defaultSource = String(fallbackSource ?? '').trim() || channelTitle || '—';
+  return [...doc.querySelectorAll('item')]
+    .map((item) => {
+      const text = (selector) => stripTags(item.querySelector(selector)?.textContent ?? '');
+      const sourceText = String(item.querySelector('source')?.textContent ?? '').trim();
+      const enclosureUrl = String(item.querySelector('enclosure')?.getAttribute?.('url') ?? '').trim();
+      const mediaContent = [...item.querySelectorAll('*')].find((child) => (child.nodeName ?? '').toLowerCase() === 'media:content');
+      const mediaUrl = String(mediaContent?.getAttribute?.('url') ?? '').trim();
+      const image = /^https:\/\//i.test(mediaUrl) ? mediaUrl : (/^https:\/\//i.test(enclosureUrl) ? enclosureUrl : '');
+      return normalizeArticle({
+        title: text('title'),
+        description: text('description'),
+        url: String(item.querySelector('link')?.textContent ?? '').trim(),
+        urlToImage: image,
+        source: { name: sourceText || defaultSource },
+        publishedAt: String(item.querySelector('pubDate')?.textContent ?? '').trim()
+      });
+    })
+    .filter((article) => article && article.title && article.url !== '#')
+    /* RSS: links só https (http: e afins são descartados). */
+    .filter((article) => /^https:\/\//i.test(article.url));
+}
+
+/*
+ * Detecta o formato da resposta e devolve { kind: 'json' | 'xml', articles }
+ * ou null quando nada útil. XML: content-type com xml ou texto começando com
+ * "<" ⇒ DOMParser('text/xml'); JSON: o resto, quando parseia como objeto.
+ */
+export function parseFeedPayload({ text = '', contentType = '', parser = null, fallbackSource = '' }) {
+  const type = String(contentType ?? '').toLowerCase();
+  const leading = String(text ?? '').replace(/^\uFEFF/, '').trimStart();
+  const wantsXml = type.includes('xml') || leading.startsWith('<');
+  if (wantsXml) {
+    if (!parser || typeof parser.parseFromString !== 'function') return null;
+    const doc = parser.parseFromString(String(text), 'text/xml');
+    return { kind: 'xml', doc, articles: parseRssDocument(doc, { fallbackSource }) };
+  }
+  let payload = null;
+  try { payload = JSON.parse(String(text)); } catch { return null; }
+  return { kind: 'json', payload, articles: parseNewsResponse(payload) };
+}
+
 /* Item HTML (lista ou cartão): link em nova aba com rel, imagem só https. */
 function renderNewsItem(article, { tiles }) {
   const href = article.url;
@@ -143,40 +317,68 @@ function renderNewsItem(article, { tiles }) {
 }
 
 /*
- * Render: raiz hidden com data-news-url (endereço já montado) e o `bind`
- * busca, monta os itens e só então mostra a raiz. Sem endpoint https ⇒ ''.
+ * Render: raiz hidden com o destino (data-news-url), a forma de leitura
+ * (data-news-kind: https ⇒ com filtros; site ⇒ caminho inalterado) e o nome
+ * da fonte (data-news-source). O caminho do próprio site é gravado na forma
+ * CANÔNICA validada (a mesma que o `fetch` recebe, nunca a string original).
+ * Sem endpoint válido ⇒ ''. A mensagem de administrador, quando configurada,
+ * é revelada pelo `bind` se a fonte responder com conteúdo inválido.
  */
 export function renderGlobalNews(context = {}) {
   const settings = context.settings ?? {};
-  const url = buildNewsUrl(settings);
-  if (!url) return '';
-  const title = String(settings.title ?? '').trim();
+  const normalized = normalizeEndpoint(settings.endpoint, settings.webUrl ?? context.webUrl ?? '/');
+  if (!normalized) return '';
   const tiles = String(settings.viewOption ?? 'list') === 'tiles';
+  const title = String(settings.title ?? '').trim();
+  const adminMessage = String(settings.adminMessage ?? '').trim();
+  const sourceName = String(settings.sourceName ?? '').trim();
+  const fetchUrl = normalized.kind === 'site' ? normalized.url : buildNewsUrl(settings);
   const heading = title ? `<h2 class="mod-mj-global-news__heading">${escapeHtml(title)}</h2>` : '';
-  return `<section class="mod-mj-global-news${tiles ? ' mod-mj-global-news--tiles' : ''}" data-mj-module="mod_mj_global_news" data-news-url="${escapeHtml(url)}" hidden>${heading}<div class="mod-mj-global-news__list" data-news-list aria-live="polite"></div></section>`;
+  return `<section class="mod-mj-global-news${tiles ? ' mod-mj-global-news--tiles' : ''}" data-mj-module="mod_mj_global_news" data-news-url="${escapeHtml(fetchUrl)}" data-news-kind="${normalized.kind}"${sourceName ? ` data-news-source="${escapeHtml(sourceName)}"` : ''} hidden>${heading}<div class="mod-mj-global-news__list" data-news-list aria-live="polite"></div>${adminMessage ? `<p class="mod-mj-global-news__admin" data-news-admin hidden>${escapeHtml(adminMessage)}</p>` : ''}</section>`;
 }
 
-/* Bind: busca (10 s de tempo-limite, sem credenciais), monta itens, revela a raiz. */
-export function bindGlobalNews(root, context = {}) {
+/* Bind: busca (credenciais conforme a origem; site ⇒ same-origin), detecta
+ * o formato pela resposta (JSON newsapi ou RSS 2.0 em XML), monta os itens
+ * e só então revela a raiz. Conteúdo inválido (ex.: parsererror do XML) ⇒
+ * mensagem de administrador revelada, se configurada; falha de rede/HTTP ⇒
+ * raiz permanece oculta sem mensagem. */
+export function bindGlobalNews(root, context = {}, { fetchImpl = null, parser = null, timeoutMs = 10000 } = {}) {
   const instances = root?.querySelectorAll ? [...root.querySelectorAll('[data-mj-module="mod_mj_global_news"]')] : [];
+  const domParser = parser ?? (typeof globalThis.DOMParser === 'function' ? new globalThis.DOMParser() : null);
+  const doFetch = fetchImpl ? (url, options) => fetchImpl(url, options) : (globalThis.fetch ? globalThis.fetch(url, options) : Promise.reject(new Error('no-fetch')));
   const controllers = instances.map((instance) => {
     const url = instance.getAttribute('data-news-url') ?? '';
+    const kind = instance.getAttribute('data-news-kind') ?? 'https';
+    const fallbackSource = instance.getAttribute('data-news-source') ?? '';
     const list = instance.querySelector('[data-news-list]');
+    const admin = instance.querySelector('[data-news-admin]');
     const viewTiles = instance.classList.contains('mod-mj-global-news--tiles');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     const populate = (articles) => {
       if (!list || !articles.length) return;
       list.innerHTML = articles.map((article) => renderNewsItem(article, { tiles: viewTiles })).join('');
       instance.removeAttribute('hidden');
     };
-    fetch(url, { credentials: 'omit', signal: controller.signal, headers: { Accept: 'application/json' } })
+    const showAdminMessage = () => {
+      if (admin) admin.removeAttribute('hidden');
+    };
+    Promise.resolve()
+      .then(() => doFetch(url, {
+        credentials: kind === 'site' ? 'same-origin' : 'omit',
+        signal: controller.signal,
+        headers: { Accept: 'application/json, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5' }
+      }))
       .then((response) => {
-        if (!response.ok) throw new Error('http');
-        return response.json();
+        if (!response || !response.ok) throw new Error('http');
+        return Promise.all([response.text(), Promise.resolve(response.headers?.get?.('content-type') ?? '')]);
       })
-      .then((payload) => populate(parseNewsResponse(payload)))
-      .catch(() => { /* raiz permanece oculta */ })
+      .then(([text, contentType]) => {
+        const parsed = parseFeedPayload({ text, contentType, parser: domParser, fallbackSource });
+        if (!parsed || !parsed.articles.length) { showAdminMessage(); return; }
+        populate(parsed.articles);
+      })
+      .catch(() => { /* falha silenciosa: raiz permanece oculta */ })
       .finally(() => clearTimeout(timer));
     return () => { clearTimeout(timer); controller.abort(); };
   });
@@ -197,21 +399,25 @@ export default {
     language: 'all',
     sources: '',
     domains: '',
-    excludeDomains: ''
+    excludeDomains: '',
+    sourceName: '',
+    adminMessage: ''
   },
   settingsSchema: [
-    { name: 'endpoint', type: 'url', label: 'Endereço https que responde no formato JSON newsapi' },
+    { name: 'endpoint', type: 'url', label: 'Endereço https (JSON newsapi ou RSS 2.0) ou caminho do próprio site (/site/…)' },
     { name: 'title', type: 'text', label: 'Título' },
     { name: 'viewOption', type: 'list', label: 'Visualização' },
     { name: 'pagesize', type: 'number', label: 'Quantidade de artigos (3 a 100)' },
-    { name: 'query', type: 'text', label: 'Palavra-chave ou frase de busca' },
+    { name: 'query', type: 'text', label: 'Palavra-chave ou frase de busca (somente JSON newsapi)' },
     { name: 'queryTitleOnly', type: 'radio', label: 'Buscar somente no título do artigo' },
-    { name: 'category', type: 'list', label: 'Categoria' },
-    { name: 'country', type: 'list', label: 'País' },
-    { name: 'language', type: 'list', label: 'Idioma' },
-    { name: 'sources', type: 'text', label: 'Fontes (ids newsapi separados por vírgula, até 20)' },
-    { name: 'domains', type: 'text', label: 'Domínios (separados por vírgula)' },
-    { name: 'excludeDomains', type: 'text', label: 'Domínios excluídos (separados por vírgula)' }
+    { name: 'category', type: 'list', label: 'Categoria (somente JSON newsapi)' },
+    { name: 'country', type: 'list', label: 'País (somente JSON newsapi)' },
+    { name: 'language', type: 'list', label: 'Idioma (somente JSON newsapi)' },
+    { name: 'sources', type: 'text', label: 'Fontes (ids newsapi separados por vírgula, até 20; somente JSON newsapi)' },
+    { name: 'domains', type: 'text', label: 'Domínios (separados por vírgula; somente JSON newsapi)' },
+    { name: 'excludeDomains', type: 'text', label: 'Domínios excluídos (separados por vírgula; somente JSON newsapi)' },
+    { name: 'sourceName', type: 'text', label: 'Nome da fonte (vazio usa o título do canal RSS)' },
+    { name: 'adminMessage', type: 'text', label: 'Mensagem quando a fonte responde com conteúdo inválido (vazio oculta)' }
   ],
   render: renderGlobalNews,
   bind: bindGlobalNews

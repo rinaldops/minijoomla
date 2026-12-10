@@ -13,5 +13,9 @@
   <config><fields name="params"><fieldset name="basic">
     <field name="title" type="text" label="Título" default="" />
     <field name="mermaidText" type="textarea" label="Definição do diagrama Mermaid" default="" />
+    <field name="chartWidth" type="number" label="Largura do desenho, em porcentagem da largura do módulo (10 a 100)" min="10" max="100" default="100" />
+    <field name="zoomControls" type="radio" label="Mostrar controles de zoom" default="1">
+      <option value="1">Sim</option><option value="0">Não</option>
+    </field>
   </fieldset></fields></config>
 </extension>
