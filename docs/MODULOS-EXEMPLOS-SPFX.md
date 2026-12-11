@@ -437,10 +437,9 @@ raiz, quando ela tem filhos — ficam ocultos, mas a estrutura de categorias at�
 as folhas continua navegável. A contagem (`showCount`) passa a refletir apenas o
 que é exibido.
 
-**Cores dos botões (lote 4, 10/12).** As quatro cores (`type="color"`, vazio usa
-o padrão) pintam os **botões da hierarquia**: cabeçalhos de categoria
-(`__header`), links dos artigos (`__child-link`) e os toggles
-"Expandir tudo"/"Recolher tudo". Aplicação por instância: cada custom property
+**Cores dos botões (lote 4, 10/12; alcance corrigido na 0.3.2 por decisão do usuário em 11/12).** As quatro
+cores (`type="color"`, vazio usa o padrão) pintam **somente** os botões "Expandir tudo"/"Recolher tudo" (`__toggle`).
+Cabeçalhos de categoria, títulos e links dos artigos mantêm o visual original. Aplicação por instância: cada custom property
 vem inline na raiz (`style="--mod-toggle-…: …"`) **somente quando preenchida**;
 o CSS lê com `var(--mod-…, padrão)` e o padrão é o visual atual de cada
 elemento. Prioridade sobre o template: toda regra de botão é prefixada pela
