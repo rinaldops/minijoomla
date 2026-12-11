@@ -24,7 +24,17 @@ export const BUILTIN_MODULE_TYPES = Object.freeze([
   { key: 'related-items', title: 'Itens relacionados', description: 'Artigos com tags ou palavras-chave em comum com o artigo atual.', params: [limit(5), { name: 'showDate', type: 'checkbox', label: 'Mostrar data', default: false }] },
   { key: 'footer', title: 'Rodapé', description: 'Copyright com ano e nome do site.', params: [{ name: 'siteName', type: 'text', label: 'Nome do site', default: '' }, { name: 'text', type: 'text', label: 'Texto adicional', default: '' }] },
   { key: 'articles', title: 'Artigos', description: 'Lista genérica de artigos por categoria e ordenação.', params: [limit(5), { name: 'category', type: 'text', label: 'Alias da categoria', default: '' }, { name: 'ordering', type: 'select', label: 'Ordenação', options: ['recent', 'oldest', 'title'], default: 'recent' }, { name: 'showDate', type: 'checkbox', label: 'Mostrar data', default: false }] },
-  { key: 'search', title: 'Busca', description: 'Formulário de busca do site.', params: [{ name: 'label', type: 'text', label: 'Rótulo do campo', default: 'Buscar' }, { name: 'buttonText', type: 'text', label: 'Texto do botão', default: 'Buscar' }] }
+  { key: 'search', title: 'Busca', description: 'Formulário de busca do site.', params: [{ name: 'label', type: 'text', label: 'Rótulo do campo', default: 'Buscar' }, { name: 'buttonText', type: 'text', label: 'Texto do botão', default: 'Buscar' }] },
+  // Linha de colunas (0.21.0): divide a posição em 2 a 4 colunas iguais; cada coluna vira uma posição
+  // com o nome escolhido. Contrato em ../modules/layout-row.js e docs/PLANO-LINHA-DE-COLUNAS.md.
+  { key: 'layout-row', title: 'Linha de colunas', description: 'Divide a largura da posição em 2 a 4 colunas iguais; cada coluna vira uma posição nova, com o nome escolhido, onde outros módulos podem ser publicados.', params: [
+    { name: 'columns', type: 'number', label: 'Número de colunas (2 a 4)', min: 2, max: 4, default: 3 },
+    { name: 'column1', type: 'text', label: 'Nome da coluna 1', default: '' },
+    { name: 'column2', type: 'text', label: 'Nome da coluna 2', default: '' },
+    { name: 'column3', type: 'text', label: 'Nome da coluna 3 (usado com 3 ou 4 colunas)', default: '' },
+    { name: 'column4', type: 'text', label: 'Nome da coluna 4 (usado com 4 colunas)', default: '' },
+    { name: 'gap', type: 'number', label: 'Espaço entre colunas (px)', min: 0, max: 80, default: 24 }
+  ] }
 ].map((type) => Object.freeze({ ...type, builtin: true, params: normalizeParamDefinitions(type.params) })));
 
 // Package names are independent of the persisted module keys (custom-html, etc.).

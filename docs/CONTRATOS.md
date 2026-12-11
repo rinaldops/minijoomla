@@ -502,6 +502,71 @@ extensões XML/JSON — porque são lidos do `settingsJson` avançado comum, e n
   invólucro é inserido — o posicionamento é opt-in por instância; sem ele,
   nada muda.
 
+## Linha de colunas e posições dinâmicas (0.21.0)
+
+Plano, decisões do usuário e justificativas: `docs/PLANO-LINHA-DE-COLUNAS.md`. Manual do painel:
+`docs/MANUAL-LINHA-DE-COLUNAS.md`. Contrato de código: `src/libraries/minijoomla/modules/layout-row.js` (funções puras,
+usadas pelo site e pelo painel).
+
+- **Tipo nativo `layout-row` ("Linha de colunas").** Parâmetros:
+  - `columns` (number, 2 a 4, padrão 3);
+  - `column1`..`column4` (text; valem só os N primeiros);
+  - `gap` (number, px, 0 a 80, padrão 24).
+
+  As opções avançadas comuns (margens, alinhamento, largura em %, classe) valem para a linha inteira. A linha nunca
+  desenha título.
+- **Nome de coluna.**
+  - Formato: `^[a-z][a-z0-9-]{1,39}$`.
+  - Não pode ser `sidebar`, `content`, `component`, `constructor`, `prototype` nem posição de template registrado.
+  - É único no site entre todas as linhas, em qualquer estado.
+  - O painel valida no salvar (`layoutRowSettingsProblems`) e responde com mensagem em português.
+- **Coluna ativa numa página.** É um nome válido de uma linha que:
+  - está publicada e atribuída à página (as mesmas regras de qualquer módulo);
+  - está numa posição conhecida do template;
+  - não está dentro de outra coluna;
+  - tem nome que não colide com posição conhecida.
+
+  Se duas linhas trouxerem o mesmo nome (só por gravação externa), a coluna fica com a primeira por `ordering` e
+  depois `id`.
+- **Posições dinâmicas no site** (`resolveModuleEntries`):
+  - cada coluna ativa vira uma posição da página;
+  - um módulo cuja posição é coluna de alguma linha existente, mas não ativa na página, **não aparece**;
+  - outras posições desconhecidas mantêm o comportamento anterior e caem na `sidebar`;
+  - a linha publicada numa coluna é ignorada, por proteção contra recursão.
+- **Desenho em duas passadas** (`index.js`):
+  1. as colunas ativas são desenhadas primeiro, em `renderedModules[nome]`, pelo mesmo laço dos demais módulos. Por
+     isso o CSS de extensão (`externalStyles.apply`) e o `bind` valem para módulos publicados só em colunas, sem nenhuma
+     mudança nos módulos;
+  2. a linha recebe `context.layoutRowCells` (`{ nome: html }`) e `context.layoutRowColumns` (`[nome|null]`) e monta
+     a grade.
+- **HTML emitido**, sem espaços entre as tags:
+  `<div class="mj-layout-row" data-mj-layout-row style="display:grid;grid-template-columns:repeat(N,minmax(0,1fr));column-gap:Gpx">`
+  seguido de uma célula `<div class="mj-layout-row__cell" data-mj-cell="nome">…</div>` por coluna.
+  - **Coluna vazia mantém o espaço** (decisão do usuário): a célula é emitida mesmo sem conteúdo.
+  - A célula sem dono, com nome inválido ou de outra linha, sai como `<div class="mj-layout-row__cell"></div>`.
+  - O estilo é inline e gerado só a partir de números validados. Nenhum template precisa de CSS novo, e
+    `minmax(0,1fr)` impede a grade de passar da largura da posição.
+- **Escopos híbridos.** Sem `layoutRowCells`, a linha devolve `''`. Nos escopos `header`/`footer` de `NossoTime.aspx`
+  e `SPFX.aspx`, ela não desenha nada (limite desta versão).
+- **`{loadposition nome}`.** Uma coluna ativa é uma posição como as outras: o plugin a mostra no artigo.
+- **Painel.**
+  - O seletor de posição lista as colunas das linhas fora da lixeira, no grupo "Linhas de colunas", com rótulo
+    `Linha "Título" — coluna i de N (nome)`.
+  - `validatePosition` e o lote "Mover" aceitam essas colunas, salvo para uma linha.
+  - Bloqueios contra órfãos:
+    - lixeira e exclusão de linha com módulos nas colunas;
+    - renomear ou remover coluna com módulos.
+  - Despublicar é permitido: a lista mostra "Coluna sem linha publicada".
+  - Duplicar uma linha gera nomes com sufixo `-2`, `-3`….
+  - **Leitura tolerante:** uma linha com `settingsJson` corrompido, o que só acontece por gravação externa, não
+    publica colunas. Ela não derruba o catálogo de posições, a lista, o formulário, a pré-visualização nem a gravação
+    em colunas de outras linhas (`layoutRowColumnsFromJson`), igual ao site. A gravação da própria linha continua
+    estrita.
+  - **Custo conhecido:** cada módulo movido em lote para uma coluna faz uma listagem das instâncias. É proporcional
+    ao tamanho da lista e aceito nesta versão.
+- **Rollback para a 0.20.1.** A 0.20.1 não conhece `layout-row`. Nela, os módulos das colunas cairiam na `sidebar`.
+  Antes de voltar, despublique as linhas e os módulos das colunas, ou mova-os.
+
 ## Plugins: captura, registro e persistência
 
 - `captureSaveOperation` captura handlers e parâmetros de `beforeSave` e `afterSave` antes da operação; lifecycle é serializado. Guarda síncrona é verificada antes de persistir; valor inválido ou Promise de guarda customizada é recusado. Observer recebe cópias e seu retorno não altera o snapshot; falha de observer/readback não mascara o resultado primário do save.

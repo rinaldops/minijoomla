@@ -15,6 +15,7 @@ import { planLegacyModuleAssignment } from '../../../libraries/minijoomla/applic
 import { PLUGIN_GROUPS } from '../../../libraries/minijoomla/application/extension-manifest.js';
 import { normalizeParamValues, parseJsonObject } from '../../../libraries/minijoomla/application/declared-params.js';
 import { readHomeShowComponent } from '../../../libraries/minijoomla/application/home-settings.js';
+import { layoutRowColumnsFromJson } from '../../../libraries/minijoomla/modules/layout-row.js';
 import { renderModulesTable } from '../com_modules/tmpl/modules/default.js';
 import { renderPositionsPreview } from '../com_modules/tmpl/positions/default.js';
 import { renderModuleTypeCatalog } from '../com_modules/tmpl/select/default.js';
@@ -672,10 +673,44 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
 
   // ---------- Módulos (com_modules) ----------
 
+  /*
+   * Linha de colunas (0.21.0): colunas de TODAS as linhas, inclusive na
+   * lixeira, com o estado de publicação da linha — a lista usa isto para
+   * sinalizar "Coluna sem linha publicada". As linhas do catálogo
+   * (`positions().columns`) cobrem as fora da lixeira; as da lixeira são
+   * lidas aqui das instâncias já carregadas.
+   */
+  const layoutRowInfo = (rows) => {
+    const labels = new Map();
+    const silent = new Set();
+    const labelOf = (row, name, index, count) => `Linha "${row?.title ?? ''}" — coluna ${index + 1} de ${count} (${name})`;
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (row.extensionKey !== 'layout-row') continue;
+      // Leitura tolerante: linha corrompida não derruba a lista dos módulos.
+      const columns = layoutRowColumnsFromJson(row.settingsJson);
+      const active = row.trashed !== true && row.enabled !== false;
+      columns.forEach((name, index) => {
+        labels.set(name, labelOf(row, name, index, columns.length));
+        if (!active) silent.add(name);
+      });
+    }
+    return { labels, silent };
+  };
+
   async function moduleListPage(location) {
     const params = listParams(location);
     const [rows, catalog, positions] = await Promise.all([adminService.moduleInstances.list(), adminService.moduleInstances.catalog(), adminService.moduleInstances.positions()]);
     const types = new Map(catalog.map((type) => [type.key, type]));
+    /*
+     * Rótulo da coluna no filtro e no lote: o mesmo do seletor de posição
+     * do formulário ("Linha 'Botões' — coluna 2 de 3 (cel-mid)"),
+     * preferindo o rótulo do catálogo do serviço e completando com as
+     * colunas de linhas na lixeira, que o catálogo omite.
+     */
+    const columnLabels = new Map((positions.columns ?? []).map((column) => [column.name, column.label]));
+    const info = layoutRowInfo(rows);
+    for (const [name, label] of info.labels) if (!columnLabels.has(name)) columnLabels.set(name, label);
+    const positionOptions = positions.all.map((position) => [position, columnLabels.get(position) ?? position]);
     const filtered = moduleFiltered(rows, params).sort((a, b) => String(a.position).localeCompare(String(b.position)) || (Number(a.ordering) || 0) - (Number(b.ordering) || 0) || Number(a.id) - Number(b.id));
     const paged = paginate(filtered, params.page);
     const snapshots = (await Promise.all(paged.pageRows.map((row) => adminService.moduleInstances.get(row.id)))).filter(Boolean);
@@ -683,17 +718,18 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const filters = `${filterBar('admin-modules-filter', [
       { name: 'q', label: 'Buscar', type: 'search', value: params.q },
       { name: 'state', label: 'Estado', value: params.state, options: [['', '— Estado (exceto lixeira) —'], ['published', 'Publicados'], ['unpublished', 'Despublicados'], ['trashed', 'Na lixeira'], ['*', 'Todos']] },
-      { name: 'position', label: 'Posição', value: params.position, options: [['', '— Posição —'], ...positions.all.map((position) => [position, position])] },
+      { name: 'position', label: 'Posição', value: params.position, options: [['', '— Posição —'], ...positionOptions] },
       { name: 'type', label: 'Tipo de módulo', value: params.type, options: [['', '— Tipo de módulo —'], ...catalog.map((type) => [type.key, type.title])] }
     ])}${clearFiltersButton(hasListFilters(params))}`;
-    const batch = `<div class="admin-batchbar" data-ext-batchbar role="region" aria-label="Ações em lote" hidden><span class="admin-batchbar-count" data-ext-batch-count aria-live="polite">0 selecionado(s)</span><form data-ext-batch><select name="batchAction" aria-label="Ação em lote">${options([['', '— Selecione —'], ...Object.entries(BATCH_LABELS)], '')}</select><label for="admin-batch-position" data-ext-batch-target-field hidden>Posição de destino</label><select id="admin-batch-position" name="batchPosition" data-ext-batch-target-field hidden>${options([['', '— Posição —'], ...positions.all.map((position) => [position, position])], '')}</select><button type="submit" class="admin-btn">Aplicar</button></form><button type="button" class="admin-btn admin-btn-ghost" data-ext-batch-clear>Limpar seleção</button></div>`;
+    const batch = `<div class="admin-batchbar" data-ext-batchbar role="region" aria-label="Ações em lote" hidden><span class="admin-batchbar-count" data-ext-batch-count aria-live="polite">0 selecionado(s)</span><form data-ext-batch><select name="batchAction" aria-label="Ação em lote">${options([['', '— Selecione —'], ...Object.entries(BATCH_LABELS)], '')}</select><label for="admin-batch-position" data-ext-batch-target-field hidden>Posição de destino</label><select id="admin-batch-position" name="batchPosition" data-ext-batch-target-field hidden>${options([['', '— Posição —'], ...positionOptions], '')}</select><button type="submit" class="admin-btn">Aplicar</button></form><button type="button" class="admin-btn admin-btn-ghost" data-ext-batch-clear>Limpar seleção</button></div>`;
     const table = renderModulesTable(snapshots, {
       link,
       types,
       positions,
       columnFormId: 'admin-moduleInstances',
             columnFilters: columnFiltersFor('modules', rows, params, moduleFiltered),
-      returnParams: params
+      returnParams: params,
+      silentColumns: info.silent
     });
     const toolbar = `<a class="admin-btn admin-btn-success" href="${esc(link('/moduleInstances/select', params))}">${plusIcon()}Novo</a><a class="admin-btn admin-btn-ghost" href="${esc(link('/templates/positions', params))}">Pré-visualizar posições</a>`;
     const html = page('moduleInstances', 'Módulos do site', [{ label: 'Módulos do site' }], `${renderModuleInstanceHelp(link)}${status}${filters}${batch}${table}${pagination(paged, (number) => link('/moduleInstances', { ...location.params, page: String(number) }))}`, toolbar);
@@ -844,8 +880,19 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const positions = requested ? await adminService.moduleInstances.positions(requested) : catalog;
     const templates = (await adminService.templateStyles?.list?.())?.catalog ?? [{ key: positions.template, title: positions.template }];
     const modules = (await adminService.moduleInstances.list()).filter((row) => moduleState(row) !== 'trashed');
+    /*
+     * Linhas de colunas da pré-visualização: só as fora da lixeira, que
+     * são as que publicam colunas; módulos das colunas seguem aparecendo
+     * com o seu estado (publicado/despublicado), como nas caixas.
+     */
+    const layoutRows = modules
+      .filter((row) => row.extensionKey === 'layout-row')
+      .map((row) => ({
+        row,
+        columns: layoutRowColumnsFromJson(row.settingsJson)
+      }));
     const filters = `${filterBar('admin-positions-filter', [{ name: 'template', label: 'Template', value: positions.template, options: templates.map((template) => [template.key, template.title]) }], 'Mostrar')}${clearFiltersButton(hasListFilters(listParams(location)))}`;
-    const html = page('templateStyles', `Posições do template: ${positions.template}`, [{ label: 'Estilos de template', href: backTo('/templates/styles', location) }, { label: 'Posições' }], `<p>Equivalente administrativo da visualização de posições (tp=1): mostra os módulos atribuídos a cada posição declarada pelo template.</p>${filters}${renderPositionsPreview(positions, modules, { link })}`);
+    const html = page('templateStyles', `Posições do template: ${positions.template}`, [{ label: 'Estilos de template', href: backTo('/templates/styles', location) }, { label: 'Posições' }], `<p>Equivalente administrativo da visualização de posições (tp=1): mostra os módulos atribuídos a cada posição declarada pelo template.</p>${filters}${renderPositionsPreview(positions, modules, { link, layoutRows })}`);
     return { html, bind: () => { bindFilter(location, ['template']); bindClearFilters(location); } };
   }
 

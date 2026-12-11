@@ -155,6 +155,10 @@ como pronto para produção):
 
 ## Gaps e pendências ativas
 
+O que ainda falta do Joomla, o que ficou fora por decisão do usuário (11/12/2026) e a ordem proposta estão em
+`docs/ROADMAP-PARIDADE-JOOMLA.md`. A Linha de colunas (0.21.0) está em `docs/PLANO-LINHA-DE-COLUNAS.md` e
+`docs/MANUAL-LINHA-DE-COLUNAS.md`.
+
 Não tratar os itens abaixo como concluídos por nenhuma contagem de suíte,
 teste sintético ou validação isolada anterior:
 

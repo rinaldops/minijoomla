@@ -15,6 +15,7 @@
  */
 import { moduleAssignmentMatches } from '../application/module-assignment.js';
 import { isWellFormedPositionName, templatePositions } from '../application/extension-input.js';
+import { LAYOUT_ROW_KEY, layoutRowColumnCount, layoutRowColumns } from './layout-row.js';
 
 export const DEFAULT_IMPORT = (url) => import(url);
 
@@ -312,6 +313,13 @@ function chromeAndSettings(settingsJson) {
  * atual são omitidas. `now` (default: momento da chamada) existe só para
  * permitir testes determinísticos da janela de publicação. Posições extras
  * pertencem apenas ao template ativo; uma lista inválida é rejeitada.
+ *
+ * Linha de colunas (0.21.0): cada instância `layout-row` não excluída
+ * (mesmo despublicada ou na lixeira) publica os seus nomes de coluna como
+ * posições dinâmicas desta página. Apenas as colunas de linhas ativas
+ * (publicadas e atribuídas, em posição de template conhecida) recebem os
+ * módulos; um módulo cuja posição é nome de coluna de qualquer linha
+ * existente, mas não de uma coluna ativa, não aparece (não cai na sidebar).
  */
 export function resolveModuleEntries(moduleInstances, scope = {}, now = new Date(), activeTemplatePositions = []) {
   const rows = Array.isArray(moduleInstances) ? moduleInstances : [];
@@ -320,14 +328,60 @@ export function resolveModuleEntries(moduleInstances, scope = {}, now = new Date
   const byPosition = { sidebar: [], content: [] };
   for (const position of TEMPLATE_MODULE_POSITIONS) byPosition[position] = [];
   for (const position of extraPositions) byPosition[position] = [];
+  // Primeiro passe sobre as Linhas de colunas: nomes válidos de TODAS as
+  // linhas existentes no registro (mesmo despublicadas ou na lixeira),
+  // menos os que já são posições conhecidas — um nome de coluna nunca
+  // pode esconder módulos de uma posição de template.
+  const allColumnNames = new Set();
+  for (const row of rows) {
+    if (row?.extensionKey !== LAYOUT_ROW_KEY) continue;
+    const { settings } = chromeAndSettings(row.settingsJson);
+    if (!layoutRowColumnCount(settings)) continue;
+    for (const name of layoutRowColumns(settings)) if (name && !knownForThisRender.has(name)) allColumnNames.add(name);
+  }
+  // Linhas ativas: publicadas, atribuídas à página, numa posição de
+  // template conhecida (nunca outra coluna). Cada nome válido ainda sem
+  // dono vira uma coluna ativa desta linha; os demais viram null. A
+  // disputa por um nome repetido fica com a primeira por ordering e id.
+  const activeRows = rows
+    .filter((row) => row?.extensionKey === LAYOUT_ROW_KEY
+      && isPublishedRow(row, now) && isAssignedRow(row, scope)
+      && knownForThisRender.has(row.position) && !allColumnNames.has(row.position))
+    .sort((left, right) => (Number(left.ordering) || 0) - (Number(right.ordering) || 0) || (Number(left.id) || 0) - (Number(right.id) || 0));
+  const columnOwner = new Map();
+  const rowColumns = new Map();
+  for (const row of activeRows) {
+    const { settings } = chromeAndSettings(row.settingsJson);
+    const count = layoutRowColumnCount(settings);
+    const cells = layoutRowColumns(settings).map((name) => {
+      if (!name || columnOwner.has(name) || knownForThisRender.has(name)) return null;
+      columnOwner.set(name, row);
+      return name;
+    });
+    rowColumns.set(row, count ? cells : []);
+  }
+  for (const name of columnOwner.keys()) if (!(name in byPosition)) byPosition[name] = [];
   for (const row of rows) {
     if (!isPublishedRow(row, now) || !isAssignedRow(row, scope)) continue;
-    const position = knownForThisRender.has(row.position) ? row.position : 'sidebar';
+    const columns = rowColumns.get(row);
+    if (row.extensionKey === LAYOUT_ROW_KEY) {
+      // Linha ativa entra com as suas colunas; linha publicada numa coluna
+      // (posição de outra linha) é ignorada — proteção contra recursão.
+      if (columns === undefined) continue;
+    } else if (allColumnNames.has(row.position) && !columnOwner.has(row.position)) {
+      // Módulo numa coluna existente que não está ativa nesta página: não aparece.
+      continue;
+    }
+    // Colunas ativas são posições desta renderização; as demais posições
+    // seguem o comportamento antigo: conhecida entra na própria posição,
+    // desconhecida cai na sidebar.
+    const position = knownForThisRender.has(row.position) || columnOwner.has(row.position) ? row.position : 'sidebar';
     const { showTitle } = row;
     const { moduleClass, headerTag, headerClass, moduleBoxStyle, settings } = chromeAndSettings(row.settingsJson);
     byPosition[position].push({
       name: row.extensionKey, title: row.title, position, order: Number(row.ordering) || 0, settings,
-      showTitle: showTitle === false ? false : true, moduleClass, headerTag, headerClass, ...(moduleBoxStyle ? { moduleBoxStyle } : {})
+      showTitle: showTitle === false ? false : true, moduleClass, headerTag, headerClass, ...(moduleBoxStyle ? { moduleBoxStyle } : {}),
+      ...(columns ? { layoutRowCells: columns } : {})
     });
   }
   return byPosition;

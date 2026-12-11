@@ -21,7 +21,10 @@
  */
 import { ValidationError, ownDataValue } from '../core/contracts.js';
 import { createConfig } from '../core/config.js';
-import { BUILTIN_MODULE_KEYS, NATIVE_PLUGIN_URLS, extensionKey, sameSiteModuleUrl, enabledValue, jsonObject, templatePositions, templateStyles, isWellFormedPositionName } from './extension-input.js';
+import {
+  BUILTIN_MODULE_KEYS, NATIVE_PLUGIN_URLS, extensionKey, sameSiteModuleUrl, enabledValue, jsonObject,
+  templatePositions, templateStyles, isWellFormedPositionName
+} from './extension-input.js';
 import { normalizeAssignment, normalizeAssignmentTokens, normalizeDateTime } from './module-assignment.js';
 import { validateTemplateStyles, BUILTIN_TEMPLATES } from './template-styles.js';
 import { toSiteConfigOverrides } from './site-config-overrides.js';
@@ -30,6 +33,9 @@ import { normalizeParamDefinitions, normalizeParamValues, parseJsonObject } from
 import { createExtensionAdministration, runBatch, optionalPluginGroup, MODULE_POSITIONS } from './admin-extensions-service.js';
 import { readTemplateMetadata, packTemplateMetadata } from './template-metadata.js';
 import { readHomeShowComponent, mergeHomeShowComponent } from './home-settings.js';
+import {
+  LAYOUT_ROW_KEY, layoutRowColumns, layoutRowColumnsFromJson, layoutRowSettingsProblems
+} from '../modules/layout-row.js';
 /*
  * `parseMulti`/`buildColumnFacets` são o mesmo contrato de filtro de
  * coluna usado pela UI (src/administrator/.../column-filter.js). A
@@ -1152,7 +1158,133 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
       const value = positionData(row, 'positionsJson');
       return value === undefined || value === null || value === '' ? [] : JSON.parse(templatePositions(value));
     });
-    if (!declared.some((positions) => positions.includes(position))) throw new ValidationError('position deve ser declarada por um template registrado.');
+    if (declared.some((positions) => positions.includes(position))) return;
+    /*
+     * Linha de colunas (0.21.0): os nomes de coluna de linhas FORA da
+     * lixeira também são posições válidas (publicadas ou não), porque o
+     * módulo nelas continua administrável — só deixa de ser exibido
+     * enquanto a linha não estiver publicada na página. Linhas na lixeira
+     * não publicam coluna: aceitar a posição de uma linha descartada
+     * criaria módulo que nenhuma renderização encontra.
+     */
+    const instanceRows = repositories.moduleInstances ? await listAll(requireRepository(repositories, 'moduleInstances')) : [];
+    const columnNames = instanceRows.filter((row) => isLayoutRow(row) && row.trashed !== true)
+      .flatMap((row) => layoutRowColumnsFromJson(row.settingsJson));
+    if (columnNames.includes(position)) return;
+    throw new ValidationError('position deve ser declarada por um template registrado.');
+  }
+
+  /*
+   * Linha de colunas (0.21.0) — visão de serviço sobre as instâncias.
+   * `_rowsOfModuleInstances` carrega TODAS as linhas uma única vez por
+   * operação (inclusive despublicadas e na lixeira) porque as regras de
+   * unicidade de nome e de proteção contra órfãos valem em qualquer estado.
+   */
+  async function _rowsOfModuleInstances() {
+    return repositories.moduleInstances ? listAll(requireRepository(repositories, 'moduleInstances')) : [];
+  }
+
+  const isLayoutRow = (row) => row?.extensionKey === LAYOUT_ROW_KEY;
+  const _isTrashedRow = (row) => row?.trashed === true;
+
+  /*
+   * Colunas de uma linha, com `null` filtrado: só nomes válidos entram
+   * nas regras de colisão/atribuição.
+   */
+  const _rowColumnNames = (row) => layoutRowColumns(parseJsonObject(row?.settingsJson, { strict: true, field: 'settingsJson' })).filter((name) => name !== null);
+
+  /*
+   * Todas as linhas (inclusive despublicadas ou na lixeira) com as suas
+   * colunas computadas: base de unicidade, de `positions().columns` e das
+   * proteções contra órfãos.
+   */
+  async function _layoutRowsWithColumns() {
+    const rows = await _rowsOfModuleInstances();
+    return rows.filter(isLayoutRow).map((row) => ({
+      row,
+      // Outras linhas: leitura tolerante (corrompida = sem colunas).
+      columns: layoutRowColumnsFromJson(row.settingsJson)
+    }));
+  }
+
+  function _moduleTitleWithTrashSuffix(row) {
+    return _isTrashedRow(row) ? `${String(row?.title ?? '')} (na lixeira)` : String(row?.title ?? '');
+  }
+
+  /*
+   * Regras de gravação de uma Linha de colunas (create e update do painel).
+   * `recordBefore` é o registro atual quando existe (update).
+   *
+   * 1. `layoutRowSettingsProblems` contra templatePositions + colunas de
+   *    todas as OUTRAS linhas (inclusive despublicadas e na lixeira).
+   * 2. A posição da linha não pode ser coluna de nenhuma linha (recursão).
+   * 3. Renomear ou reduzir colunas com módulos: recusa listando os módulos.
+   */
+  async function _validateLayoutRowRecord({ resultingRecord, recordBefore = null }) {
+    const resultingSettings = parseJsonObject(resultingRecord.settingsJson, { strict: true, field: 'settingsJson' });
+    const rowsWithColumns = await _layoutRowsWithColumns();
+    const selfId = Number(resultingRecord.id ?? 0);
+    const otherRowNames = rowsWithColumns
+      .filter(({ row }) => Number(row.id) !== selfId)
+      .flatMap(({ columns }) => columns);
+    const templatePositionsForValidation = [
+      ...MODULE_POSITIONS,
+      ...(await _allTemplatePositions())
+    ];
+    const problems = layoutRowSettingsProblems(resultingSettings, {
+      templatePositions: templatePositionsForValidation,
+      otherRowNames
+    });
+    if (problems.length) throw new ValidationError(problems.join(' '));
+    const resultingColumns = layoutRowColumns(resultingSettings).filter((name) => name !== null);
+    if (rowsWithColumns.some(({ columns }) => columns.includes(resultingRecord.position))) {
+      throw new ValidationError('Uma Linha de colunas não pode ficar dentro de uma coluna.');
+    }
+    if (recordBefore) {
+      await _guardColumnRenameOrphans(recordBefore, resultingColumns, rowsWithColumns);
+    }
+  }
+
+  async function _allTemplatePositions() {
+    const rows = repositories.templates ? await listAll(requireRepository(repositories, 'templates')) : [];
+    return rows.filter((row) => !BUILTIN_TEMPLATES.includes(row.key)).flatMap((row) => {
+      const value = positionData(row, 'positionsJson');
+      return value === undefined || value === null || value === '' ? [] : JSON.parse(templatePositions(value));
+    });
+  }
+
+  /*
+   * Gravação de linha que retira nomes antigos (renomear ou reduzir): se um
+   * nome que sai tem módulos, recusa com a mensagem que lista os títulos.
+   */
+  async function _guardColumnRenameOrphans(recordBefore, resultingColumns, rowsWithColumns) {
+    const beforeColumns = _rowColumnNames(recordBefore).filter((name) => name !== null);
+    const removed = beforeColumns.filter((name) => !resultingColumns.includes(name));
+    if (!removed.length) return;
+    const all = await _rowsOfModuleInstances();
+    for (const name of removed) {
+      const orphans = all.filter((row) => row.position === name && Number(row.id) !== Number(recordBefore.id));
+      if (orphans.length) {
+        throw new ValidationError(`A coluna "${name}" ainda tem módulos: ${orphans.map((row) => `"${_moduleTitleWithTrashSuffix(row)}"`).join(', ')}. Mova-os ou exclua-os antes de renomear ou remover a coluna.`);
+      }
+    }
+  }
+
+  /*
+   * Enviar para a lixeira (ou excluir) uma linha com módulos nas colunas:
+   * recusa com a mensagem que lista módulo e coluna de cada um.
+   */
+  async function _guardRowTrashOrRemove(recordBefore) {
+    const columns = _rowColumnNames(recordBefore).filter((name) => name !== null);
+    if (!columns.length) return;
+    const all = await _rowsOfModuleInstances();
+    const orphansByColumn = columns.map((name) => ({
+      name,
+      orphans: all.filter((row) => row.position === name && Number(row.id) !== Number(recordBefore.id))
+    })).filter(({ orphans }) => orphans.length);
+    if (orphansByColumn.length) {
+      throw new ValidationError(`A Linha de colunas "${String(recordBefore.title ?? '')}" ainda tem módulos nas colunas: ${orphansByColumn.flatMap(({ name, orphans }) => orphans.map((row) => `"${_moduleTitleWithTrashSuffix(row)}" (${name})`)).join(', ')}. Mova-os ou exclua-os antes.`);
+    }
   }
 
   async function requireModuleConfiguration(input) {
@@ -1265,6 +1397,9 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
       const snapshot = await requireModuleConfiguration(input);
       const normalized = normalizeModuleInstanceInput({ enabled: true, ordering: 0, scopeKind: 'All', ...input }, { partial: false });
       await validatePosition(normalized.position);
+      if (normalized.extensionKey === LAYOUT_ROW_KEY) {
+        await _validateLayoutRowRecord({ resultingRecord: normalized });
+      }
       const created = await requireRepository(repositories, 'moduleInstances').create(dropUnprovisionedDefaults(normalized, null, MODULE_V2_DEFAULTS));
       await revalidateModuleSchemaSwap(snapshot, created, null, null, null);
       return created;
@@ -1282,10 +1417,28 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
       // Patches sem mudança de posição preservam módulos cujo template foi
       // removido/desativado. Criar/duplicar ou mover exige uma declaração atual.
       if (patch.position !== undefined && patch.position !== record.position) await validatePosition(patch.position);
+      const resultingRecord = { ...record, ...patch };
+      if (resultingRecord.extensionKey === LAYOUT_ROW_KEY) {
+        // Enviar linha para a lixeira com módulos nas colunas: recusado.
+        // Despublicar (`enabled: false`) é permitido porque é temporário.
+        if (patch.trashed === true && record.trashed !== true) {
+          await _guardRowTrashOrRemove(resultingRecord);
+        }
+        await _validateLayoutRowRecord({ resultingRecord, recordBefore: record });
+      }
       const normalized = dropUnprovisionedDefaults(patch, record, MODULE_V2_DEFAULTS);
       const updated = await requireRepository(repositories, 'moduleInstances').update(id, normalized, { etag: options.etag, ...(typeof options.writeGuard === 'function' ? { writeGuard: options.writeGuard } : {}) });
       await revalidateModuleSchemaSwap(snapshot, updated, record, repositories.moduleInstances);
       return updated;
+    },
+    async remove(id, options = {}) {
+      // A linha só sai definitivamente da lixeira; a mesma regra de órfãos
+      // da lixeira protege a exclusão (seção 4.5 do plano).
+      const record = await moduleCrud.get(id);
+      if (isLayoutRow(record)) {
+        await _guardRowTrashOrRemove(record);
+      }
+      return moduleCrud.remove(id, options);
     }
   };
 

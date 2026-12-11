@@ -24,6 +24,7 @@ import { articlesCategoriesModule } from '../../modules/mod_articles_categories/
 import { relatedItemsModule } from '../../modules/mod_related_items/mod_related_items.js';
 import { footerModule } from '../../modules/mod_footer/mod_footer.js';
 import { articlesModule } from '../../modules/mod_articles/mod_articles.js';
+import { layoutRowModule } from '../../modules/mod_layout_row/mod_layout_row.js';
 import { DEFAULT_IMPORT, createExtensionLoader, resolveModuleEntries, TEMPLATE_MODULE_POSITIONS } from './modules/dynamic-modules.js';
 import { resolveActiveMenuItemId, menuPathKey } from './application/module-assignment.js';
 import { parseMenuPath } from './application/menu-path.js';
@@ -80,7 +81,8 @@ export function createApplication({
     .register('tags-popular', tagsPopularModule).register('articles-archive', articlesArchiveModule)
     .register('custom-html', customHtmlModule).register('login', loginModule)
     .register('articles-categories', articlesCategoriesModule).register('related-items', relatedItemsModule)
-    .register('footer', footerModule).register('articles', articlesModule);
+    .register('footer', footerModule).register('articles', articlesModule)
+    .register('layout-row', layoutRowModule);
   const extensionLoader = createExtensionLoader({ importModule: (url) => NATIVE_PLUGINS[url] ?? (importModule ?? DEFAULT_IMPORT)(url) });
   const templateRuntime = createTemplateRuntime({ importModule, documentRef });
   const headerScope = scope === 'header';
@@ -624,7 +626,12 @@ export function createApplication({
         siteName: siteConfig.siteName, session: siteConfig.session, article: pendingArticle,
         categories: await moduleCategories(Object.values(entries).flat().some((entry) => entry.name === 'articles-categories'))
       };
-      for (const [position, positionEntries] of Object.entries(entries)) {
+      // Desenho em duas passadas (Linha de colunas, 0.21.0): as posições que
+      // são colunas ativas são desenhadas primeiro, para que a Linha que as
+      // contém encontre o HTML pronto em renderedModules[coluna].
+      const activeColumnEntries = new Set(Object.values(entries).flat().filter((entry) => entry.name === 'layout-row').flatMap((entry) => entry.layoutRowCells ?? []).filter(Boolean));
+      const orderedPositions = Object.entries(entries).sort(([left], [right]) => Number(activeColumnEntries.has(right)) - Number(activeColumnEntries.has(left)));
+      for (const [position, positionEntries] of orderedPositions) {
         const ordered = positionEntries.filter((entry) => availability.get(entry.name)).sort((left, right) => left.order - right.order);
         const fragments = [];
         for (const entry of ordered) {
@@ -639,6 +646,10 @@ export function createApplication({
             const prepared=await prepareCards({items:selected},moduleContext,{},false);
             if(navigationId!==latestNavigation)return;
             context={...moduleContext,featuredArticles:prepared.items,componentParams:componentParams?.content};
+          }
+          if (entry.name === 'layout-row') {
+            const cols = entry.layoutRowCells ?? [];
+            context = { ...context, layoutRowCells: Object.fromEntries(cols.filter(Boolean).map((name) => [name, renderedModules[name] ?? ''])), layoutRowColumns: cols };
           }
           fragments.push(modules.renderPosition(position, [entry], context));
         }

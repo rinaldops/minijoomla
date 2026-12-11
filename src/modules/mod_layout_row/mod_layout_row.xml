@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade"><name>mod_layout_row</name><version>1.0.0</version><description>Divide a largura da posição em 2 a 4 colunas iguais; cada coluna vira uma posição nova, com nome escolhido, onde outros módulos podem ser publicados.</description><files><filename module="mod_layout_row">mod_layout_row.js</filename><folder>tmpl</folder></files></extension>

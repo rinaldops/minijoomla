@@ -13,6 +13,7 @@ import { BUILTIN_TEMPLATES, effectiveTemplateStyles, templateParamDefinitions, v
 import { COMPONENT_OPTIONS, findComponentOptions, mergeComponentParams, resolveComponentParams } from './component-options.js';
 import { parseExtensionManifest, manifestRecordJson } from './extension-manifest.js';
 import { readTemplateMetadata } from './template-metadata.js';
+import { LAYOUT_ROW_KEY, layoutRowDeclaredNames, layoutRowColumnsFromJson } from '../modules/layout-row.js';
 
 export const MODULE_POSITIONS = Object.freeze([...STRUCTURAL_TEMPLATE_POSITIONS.filter((position) => position !== 'component'), 'sidebar', 'content']);
 export const MODULE_BATCH_ACTIONS = Object.freeze(['publish', 'unpublish', 'trash', 'restore', 'delete', 'move']);
@@ -87,19 +88,88 @@ export function createExtensionAdministration({ repositories, extensions, module
   const modulePositions = (catalog) => [...new Set([...MODULE_POSITIONS, ...catalog.flatMap((template) => template.positions)])];
   const templateDefinitions = (catalog) => Object.fromEntries(catalog.filter((entry) => !entry.builtin).map((entry) => [entry.key, entry.definitions]));
 
+  /*
+   * Linha de colunas (0.21.0): colunas publicáveis de todas as linhas FORA
+   * da lixeira (publicadas ou não), com o rótulo do painel:
+   * `Linha "Botões" — coluna 2 de 3 (cel-mid)`. Ordenado pelo título da
+   * linha e pelo índice da coluna dentro dela.
+   */
+  async function layoutRowColumnsCatalog() {
+    const rows = repositories.moduleInstances ? await listAll(requireRepository(repositories, 'moduleInstances')) : [];
+    const layoutRows = rows.filter((row) => row.extensionKey === LAYOUT_ROW_KEY && row.trashed !== true);
+    return layoutRows
+      .flatMap((row) => {
+        // Leitura tolerante: linha com settingsJson corrompido (só por gravação
+        // externa) não publica coluna e não derruba lista/formulário/preview.
+        const columns = layoutRowColumnsFromJson(row.settingsJson);
+        return columns.map((name, index) => ({
+          name,
+          rowId: row.id,
+          rowTitle: String(row?.title ?? ''),
+          index: index + 1,
+          count: columns.length,
+          rowEnabled: row.enabled !== false,
+          label: `Linha "${row?.title ?? ''}" — coluna ${index + 1} de ${columns.length} (${name})`
+        }));
+      })
+      .sort((a, b) => String(a.rowTitle).localeCompare(String(b.rowTitle), 'pt-BR') || a.rowId - b.rowId || a.index - b.index);
+  }
+
+  /*
+   * Duplicar Linha de colunas: os nomes de coluna são únicos no site, então
+   * a cópia recebe `-2`, `-3`… por coluna, cortando a base para caber nos
+   * 40 caracteres do contrato (`^[a-z][a-z0-9-]{1,39}$`). Como a linha de
+   * origem continua existindo, TODOS os nomes dela já estão tomados: toda
+   * coluna nomeada da cópia recebe sufixo (o primeiro livre a partir de -2).
+   * A validação de `create` confirma o resultado.
+   */
+  async function uniqueLayoutRowCopyNames(sourceSettings) {
+    const rows = repositories.moduleInstances ? await listAll(requireRepository(repositories, 'moduleInstances')) : [];
+    const taken = new Set(rows.filter((row) => row.extensionKey === LAYOUT_ROW_KEY).flatMap((row) => layoutRowColumnsFromJson(row.settingsJson)));
+    return layoutRowDeclaredNames(sourceSettings).map((name) => {
+      if (!name || !taken.has(name)) return name;
+      let index = 2;
+      let candidate = name;
+      while (true) {
+        const suffix = `-${index}`;
+        candidate = `${name.slice(0, 40 - suffix.length)}${suffix}`;
+        if (!taken.has(candidate)) break;
+        index += 1;
+      }
+      taken.add(candidate);
+      return candidate;
+    });
+  }
+
   const modules = {
     async catalog() { return moduleTypeCatalog(await extensionRows()); },
     async positions(templateKey) {
       const catalog = await templateCatalog();
       const key = templateKey || (await siteConfig.get())?.templateKey || siteConfig.defaults?.templateKey || 'default';
       const template = catalog.find((entry) => entry.key === key) ?? catalog[0];
-      return { template: template.key, positions: template.positions, all: modulePositions(catalog) };
+      const columns = await layoutRowColumnsCatalog();
+      const all = [...new Set([...modulePositions(catalog), ...columns.map((column) => column.name)])];
+      return { template: template.key, positions: template.positions, all, columns };
     },
     async duplicate(id) {
       const record = await moduleInstances.get(id);
       if (!record) throw new ValidationError('Módulo não encontrado.');
       const { id: _id, etag: _etag, ...copy } = record;
       for (const field of Object.keys(copy)) if (copy[field] === undefined || copy[field] === null) delete copy[field];
+      /*
+       * Duplicar Linha de colunas: os nomes de coluna são únicos no site,
+       * então a cópia recebe `-2`, `-3`… por coluna, nunca regravando os
+       * nomes da original (que seguem publicando os módulos existentes).
+       * A cópia continua desativada, como todo duplicar.
+       */
+      if (record.extensionKey === LAYOUT_ROW_KEY) {
+        const settings = parseJsonObject(copy.settingsJson, { strict: true, field: 'settingsJson' });
+        const names = await uniqueLayoutRowCopyNames(settings);
+        const declared = layoutRowDeclaredNames(settings);
+        const copied = { ...settings };
+        for (let index = 0; index < declared.length; index += 1) copied[`column${index + 1}`] = names[index] ?? '';
+        copy.settingsJson = JSON.stringify(copied);
+      }
       // Uma posição customizada sem declaração atual é rejeitada na criação,
       // nunca substituída silenciosamente por uma posição estrutural.
       return moduleInstances.create({ ...copy, title: `${record.title} (cópia)`, enabled: false, trashed: false });
@@ -116,7 +186,18 @@ export function createExtensionAdministration({ repositories, extensions, module
         if (!descriptor || !Object.hasOwn(descriptor, 'value')) throw new ValidationError('Escolha uma posição válida para mover.');
         position = descriptor.value;
         if (position === 'component' || (!MODULE_POSITIONS.includes(position) && !isWellFormedPositionName(position))) throw new ValidationError('Escolha uma posição válida para mover.');
-        if (!MODULE_POSITIONS.includes(position) && !modulePositions(await templateCatalog()).includes(position)) throw new ValidationError('Escolha uma posição válida para mover.');
+        // Posições estruturais não dependem de catálogo (nem de templates
+        // nem de linhas); o curto-circuito preserva o comportamento legado
+        // de tolerar catálogos corrompidos em destinos estruturais.
+        if (!MODULE_POSITIONS.includes(position)) {
+          const catalogPositions = modulePositions(await templateCatalog());
+          const columns = await layoutRowColumnsCatalog();
+          const isColumn = columns.some((column) => column.name === position);
+          // Mover Linha de colunas para dentro de coluna (recursão) é
+          // recusado por item no moduleInstances.update do admin-service;
+          // aqui as colunas apenas constam como destino para módulos comuns.
+          if (!catalogPositions.includes(position) && !isColumn) throw new ValidationError('Escolha uma posição válida para mover.');
+        }
       }
       return runBatch(items, async ({ id, etag }) => {
         if (action === 'delete') {

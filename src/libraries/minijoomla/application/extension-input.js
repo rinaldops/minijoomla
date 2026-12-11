@@ -17,7 +17,7 @@ export const STRUCTURAL_TEMPLATE_POSITIONS = Object.freeze(['topbar', 'below-top
 // Nome retrocompatível (mesmo valor) — alguns call sites antigos ainda o
 // importam sob este nome; novo código deve preferir STRUCTURAL_TEMPLATE_POSITIONS.
 export const TEMPLATE_POSITIONS = STRUCTURAL_TEMPLATE_POSITIONS;
-export const BUILTIN_MODULE_KEYS = Object.freeze(['articles-latest', 'articles-category', 'articles-news', 'articles-featured', 'tags-similar', 'tags-popular', 'articles-archive', 'custom-html', 'search', 'login', 'articles-categories', 'related-items', 'footer', 'articles']);
+export const BUILTIN_MODULE_KEYS = Object.freeze(['articles-latest', 'articles-category', 'articles-news', 'articles-featured', 'tags-similar', 'tags-popular', 'articles-archive', 'custom-html', 'search', 'login', 'articles-categories', 'related-items', 'footer', 'articles', 'layout-row']);
 
 /*
  * Formato de nome de posição declarada por um template instalado: minúsculas,

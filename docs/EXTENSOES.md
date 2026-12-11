@@ -160,6 +160,20 @@ Uma extensão que salva esses campos não precisa de mudança: a leitura é do
 settings avançado comum. XML legado que redeclare esses nomes como campos
 próprios continua **recusado** como antes (nomes avançados são reservados).
 
+## Módulos dentro de uma Linha de colunas (0.21.0)
+
+Qualquer módulo, seja nativo, CAMAP-V3 ou extensão XML/JSON, funciona numa coluna de uma Linha de colunas **sem
+nenhuma mudança**. Contrato completo em `docs/CONTRATOS.md` ("Linha de colunas e posições dinâmicas").
+
+- **Posição.** A posição recebida pelo módulo pode ser um nome de coluna escolhido no painel, por exemplo
+  `servicos-esq`, e não só uma posição do template. Não presuma uma lista fixa de posições.
+- **Largura.** O módulo é desenhado dentro de `div.mj-layout-row__cell`, uma célula de grade com 1/N da largura da
+  posição. Use larguras relativas (`%`, `max-width:100%`), nunca uma largura fixa maior que a célula.
+- **CSS e `bind`.** Funcionam como em qualquer posição: o host carrega o CSS da extensão e chama o `bind` também para
+  módulos publicados só em colunas.
+- **Seletores de CSS.** Não dependa de filho direto da posição do template, como `.position > .modulo-x`: dentro de uma
+  coluna há a grade e a célula entre a posição e o módulo.
+
 ## Perfis adicionais plugins e templates
 
 Mesmo parser compartilhado (`joomla-manifest.js`), sem segundo motor de scan.

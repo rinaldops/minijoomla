@@ -21,9 +21,31 @@ export function renderModuleForm({ isNew, typeKey, type, catalog, values, positi
     ? `<div class="admin-field"><label for="admin-module-type">Tipo de módulo *</label><select id="admin-module-type" name="extensionKey" required data-ext-type-select>${typeOptions.map(([value, label]) => `<option value="${esc(value)}"${value === typeKey && value ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></div>`
     : `<div class="admin-field"><span class="admin-field-label">Tipo de módulo</span><p><strong>${esc(type?.title ?? typeKey)}</strong> <code>${esc(typeKey)}</code></p></div>`;
   const templatePositions = positions.positions.map((position) => [position, position]);
-  const otherPositions = positions.all.filter((position) => !positions.positions.includes(position)).map((position) => [position, position]);
-  if (!isNew && typeof values.position === 'string' && values.position && !positions.all.includes(values.position)) otherPositions.push([values.position, `${values.position} (atual — fora do catálogo)`]);
-  const positionSelect = `<div class="admin-field"><label for="admin-module-position">Posição</label><select id="admin-module-position" name="position" required><optgroup label="Template ativo (${esc(positions.template)})">${options(templatePositions, values.position)}</optgroup>${otherPositions.length ? `<optgroup label="Outras posições">${options(otherPositions, values.position)}</optgroup>` : ''}</select></div>`;
+  /*
+   * Linha de colunas (0.21.0): as colunas das linhas entram em grupo
+   * próprio, com o rótulo da linha — só para módulos comuns; ao editar
+   * uma Linha de colunas o grupo some, porque linha não pode ficar
+   * dentro de coluna (recursão recusada pelo serviço). Como o nome da
+   * coluna também consta em `positions.all` (filtro e lote usam a mesma
+   * lista), ele é removido de "Outras posições" para não aparecer duas
+   * vezes no seletor.
+   */
+  const columns = Array.isArray(positions.columns) ? positions.columns : [];
+  const editingLayoutRow = typeKey === 'layout-row' || values.extensionKey === 'layout-row';
+  const columnNames = new Set(columns.map((column) => column.name));
+  const otherPositions = positions.all
+    .filter((position) => !positions.positions.includes(position) && !columnNames.has(position))
+    .map((position) => [position, position]);
+  const columnsGroup = editingLayoutRow ? '' : columns.length
+    ? `<optgroup label="Linhas de colunas">${options(columns.map((column) => [column.name, column.label ?? column.name]), values.position)}</optgroup>`
+    : '';
+  // Posição atual fora do catálogo (coluna de linha na lixeira incluída)
+  // continua visível em "Outras posições" para não perder a seleção.
+  if (!isNew && typeof values.position === 'string' && values.position && !columnNames.has(values.position)) {
+    const known = [...positions.all, ...columns.map((column) => column.name)];
+    if (!known.includes(values.position)) otherPositions.push([values.position, `${values.position} (atual — fora do catálogo)`]);
+  }
+  const positionSelect = `<div class="admin-field"><label for="admin-module-position">Posição</label><select id="admin-module-position" name="position" required><optgroup label="Template ativo (${esc(positions.template)})">${options(templatePositions, values.position)}</optgroup>${otherPositions.length ? `<optgroup label="Outras posições">${options(otherPositions, values.position)}</optgroup>` : ''}${columnsGroup}</select></div>`;
   const moduleTab = `${typeField}<div class="admin-field"><label for="admin-module-title">Título *</label><input type="text" id="admin-module-title" name="title" required value="${esc(values.title)}"></div>
 <div class="admin-field admin-field-checkbox"><input type="checkbox" id="admin-module-showTitle" name="showTitle"${values.showTitle !== false ? ' checked' : ''}><label for="admin-module-showTitle">Mostrar título</label></div>
 ${positionSelect}<div class="admin-field"><label for="admin-module-ordering">Ordem</label><input type="number" id="admin-module-ordering" name="ordering" step="1" value="${esc(values.ordering ?? 0)}"></div>
