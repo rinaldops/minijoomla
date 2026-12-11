@@ -206,6 +206,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'src/libraries/minijoomla/application/joomla-package-assets.js',
   'src/libraries/minijoomla/application/joomla-manifest.js',
   'src/libraries/minijoomla/application/legacy-module-assignment.js',
+  'src/libraries/minijoomla/application/menu-path.js',
   'src/libraries/minijoomla/application/media-upload-service.js',
   'src/libraries/minijoomla/application/module-assignment.js',
   'src/libraries/minijoomla/application/module-catalog.js',

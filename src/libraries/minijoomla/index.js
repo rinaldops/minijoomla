@@ -26,7 +26,7 @@ import { footerModule } from '../../modules/mod_footer/mod_footer.js';
 import { articlesModule } from '../../modules/mod_articles/mod_articles.js';
 import { DEFAULT_IMPORT, createExtensionLoader, resolveModuleEntries, TEMPLATE_MODULE_POSITIONS } from './modules/dynamic-modules.js';
 import { resolveActiveMenuItemId, menuPathKey } from './application/module-assignment.js';
-import { parseMenuPath } from '../../administrator/components/com_menus/src/Model/menu-item.js';
+import { parseMenuPath } from './application/menu-path.js';
 import { createPluginManager } from './plugins/manager.js';
 import { emailcloakPlugin } from '../../plugins/content/emailcloak/emailcloak.js';
 import { pagebreakPlugin } from '../../plugins/content/pagebreak/pagebreak.js';

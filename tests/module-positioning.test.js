@@ -74,8 +74,8 @@ export async function runModulePositioningTests() {
   assert.equal(moduleBoxStyle({ moduleAlign: 'right' }), 'margin-left:auto');
   assert.equal(
     moduleBoxStyle({ moduleWidth: 60 }),
-    'width:60%;max-width:100%;box-sizing:border-box',
-    'largura sempre acompanha max-width:100% e box-sizing'
+    'width:60%;max-width:100%;box-sizing:border-box;display:inline-block;vertical-align:top',
+    'largura sempre acompanha max-width:100% e box-sizing (e, sem alinhamento, inline-block — 0.20.1)'
   );
   console.log('ok - moduleBoxStyle: cada parâmetro isolado gera a declaração esperada');
 
@@ -110,8 +110,8 @@ export async function runModulePositioningTests() {
   assert.equal(moduleBoxStyle({ moduleMarginTop: '20px' }), '', 'texto com unidade nunca entra no style');
   assert.equal(moduleBoxStyle({ moduleWidth: '90%; background:red' }), '', 'injeção via largura não passa');
   assert.equal(moduleBoxStyle({ moduleMarginTop: {} }), '', 'objeto não vira style');
-  // Persistência legada em string numérica continua funcionando no runtime.
-  assert.equal(moduleBoxStyle({ moduleMarginTop: '15', moduleWidth: '80' }), 'width:80%;max-width:100%;box-sizing:border-box;margin-top:15px');
+  // Persistência legada em string numérica continua funcionando no runtime (inline-block: 0.20.1).
+  assert.equal(moduleBoxStyle({ moduleMarginTop: '15', moduleWidth: '80' }), 'width:80%;max-width:100%;box-sizing:border-box;display:inline-block;vertical-align:top;margin-top:15px');
   console.log('ok - moduleBoxStyle: valores inválidos não geram style; strings numéricas legadas seguem válidas');
 
   // 6. resolveModuleEntries extrai o posicionamento de settingsJson e tira

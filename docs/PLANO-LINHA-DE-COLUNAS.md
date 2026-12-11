@@ -1,6 +1,6 @@
 # Plano: Linha de colunas (posições dinâmicas) — MiniJoomla 0.21.0
 
-Situação: **proposta para aprovação** (11/12/2026).
+Situação: **aprovado pelo usuário em 11/12/2026**, com as quatro escolhas da fase 1 confirmadas; em implementação.
 Escopo: núcleo MiniJoomla (site e painel). O template CAMAP-V3 e o pacote exemplos-spfx não mudam.
 
 ## 1. Objetivo

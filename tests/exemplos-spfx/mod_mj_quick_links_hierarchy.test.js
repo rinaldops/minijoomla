@@ -273,8 +273,8 @@ export function runModMjQuickLinksHierarchyTests() {
   assert.ok(!/^\s*--mod-|\{\s*--mod-|:\s*--mod-[\w-]+\s*;/m.test(css.replace(/var\([^)]*\)/g, '')), 'sem declaração de custom property no CSS');
 
   // 13f. Regra 2 do lote 4: nenhuma regra de botão com uma classe só (perderia
-  // para `.camap-v3-template button`); as cores pintam toggles, cabeçalhos e
-  // links dos artigos; hover e visual atual como padrão.
+  // para `.camap-v3-template button`); as cores pintam SÓ os botões
+  // Expandir/Recolher; cabeçalhos e links mantêm o visual atual.
   const buttonRules = [
     '.mod-mj-quick-links-hierarchy__toggle',
     '.mod-mj-quick-links-hierarchy__toggle:hover',

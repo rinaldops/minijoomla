@@ -12,8 +12,9 @@
  * botões "Expandir tudo"/"Recolher tudo" por instância (parâmetro
  * `showToggleButtons`, padrão visível). "Somente último nível" (`leavesOnly`,
  * pedido do usuário) mostra só os artigos das categorias folha; as cores dos
- * botões pintam toggles, cabeçalhos (`__header`) e links dos artigos
- * (`__child-link`), inline por instância (`style="--mod-toggle-…"` na raiz,
+ * botões pintam SÓ os botões Expandir/Recolher (`__toggle`) — cabeçalhos
+ * (`__header`) e links dos artigos (`__child-link`) mantêm o visual original
+ * —, inline por instância (`style="--mod-toggle-…"` na raiz,
  * só quando preenchidas).
  *
  * O CRUD na página (painel de configuração do original: adicionar/editar/
@@ -182,11 +183,12 @@ function safeColor(value) {
 }
 
 /*
- * Cores dos botões do módulo (pedido do usuário): pintam o HEADER de
- * categoria (`__header`), os LINKS dos artigos (`__child-link`) e os botões
- * "Expandir tudo"/"Recolher tudo" (`__toggle`). Por instância: cada custom
- * property SÓ quando preenchida, inline na raiz (`style="--mod-…"`); o CSS lê
- * com `var(--mod-…, padrão)`. Vazio = visual atual de cada elemento.
+ * Cores dos botões do módulo (pedido do usuário): pintam SÓ os botões
+ * "Expandir tudo"/"Recolher tudo" (`__toggle`); o HEADER de categoria
+ * (`__header`) e os LINKS dos artigos (`__child-link`) mantêm o visual
+ * original. Por instância: cada custom property SÓ quando preenchida,
+ * inline na raiz (`style="--mod-…"`); o CSS lê com `var(--mod-…, padrão)`.
+ * Vazio = visual atual de cada elemento.
  */
 export function resolveButtonTokens(settings) {
   const tokens = [];
