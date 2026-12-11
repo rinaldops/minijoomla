@@ -59,6 +59,7 @@ Estes itens **não serão implementados**. A coluna da direita registra como a n
 | Limpeza de cache | Não se aplica: o cache é do SharePoint e do navegador, e cada release tem pasta própria |
 | Atualização automática de extensões | Manual: registrar a raiz nova e usar "Descobrir → Atualizar" |
 | API REST (webservices) | O MiniJoomla lê e grava as listas do SharePoint diretamente |
+| Metadados e schema.org na página (plugins `schemaorg` e SEO do host) | Intranet: a busca do SharePoint não executa o JavaScript das páginas, então o ganho seria pequeno |
 
 O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
 
@@ -76,7 +77,7 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
 | R-03 | Histórico de versões | `com_contenthistory` | M | — |
 | R-04 | Campos personalizados | `com_fields` + plugins de campos | G | — |
 | R-05 | Botões extras do editor | plugins `editors-xtd` | P a M | R-04 para "inserir campo" |
-| R-06 | Registro de visitas (fundação) | sem equivalente direto | M | validação de governança |
+| R-06 | Registro de visitas (fundação) | sem equivalente direto | M | — |
 | R-07 | Últimos usuários | `mod_users_latest` | P | R-06 |
 | R-08 | Quem está online | `mod_whosonline` | M (com prova de conceito) | R-06 |
 | R-09 | Mais lidos | `hits` + `mod_articles_popular` | P | R-06 |
@@ -91,7 +92,6 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
 | R-18 | Imagem aleatória | `mod_random_image` | P | — |
 | R-19 | RSS do próprio site | `mod_syndicate` | M | — |
 | R-20 | Acessibilidade na edição e na navegação | plugins `jooa11y` e `skipto` | P | — |
-| R-21 | Metadados e schema.org na página | plugins `schemaorg` e SEO do host | P | **reavaliar o valor** |
 
 ### R-01 — Sobreposição de layouts e layouts alternativos
 
@@ -176,15 +176,10 @@ próprio servidor. No SharePoint, o site precisa registrar.
   - uma gravação por sessão para a visita e uma por artigo lido pela primeira vez;
   - colunas indexadas, porque as listas do SharePoint limitam consultas acima de 5.000 itens;
   - retenção com limpeza periódica por fluxo agendado do Power Automate.
-- **Governança, antes de ir a produção:** registrar quem visitou e quando é tratamento de dado pessoal. Mesmo sem
-  `com_privacy`, o plano deste item precisa da validação do responsável pelo site quanto a:
-  - dados mínimos;
-  - prazo de retenção;
-  - quem pode ver, definido pelas permissões das listas no SharePoint, já que não haverá ACL no MiniJoomla;
-  - aviso aos visitantes, se a política corporativa exigir.
-
-  O Organograma e os Aniversariantes já mostram dados de pessoas vindos do SharePoint, mas não gravam comportamento
-  de navegação: esse é o ponto novo.
+- **Base legal:** não há etapa de validação de privacidade (decisão do usuário em 11/12/2026). O site é corporativo,
+  e os colaboradores já autorizaram, no contrato de trabalho, o armazenamento das suas informações pela empresa. É
+  essa autorização que respalda as iniciativas de compliance e auditoria.
+- **Quem vê os dados:** as permissões das próprias listas no SharePoint, já que não haverá ACL no MiniJoomla.
 
 ### R-07 — Últimos usuários (particularidade definida pelo usuário)
 
@@ -235,7 +230,6 @@ próprio servidor. No SharePoint, o site precisa registrar.
 - **No Joomla:** nota de 1 a 5 por artigo.
 - **Proposta:** um voto por pessoa e artigo, gravado numa lista própria com o mesmo modelo de permissão de R-06; a
   média aparece no artigo e pode ordenar módulos.
-- **Riscos:** como em R-06, gravar a opinião de cada pessoa exige a mesma validação de governança.
 
 ### R-12 — Feeds externos (particularidade definida pelo usuário: incorpora Notícias globais)
 
@@ -342,23 +336,16 @@ próprio servidor. No SharePoint, o site precisa registrar.
   - link "Pular para o conteúdo" no site.
 - **Justificativa:** reduz a lacuna de acessibilidade registrada em `docs/ESTADO.md`.
 
-### R-21 — Metadados e schema.org na página (reavaliar)
-
-- **No Joomla:** metadados e dados estruturados para buscadores.
-- **No contexto atual:** o site é uma intranet, e a busca do SharePoint não executa o JavaScript das páginas, então
-  metadados e schema.org gerados pelo MiniJoomla têm pouco efeito.
-- **Recomendação:** manter como opção de baixa prioridade, ou retirar do roadmap por decisão do usuário.
-
 ## 5. Ordem proposta e por quê
 
 | Onda | Itens | Por quê |
 | --- | --- | --- |
 | 1. Layout | R-01, R-02 | Continuam a Linha de colunas: o visual passa a mudar pelo painel e pelo template, sem nova versão do núcleo |
 | 2. Conteúdo | R-03, R-04, R-05 | Protegem e enriquecem o trabalho de quem edita; R-03 é barato porque o SharePoint já guarda as versões |
-| 3. Visitas | R-06 (com governança), R-07, R-09, R-10; prova de conceito de R-08 | Uma fundação serve vários módulos; a governança precisa vir antes de qualquer gravação |
+| 3. Visitas | R-06, R-07, R-09, R-10; prova de conceito de R-08 | Uma fundação serve vários módulos |
 | 4. Feeds | R-12 | Componente maior, que absorve Notícias globais; independe das ondas anteriores e pode ser adiantado |
 | 5. Busca e navegação | R-13, R-14 | A prova da Busca do SharePoint define o tamanho de R-13 |
-| 6. Complementos | R-08, R-11, R-15, R-16, R-17, R-18, R-19, R-20, R-21 | Valor menor ou dependência de ondas anteriores; podem entrar antes por pedido |
+| 6. Complementos | R-08, R-11, R-15, R-16, R-17, R-18, R-19, R-20 | Valor menor ou dependência de ondas anteriores; podem entrar antes por pedido |
 
 Cada onda pode ser reordenada pelo usuário. A ordem acima segue "o mais simples primeiro" e o reaproveitamento
 entre itens.
