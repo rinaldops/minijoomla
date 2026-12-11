@@ -8,7 +8,7 @@ import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/
 const moduleDirectory = fileURLToPath(new URL('.', import.meta.url));
 const extensionRoot = join(moduleDirectory, '..', '..', 'extensions', 'exemplos-spfx');
 
-const { default: module, buildNewsUrl, normalizePagesize, normalizeSources, normalizeArticle, parseNewsResponse, formatPublishedDate, bindGlobalNews, normalizeEndpoint, stripTags, parseRssDocument, parseFeedPayload, stripTitleTexts, parseTitleStripLines, sortArticlesByDateDesc } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_global_news', 'module.js')).href);
+const { default: module, buildNewsUrl, normalizePagesize, normalizeSources, normalizeArticle, parseNewsResponse, formatPublishedDate, bindGlobalNews, normalizeEndpoint, stripTags, parseRssDocument, parseFeedPayload, stripTitleTexts, parseTitleStripLines, sortArticlesByDateDesc, isRedundantDescription } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_global_news', 'module.js')).href);
 const { parseXml } = await import(pathToFileURL(join(moduleDirectory, '..', '..', 'src', 'libraries', 'vendor', 'parse-xml', 'parse-xml.js')).href);
 const xml = readFileSync(join(extensionRoot, 'modules', 'mod_mj_global_news', 'mod_mj_global_news.xml'), 'utf8');
 const css = readFileSync(join(extensionRoot, 'media', 'mod_mj_global_news', 'css', 'global-news.css'), 'utf8');
@@ -699,4 +699,25 @@ test('mod_mj_global_news: CSS sem url(), @import, !important; seletores pela rai
       assert.ok(part.startsWith('.mod-mj-global-news'), `seletor fora da raiz: ${part}`);
     }
   }
+});
+
+test('mod_mj_global_news 0.3.1: resumo que só repete título e fonte some; sem imagem, nenhum retângulo', async () => {
+  /* Forma real do RSS do Google Notícias (10/12): descrição = <a>título</a> + nome do veículo, sem imagem. */
+  const titulo = 'AVISO DE PAUTA - Petrobras convida para evento de entrega de melhorias - Agência Petrobras de Notícias';
+  const descricao = 'Petrobras convida para evento de entrega de melhorias - Agência Petrobras de Notícias  Agência Petrobras de Notícias';
+  assert.equal(isRedundantDescription(descricao, { titles: [titulo, 'Petrobras convida para evento de entrega de melhorias'], source: 'Agência Petrobras', stripLines: ['Agência Petrobras de Notícias', 'Aviso de Pauta'] }), true, 'resumo do Google é redundante');
+  assert.equal(isRedundantDescription('A estatal anunciou hoje investimentos de R$ 10 bilhões em novas plataformas no pré-sal.', { titles: ['Petrobras anuncia investimentos'], source: 'Agência' }), false, 'resumo de verdade fica');
+  assert.equal(isRedundantDescription('', { titles: ['X'] }), true, 'vazio é redundante');
+  const feed = JSON.stringify({ status: 'ok', articles: [
+    { source: { name: 'Agência Petrobras' }, title: titulo, url: 'https://a.invalid/1', publishedAt: '2026-12-10T12:00:00Z', description: titulo + '  Agência Petrobras de Notícias' },
+    { source: { name: 'Agência Petrobras' }, title: 'Petrobras anuncia investimentos', url: 'https://a.invalid/2', publishedAt: '2026-12-09T12:00:00Z', description: 'A estatal anunciou hoje investimentos de R$ 10 bilhões em novas plataformas no pré-sal.' }
+  ] });
+  const fetchImpl = () => Promise.resolve({ ok: true, text: () => Promise.resolve(feed), headers: { get: () => 'application/json' } });
+  const { root, instance } = fakeNewsDom('/teams/x/feeds/feed.json', { pagesize: 4, titleStrip: 'Agência Petrobras de Notícias\nAviso de Pauta' });
+  bindGlobalNews(root, {}, { fetchImpl, parser: fakeParser });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const html = instance.list.innerHTML;
+  assert.equal((html.match(/mod-mj-global-news__description/g) ?? []).length, 1, 'só o resumo de verdade aparece');
+  assert.ok(html.includes('A estatal anunciou hoje'), 'resumo real exibido');
+  assert.ok(!html.includes('__image--empty') && !html.includes('<img'), 'sem imagem ⇒ nenhum espaço de imagem');
 });

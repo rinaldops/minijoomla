@@ -34,7 +34,7 @@ export function runModMjQuickLinksHierarchyTests() {
   const xml = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/modules/mod_mj_quick_links_hierarchy/mod_mj_quick_links_hierarchy.xml'), 'utf8');
   const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_hierarchy/mod_mj_quick_links_hierarchy.xml' });
   assert.equal(manifest.key, 'mod_mj_quick_links_hierarchy');
-  assert.equal(manifest.version, '0.3.0');
+  assert.equal(manifest.version, '0.3.1');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-hierarchy.css')));
 
   // 2. Defaults do XML = settings; radio 0/1 → checkbox.

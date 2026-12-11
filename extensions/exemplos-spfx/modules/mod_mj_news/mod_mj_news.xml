@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Feed de notícias</name>
   <description>Feed de artigos publicados do site com seis layouts, altura e linhas configuráveis, marquee e reordenação por arraste.</description>
-  <version>0.3.0</version>
+  <version>0.3.1</version>
   <files>
     <filename module="mod_mj_news">module.js</filename>
   </files>

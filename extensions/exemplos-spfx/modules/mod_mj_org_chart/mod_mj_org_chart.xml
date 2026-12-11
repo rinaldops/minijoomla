@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Organograma</name>
   <description>Monta o organograma do usuário atual (gerentes acima, você, subordinados diretos abaixo) a partir dos perfis de usuário do SharePoint, somente leitura.</description>
-  <version>0.3.0</version>
+  <version>0.3.1</version>
   <files>
     <filename module="mod_mj_org_chart">module.js</filename>
   </files>

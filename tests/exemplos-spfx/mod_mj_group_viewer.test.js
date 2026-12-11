@@ -19,7 +19,7 @@ test('XML válido no parser real e defaults iguais ao settings', () => {
     manifestPath: 'modules/mod_mj_group_viewer/mod_mj_group_viewer.xml'
   });
   assert.equal(manifest.key, 'mod_mj_group_viewer');
-  assert.equal(manifest.version, '0.3.0');
+  assert.equal(manifest.version, '0.3.1');
   const xml = readFileSync(XML_URL, 'utf8');
   const defaults = {};
   for (const match of xml.matchAll(/<field name="([^"]+)"[^>]*default="([^"]*)"/g)) defaults[match[1]] = match[2];

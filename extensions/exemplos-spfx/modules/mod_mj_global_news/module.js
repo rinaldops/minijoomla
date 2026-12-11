@@ -277,6 +277,20 @@ export function parseTitleStripLines(field) {
     .filter(Boolean);
 }
 
+/* 0.3.1: o "resumo" do RSS do Google Notícias é só o título (com link) seguido do nome do veículo — repete o título.
+ * O resumo é considerado redundante quando, tirando dele os títulos (original e já limpo), o nome da fonte e os
+ * textos de `titleStrip`, sobra menos de 25 letras/dígitos. Resumo redundante não é exibido. */
+export function isRedundantDescription(description, { titles = [], source = '', stripLines = [] } = {}) {
+  let rest = normalizeLoose(description);
+  if (!rest) return true;
+  const pieces = [...titles, source, ...stripLines].map(normalizeLoose).filter(Boolean).sort((a, b) => b.length - a.length);
+  const before = rest;
+  for (const piece of pieces) rest = rest.split(piece).join(' ');
+  // Só é repetição se o resumo contém o título/fonte; um resumo curto que não repete nada continua.
+  if (rest === before) return false;
+  return rest.replace(/[^a-z0-9]+/g, '').length < 25;
+}
+
 export function stripTitleTexts(title, lines) {
   let value = String(title ?? '').trim();
   if (!value) return '';
@@ -411,9 +425,10 @@ export function parseFeedPayload({ text = '', contentType = '', parser = null, f
 function renderNewsItem(article, { tiles }) {
   const href = article.url;
   if (href === '#') return '';
+  // 0.3.1: sem imagem, nenhum espaço reservado (o retângulo cinza não tinha sentido; o RSS do Google não traz imagem).
   const image = article.image
     ? `<img class="mod-mj-global-news__image" src="${escapeHtml(article.image)}" alt="" loading="lazy">`
-    : '<span class="mod-mj-global-news__image mod-mj-global-news__image--empty" aria-hidden="true"></span>';
+    : '';
   const description = article.description ? `<p class="mod-mj-global-news__description">${escapeHtml(article.description)}</p>` : '';
   const date = formatPublishedDate(article.publishedAt);
   const meta = `<p class="mod-mj-global-news__meta">${escapeHtml(article.source)}${date ? ` · ${escapeHtml(date)}` : ''}</p>`;
@@ -483,9 +498,13 @@ export function bindGlobalNews(root, context = {}, { fetchImpl = null, parser = 
        * então cortar no pagesize — o limite conta só notícias válidas. */
       const ordered = sortArticlesByDateDesc(articles);
       const stripped = titleStrip.length
-        ? ordered.map((article) => ({ ...article, title: stripTitleTexts(article.title, titleStrip) })).filter((article) => article.title)
+        ? ordered.map((article) => ({ ...article, originalTitle: article.title, title: stripTitleTexts(article.title, titleStrip) })).filter((article) => article.title)
         : ordered;
-      const limited = pagesize > 0 ? stripped.slice(0, pagesize) : stripped;
+      // 0.3.1: resumo que só repete título e fonte (RSS do Google) não é exibido.
+      const cleaned = stripped.map((article) => (
+        isRedundantDescription(article.description, { titles: [article.originalTitle ?? article.title, article.title], source: article.source, stripLines: titleStrip })
+          ? { ...article, description: '' } : article));
+      const limited = pagesize > 0 ? cleaned.slice(0, pagesize) : cleaned;
       if (!limited.length) return;
       list.innerHTML = limited.map((article) => renderNewsItem(article, { tiles: viewTiles })).join('');
       instance.removeAttribute('hidden');
