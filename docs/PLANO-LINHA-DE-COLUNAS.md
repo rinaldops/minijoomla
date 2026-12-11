@@ -1,6 +1,7 @@
 # Plano: Linha de colunas (posições dinâmicas) — MiniJoomla 0.21.0
 
-Situação: **aprovado pelo usuário em 11/12/2026**, com as quatro escolhas da fase 1 confirmadas; em implementação.
+Situação: **implementado na MiniJoomla 0.21.0** (commit `b5db909`, no ar em 11/12/2026). Plano aprovado pelo usuário
+em 11/12/2026, com as quatro escolhas da fase 1 confirmadas. O aceite está na seção 10.
 Escopo: núcleo MiniJoomla (site e painel). O template CAMAP-V3 e o pacote exemplos-spfx não mudam.
 
 ## 1. Objetivo
@@ -217,3 +218,38 @@ Registros atualizados (`AGENTS.md`, memória da coordenação), commits por path
 - Linhas de colunas nas páginas híbridas.
 - Mais de uma linha por instância ou linha dentro de coluna.
 - Empilhamento das colunas em telas estreitas (o projeto é só para 1920×1080).
+
+## 10. Aceite (11/12/2026)
+
+**Publicação.** A MiniJoomla 0.21.0 foi ativada em `Default.aspx` e `Administrator.aspx`, e as páginas híbridas
+`NossoTime.aspx` e `SPFX.aspx` foram atualizadas e lidas de volta (270 arquivos conferidos por SHA-256).
+
+**Regressão, medida pelo DOM antes e depois da ativação, sem nenhuma Linha de colunas cadastrada.** As 11 rotas do
+menu, incluindo `#/category/teste`, ficaram **idênticas**: mesmas posições, mesmos módulos e mesmas medidas, sem
+alertas. Scripts em `tmp/linha-colunas/`.
+
+**Funcionalidade, em `#/category/teste`, a 1920 px.**
+- **Instâncias de teste**, atribuídas só a essa categoria:
+  - linha "Linha de colunas (teste)", id 36, com as colunas `teste-esq`, `teste-meio` e `teste-dir`;
+  - botões aprimorados 37 e 38 em `teste-esq` e 39 em `teste-dir`.
+- **Largura total:**
+  - linha de 1803 px, igual à `main-bottom`;
+  - colunas de 585 px, ou (1803 − 2 × 24) / 3, em x = 81, 690 e 1299;
+  - coluna do meio vazia mantendo o espaço;
+  - dois botões empilhados na esquerda;
+  - CSS do botão carregado;
+  - nenhum botão fora da linha.
+- **90% centralizada:** linha de 1622,7 px em x = 171,2 (5% de cada lado), com colunas de 524,9 px.
+- **Linha despublicada:** a linha e os três botões não aparecem em lugar nenhum, nem na `sidebar`, e a posição
+  volta à altura anterior.
+- **Painel**, conferido só por leitura:
+  - na lista, os módulos mostram o rótulo da coluna e "Coluna sem linha publicada" enquanto a linha está
+    despublicada;
+  - no formulário, o grupo "Linhas de colunas" lista as três colunas com rótulo.
+
+**Estado deixado para a revisão do usuário:** linha publicada, com largura total, na página de teste.
+
+**Qualidade:**
+- `npm test` 157/157;
+- revisão independente APROVADA, com um achado importante (leitura tolerante de linha corrompida) e dois menores,
+  todos corrigidos e reconferidos pelo revisor.
