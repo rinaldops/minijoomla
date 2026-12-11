@@ -442,6 +442,13 @@ A adoção e os limites por módulo estão em [Extensões](EXTENSOES.md).
 
 ## Posicionamento do módulo (0.20.0)
 
+**Lado a lado (0.20.1, decisão do usuário em 11/12/2026).** Com largura em % e alinhamento Padrão ou
+Esquerda, o invólucro fica em linha (`display:inline-block; vertical-align:top`): módulos vizinhos com largura
+em % ficam lado a lado, como colunas, enquanto couberem (50% + 50%, 33% x3), e quebram para a linha seguinte
+quando não couberem. As margens laterais entram na conta: a largura é `calc(N% - (esquerda + direita)px)`, então
+50% com margem direita de 20 px ocupa exatamente meia posição. Centralizado e Direita continuam em bloco, sozinhos
+na linha. Sem largura, nada muda.
+
 Parâmetros avançados de instância de módulo que posicionam o módulo dentro da
 posição do template. Valem para **todos** os módulos — nativos, CAMAP-V3 e
 extensões XML/JSON — porque são lidos do `settingsJson` avançado comum, e nos

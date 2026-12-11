@@ -263,7 +263,16 @@ export function moduleBoxStyle({ moduleMarginTop, moduleMarginRight, moduleMargi
   const width = Number.isFinite(widthNumber) && widthNumber >= 10 && widthNumber <= 100 ? widthNumber : null;
   const align = MODULE_ALIGN_KEYS.has(moduleAlign) ? moduleAlign : '';
   const declarations = [];
-  if (width !== null) declarations.push(`width:${width}%`, 'max-width:100%', 'box-sizing:border-box');
+  /* 0.20.1 (decisão do usuário, 11/12): com largura em % e alinhamento padrão/esquerda, os módulos ficam LADO A LADO,
+   * como colunas, enquanto couberem (50% + 50%, 33% ×3…), e quebram para a linha seguinte quando não couberem. As
+   * margens laterais entram na conta: a largura útil é N% menos as margens, então 50% com 20 px à direita ocupa
+   * exatamente meia posição. Centralizado/direita continuam sozinhos na linha (bloco). */
+  const sideBySide = width !== null && (align === '' || align === 'left');
+  if (width !== null) {
+    const lateral = sideBySide ? (left ?? 0) + (right ?? 0) : 0;
+    declarations.push(lateral ? `width:calc(${width}% - ${lateral}px)` : `width:${width}%`, 'max-width:100%', 'box-sizing:border-box');
+    if (sideBySide) declarations.push('display:inline-block', 'vertical-align:top');
+  }
   if (top !== null) declarations.push(`margin-top:${top}px`);
   if (bottom !== null) declarations.push(`margin-bottom:${bottom}px`);
   if (align === 'center') declarations.push('margin-left:auto', 'margin-right:auto');

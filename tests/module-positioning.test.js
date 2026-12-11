@@ -264,5 +264,12 @@ export async function runModulePositioningTests() {
   // 12. catálogo registrado de extensão não colide com os nomes novos.
   const catalog = moduleTypeCatalog([{ key: 'probe', title: 'Probe', type: 'Module', enabled: true, manifestJson: JSON.stringify({ params: [] }) }]);
   assert.ok(!catalog.some((type) => type.key === 'moduleMarginTop'), 'nomes de posicionamento não viram tipos de módulo');
-  console.log('module positioning: 12 grupos de testes aprovados');
+  // 13. 0.20.1: largura em % + alinhamento padrao/esquerda => lado a lado (inline-block), margens laterais na conta.
+  assert.equal(moduleBoxStyle({ moduleWidth: 50, moduleMarginRight: 20 }), 'width:calc(50% - 20px);max-width:100%;box-sizing:border-box;display:inline-block;vertical-align:top;margin-right:20px');
+  assert.equal(moduleBoxStyle({ moduleWidth: 50, moduleMarginLeft: 20, moduleAlign: 'left' }), 'width:calc(50% - 20px);max-width:100%;box-sizing:border-box;display:inline-block;vertical-align:top;margin-left:20px');
+  assert.equal(moduleBoxStyle({ moduleWidth: 33 }), 'width:33%;max-width:100%;box-sizing:border-box;display:inline-block;vertical-align:top');
+  assert.ok(!moduleBoxStyle({ moduleWidth: 90, moduleAlign: 'center' }).includes('inline-block'), 'centralizado fica sozinho na linha');
+  assert.ok(!moduleBoxStyle({ moduleWidth: 50, moduleAlign: 'right', moduleMarginRight: 10 }).includes('inline-block'), 'a direita fica sozinho na linha');
+  assert.ok(!moduleBoxStyle({ moduleMarginTop: 10 }).includes('inline-block'), 'sem largura nada muda');
+  console.log('module positioning: 13 grupos de testes aprovados');
 }
