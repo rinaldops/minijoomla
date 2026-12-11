@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Links rápidos em hierarquia</name>
   <description>Árvore recolhível de subcategorias de uma categoria raiz, com os artigos publicados de cada categoria como links, no estilo do exemplo SPFx react-quick-links-hierarchy.</description>
-  <version>0.3.1</version>
+  <version>0.3.2</version>
   <files>
     <filename module="mod_mj_quick_links_hierarchy">module.js</filename>
   </files>
@@ -31,9 +31,9 @@
       <option value="1">Sim</option>
       <option value="0">Não</option>
     </field>
-    <field name="buttonBackgroundColor" type="color" label="Cor de fundo dos botões (vazio usa o padrão)" default="" />
-    <field name="buttonTextColor" type="color" label="Cor do texto dos botões (vazio usa o padrão)" default="" />
-    <field name="buttonHoverBackgroundColor" type="color" label="Cor de fundo dos botões no hover (vazio usa o padrão)" default="" />
-    <field name="buttonHoverTextColor" type="color" label="Cor do texto dos botões no hover (vazio usa o padrão)" default="" />
+    <field name="buttonBackgroundColor" type="color" label="Cor de fundo dos botões Expandir/Recolher (vazio usa o padrão)" default="" />
+    <field name="buttonTextColor" type="color" label="Cor do texto dos botões Expandir/Recolher (vazio usa o padrão)" default="" />
+    <field name="buttonHoverBackgroundColor" type="color" label="Cor de fundo dos botões Expandir/Recolher no hover (vazio usa o padrão)" default="" />
+    <field name="buttonHoverTextColor" type="color" label="Cor do texto dos botões Expandir/Recolher no hover (vazio usa o padrão)" default="" />
   </fieldset></fields></config>
 </extension>

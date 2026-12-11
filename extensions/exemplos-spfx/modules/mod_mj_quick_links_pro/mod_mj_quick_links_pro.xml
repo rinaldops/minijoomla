@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Links rápidos pro</name>
   <description>Links rápidos em três estilos de exibição (cartões, botões ou lista), alimentados pelos artigos publicados de uma categoria, no estilo do exemplo SPFx react-quick-links-pro.</description>
-  <version>0.3.1</version>
+  <version>0.3.2</version>
   <files>
     <filename module="mod_mj_quick_links_pro">module.js</filename>
   </files>

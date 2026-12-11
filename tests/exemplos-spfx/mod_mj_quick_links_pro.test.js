@@ -37,7 +37,7 @@ export function runModMjQuickLinksProTests() {
   const xml = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/modules/mod_mj_quick_links_pro/mod_mj_quick_links_pro.xml'), 'utf8');
   const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_pro/mod_mj_quick_links_pro.xml' });
   assert.equal(manifest.key, 'mod_mj_quick_links_pro');
-  assert.equal(manifest.version, '0.3.1');
+  assert.equal(manifest.version, '0.3.2');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-pro.css')));
 
   // 2. Defaults do XML = settings; schema casa.

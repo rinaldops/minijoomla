@@ -293,10 +293,10 @@ const modMjQuickLinksHierarchy = {
     { name: 'startExpanded', type: 'boolean', label: 'Abrir a árvore expandida' },
     { name: 'leavesOnly', type: 'boolean', label: 'Somente último nível' },
     { name: 'showToggleButtons', type: 'boolean', label: 'Mostrar botões Expandir tudo/Recolher tudo' },
-    { name: 'buttonBackgroundColor', type: 'string', label: 'Cor de fundo dos botões (vazio usa o padrão)' },
-    { name: 'buttonTextColor', type: 'string', label: 'Cor do texto dos botões (vazio usa o padrão)' },
-    { name: 'buttonHoverBackgroundColor', type: 'string', label: 'Cor de fundo dos botões no hover (vazio usa o padrão)' },
-    { name: 'buttonHoverTextColor', type: 'string', label: 'Cor do texto dos botões no hover (vazio usa o padrão)' }
+    { name: 'buttonBackgroundColor', type: 'string', label: 'Cor de fundo dos botões Expandir/Recolher (vazio usa o padrão)' },
+    { name: 'buttonTextColor', type: 'string', label: 'Cor do texto dos botões Expandir/Recolher (vazio usa o padrão)' },
+    { name: 'buttonHoverBackgroundColor', type: 'string', label: 'Cor de fundo dos botões Expandir/Recolher no hover (vazio usa o padrão)' },
+    { name: 'buttonHoverTextColor', type: 'string', label: 'Cor do texto dos botões Expandir/Recolher no hover (vazio usa o padrão)' }
   ],
   render: renderQuickLinksHierarchy,
   bind: bindQuickLinksHierarchy

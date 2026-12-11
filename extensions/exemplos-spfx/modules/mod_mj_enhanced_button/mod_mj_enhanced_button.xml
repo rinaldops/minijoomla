@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Botão aprimorado</name>
   <description>Botão único configurável (rótulo, link, comportamento, alinhamento, dimensões, raio e estilos livres por allowlist), no estilo do exemplo SPFx react-enhanced-button.</description>
-  <version>0.3.1</version>
+  <version>0.3.2</version>
   <files>
     <filename module="mod_mj_enhanced_button">module.js</filename>
   </files>

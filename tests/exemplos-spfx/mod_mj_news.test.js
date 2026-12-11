@@ -25,7 +25,7 @@ const descriptor = parseJoomlaManifest(xmlText, {
 test('XML valido no parser real', () => {
   assert.equal(descriptor.key, 'mod_mj_news');
   assert.equal(descriptor.type, 'Module');
-  assert.equal(descriptor.version, '0.3.1');
+  assert.equal(descriptor.version, '0.3.2');
   assert.ok(descriptor.styles.length === 1, 'CSS do modulo declarado no media');
 });
 
