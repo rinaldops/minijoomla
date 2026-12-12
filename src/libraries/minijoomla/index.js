@@ -309,6 +309,10 @@ export function createApplication({
     const crumbs = [{ label: 'Início', href: router.link('/') }];
     const renderedModules = {};
     const activeModuleKeys = new Set();
+    // 0.22.0: `true` quando uma instância de `menu` desenhada nesta navegação
+    // assumiu o lugar do menu embutido — o shell então não passa `menus` ao
+    // template (substituição sem duplicar, fullPath e escopos híbridos).
+    let menuInstanceDrawn = false;
     let activeExtensions = [];
     let selectedTemplate;
     let similarArticles = [];
@@ -349,11 +353,12 @@ export function createApplication({
         renderConfig={...selectedConfig,templateParams:params,styleParams:params,templateStyleId:resolveTemplateStyleId(selectedConfig)};
       }
       if (headerScope) {
-        const menuHtml = modules.render('menu', { menus, link: (path) => routeLink(path), activePath: menuActivePath });
+        // 0.22.0: instâncias de `menu` em posição de cabeçalho são desenhadas
+        // como qualquer módulo; o menu embutido abaixo só é passado ao
+        // template quando NENHUMA instância desenhada ocupa o lugar dele.
         // Posições de cabeçalho: as declaradas pelo template (limitadas ao
         // manifesto pelo template-runtime), como o escopo footer faz com as
-        // de rodapé. O slot de menu/mod_menu continua vindo do mod_menu
-        // renderizado (menus), não de instâncias atribuídas.
+        // de rodapé.
         const manifestPositions = selectedTemplate.positions?.length ? [...selectedTemplate.positions] : [...TEMPLATE_MODULE_POSITIONS];
         const headerPositions = (selectedTemplate.supportsHeader === true && Array.isArray(selectedTemplate.headerPositions)
           ? selectedTemplate.headerPositions
@@ -381,6 +386,7 @@ export function createApplication({
         // Chaves de extensão efetivamente renderizadas (entry.name), como o
         // escopo footer — o mapa CSS é por chave de extensão, não de posição.
         const headerModuleKeys = new Set();
+        let menuInstanceDrawn = false;
         for (const position of headerPositions) {
           const ordered = (entries[position] ?? []).sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
           const available = [];
@@ -389,8 +395,13 @@ export function createApplication({
             available.push(entry);
             headerModuleKeys.add(entry.name);
           }
-          headerModules[position] = modules.renderPosition(position, available, moduleContext);
+          const rendered = modules.renderPosition(position, available, moduleContext);
+          // Qualquer instância de menu com HTML não vazio assume o lugar do
+          // menu embutido (substituição sem duplicar).
+          if (!menuInstanceDrawn && available.some((entry) => entry.name === 'menu') && rendered.trim()) menuInstanceDrawn = true;
+          headerModules[position] = rendered;
         }
+        const menuHtml = menuInstanceDrawn ? '' : modules.render('menu', { menus, link: (path) => routeLink(path), activePath: menuActivePath });
         externalStyles.apply([...headerModuleKeys], extensions);
         // activeItem/breadcrumbs: nó mais profundo marcado como corrente pela
         // rota de activeRoute (itens de URL externa comparam a string inteira).
@@ -651,7 +662,11 @@ export function createApplication({
             const cols = entry.layoutRowCells ?? [];
             context = { ...context, layoutRowCells: Object.fromEntries(cols.filter(Boolean).map((name) => [name, renderedModules[name] ?? ''])), layoutRowColumns: cols };
           }
-          fragments.push(modules.renderPosition(position, [entry], context));
+          const fragment = modules.renderPosition(position, [entry], context);
+          // 0.22.0: qualquer instância de `menu` desenhada (HTML não vazio)
+          // assume o lugar do menu embutido do shell nesta página.
+          if (!menuInstanceDrawn && entry.name === 'menu' && fragment.trim()) menuInstanceDrawn = true;
+          fragments.push(fragment);
         }
         renderedModules[position] = fragments.join('');
       }
@@ -666,7 +681,9 @@ export function createApplication({
     }
     if (navigationId !== latestNavigation) return;
     if (headerScope) {
-      const menuHtml = modules.render('menu', { menus, link: (path) => routeLink(path), activePath: menuActivePath });
+      // Fallback mínimo do cabeçalho (falha na navegação): o menu embutido
+      // só entra quando nenhuma instância foi desenhada antes da falha.
+      const menuHtml = menuInstanceDrawn ? '' : modules.render('menu', { menus, link: (path) => routeLink(path), activePath: menuActivePath });
       documentRef.body.innerHTML = `<header class="minijoomla-header" data-template-scope="header"><a href="${internalHomeUrl ? `${escapeHtml(internalHomeUrl)}#/` : '#/'}">${escapeHtml(siteConfig.siteName || 'MINIJOOMLA')}</a>${menuHtml}</header>`;
       cleanupShell = bindMenuTree(documentRef.body);
       return;
@@ -682,7 +699,7 @@ export function createApplication({
       documentRef.title = title === 'Início' ? siteConfig.siteName : `${title} | ${siteConfig.siteName}`;
       documentRef.body.innerHTML = renderPage({
         config: siteConfig,
-        menus: modules.render('menu', { menus, link: (path) => router.link(path), activePath: menuActivePath }),
+        menus: menuInstanceDrawn ? '' : modules.render('menu', { menus, link: (path) => router.link(path), activePath: menuActivePath }),
         breadcrumbs: componentVisible ? modules.render('breadcrumbs', { items: crumbs }) : '',
         content: body, modules: renderedModules, busy: false, componentVisible
       });

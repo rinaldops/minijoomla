@@ -15,6 +15,7 @@
  */
 import { moduleAssignmentMatches } from '../application/module-assignment.js';
 import { isWellFormedPositionName, templatePositions } from '../application/extension-input.js';
+import { isCssColor } from '../application/declared-params.js';
 import { LAYOUT_ROW_KEY, layoutRowColumnCount, layoutRowColumns } from './layout-row.js';
 
 export const DEFAULT_IMPORT = (url) => import(url);
@@ -243,6 +244,55 @@ function isAssignedRow(row, scope) {
 
 const MODULE_ALIGN_KEYS = new Set(['left', 'center', 'right']);
 const MARGIN_RE = /^-?\d+(?:\.\d+)?$/;
+/*
+ * Grupo "Botões" (0.22.0, seção 4.2 do plano): cada parâmetro preenchido
+ * vira uma variável CSS no invólucro, na ordem da tabela. Peso e caixa têm
+ * enumeração fechada; raio e tamanho são inteiros dentro da faixa. Valores
+ * gravados por fora do painel que não passam são ignorados aqui (o HTML não
+ * quebra); o painel recusa no save.
+ */
+const MODULE_BUTTON_VARS = Object.freeze([
+  ['moduleButtonBackground', '--mj-button-bg', 'color'],
+  ['moduleButtonText', '--mj-button-color', 'color'],
+  ['moduleButtonHoverBackground', '--mj-button-hover-bg', 'color'],
+  ['moduleButtonHoverText', '--mj-button-hover-color', 'color'],
+  ['moduleButtonActiveBackground', '--mj-button-active-bg', 'color'],
+  ['moduleButtonActiveText', '--mj-button-active-color', 'color'],
+  ['moduleButtonBorderColor', '--mj-button-border-color', 'color'],
+  ['moduleButtonRadius', '--mj-button-radius', 'range'],
+  ['moduleButtonFontSize', '--mj-button-font-size', 'range'],
+  ['moduleButtonFontWeight', '--mj-button-font-weight', 'weight'],
+  ['moduleButtonTextTransform', '--mj-button-text-transform', 'transform']
+]);
+
+/* Variáveis do grupo "Botões": só as preenchidas e válidas entram, sempre com
+ * valor gerado (número inteiro + "px", peso numérico, enumeração fechada),
+ * nunca o texto cru do painel no `style`. */
+function buttonVarDeclarations(chrome = {}) {
+  const declarations = [];
+  for (const [name, token, kind] of MODULE_BUTTON_VARS) {
+    const value = chrome[name];
+    if (value === undefined || value === null || value === '') continue;
+    if (kind === 'color') {
+      if (typeof value !== 'string' || !isCssColor(value)) continue;
+      declarations.push(`${token}:${value}`);
+      continue;
+    }
+    if (kind === 'range') {
+      const bounds = name === 'moduleButtonRadius' ? [0, 40] : [10, 32];
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < bounds[0] || value > bounds[1]) continue;
+      declarations.push(`${token}:${value}px`);
+      continue;
+    }
+    if (kind === 'weight') {
+      if (value === 'normal') declarations.push(`${token}:400`);
+      else if (value === 'bold') declarations.push(`${token}:700`);
+      continue;
+    }
+    if (value === 'none' || value === 'uppercase') declarations.push(`${token}:${value}`);
+  }
+  return declarations;
+}
 
 /*
  * Estilo inline do invólucro de posicionamento (0.20.0). String gerada —
@@ -257,7 +307,7 @@ const MARGIN_RE = /^-?\d+(?:\.\d+)?$/;
  * marginTop…marginLeft que extensões como a Missão/feature-band declaram
  * como parâmetros próprios: o invólucro do host lê apenas os nomes module*.
  */
-export function moduleBoxStyle({ moduleMarginTop, moduleMarginRight, moduleMarginBottom, moduleMarginLeft, moduleAlign, moduleWidth } = {}) {
+export function moduleBoxStyle({ moduleMarginTop, moduleMarginRight, moduleMarginBottom, moduleMarginLeft, moduleAlign, moduleWidth, ...buttonChrome } = {}) {
   const margin = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 400 ? value : (typeof value === 'string' && MARGIN_RE.test(value) && Number(value) >= 0 && Number(value) <= 400 ? Number(value) : null);
   const top = margin(moduleMarginTop), right = margin(moduleMarginRight), bottom = margin(moduleMarginBottom), left = margin(moduleMarginLeft);
   const widthNumber = typeof moduleWidth === 'number' ? moduleWidth : (typeof moduleWidth === 'string' && /^\d+(?:\.\d+)?$/.test(moduleWidth) ? Number(moduleWidth) : NaN);
@@ -284,6 +334,9 @@ export function moduleBoxStyle({ moduleMarginTop, moduleMarginRight, moduleMargi
     if (right !== null) declarations.push(`margin-right:${right}px`);
     if (left !== null) declarations.push(`margin-left:${left}px`);
   }
+  /* Grupo "Botões" (0.22.0): as variáveis entram depois das declarações de
+   * posicionamento, na ordem da tabela, só com valor validado. */
+  declarations.push(...buttonVarDeclarations(buttonChrome));
   return declarations.join(';');
 }
 
@@ -291,13 +344,18 @@ export function moduleBoxStyle({ moduleMarginTop, moduleMarginRight, moduleMargi
 function chromeAndSettings(settingsJson) {
   const parsed = safeParseSettings(settingsJson);
   if (!parsed) return { showTitle: true, moduleClass: '', headerTag: 'h2', headerClass: '', moduleBoxStyle: '', settings: undefined };
-  const { moduleClass, headerTag, headerClass, moduleMarginTop, moduleMarginRight, moduleMarginBottom, moduleMarginLeft, moduleAlign, moduleWidth, ...settings } = parsed;
+  const buttonKeys = Object.freeze(MODULE_BUTTON_VARS.map(([name]) => name));
+  const { moduleClass, headerTag, headerClass, moduleMarginTop, moduleMarginRight, moduleMarginBottom, moduleMarginLeft, moduleAlign, moduleWidth, ...buttonValues } = parsed;
+  const buttonChrome = {};
+  for (const key of buttonKeys) if (buttonValues[key] !== undefined) buttonChrome[key] = buttonValues[key];
+  const remaining = { ...buttonValues };
+  for (const key of buttonKeys) delete remaining[key];
   return {
     moduleClass: typeof moduleClass === 'string' ? moduleClass : '',
     headerTag: HEADER_TAGS.has(headerTag) ? headerTag : 'h2',
     headerClass: typeof headerClass === 'string' ? headerClass : '',
-    moduleBoxStyle: moduleBoxStyle({ moduleMarginTop, moduleMarginRight, moduleMarginBottom, moduleMarginLeft, moduleAlign, moduleWidth }),
-    settings: Object.keys(settings).length ? settings : undefined
+    moduleBoxStyle: moduleBoxStyle({ moduleMarginTop, moduleMarginRight, moduleMarginBottom, moduleMarginLeft, moduleAlign, moduleWidth, ...buttonChrome }),
+    settings: Object.keys(remaining).length ? remaining : undefined
   };
 }
 

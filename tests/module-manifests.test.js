@@ -26,7 +26,14 @@ export function runModuleManifestsTests() {
   for (const value of ['recent', 'oldest', 'title']) assert.ok(articles.includes(`<option value="${value}">`));
   assert.match(manifests.get('modules/mod_custom/mod_custom.xml').toString(), /name="html" type="textarea"/);
   assert.ok(BUILTIN_MODULE_TYPES.find(({ key }) => key === 'custom-html'), 'persisted keys remain unchanged');
-  assert.ok(!BUILTIN_MODULE_TYPES.some(({ key }) => ['menu', 'breadcrumbs'].includes(key)), 'shell types are not added to admin selection');
+  // 0.22.0: `menu` é tipo selecionável (instância em posição substitui o menu
+  // embutido); `breadcrumbs` continua só do shell.
+  assert.ok(BUILTIN_MODULE_TYPES.some(({ key }) => key === 'menu'), 'menu is a selectable admin type (0.22.0)');
+  const menuType = BUILTIN_MODULE_TYPES.find(({ key }) => key === 'menu');
+  assert.equal(NATIVE_MODULE_PACKAGES.filter(({ folder }) => folder === 'mod_menu').length, 1, 'mod_menu package is not duplicated');
+  assert.equal(NATIVE_MODULE_PACKAGES.find(({ folder }) => folder === 'mod_menu').key, 'menu');
+  assert.equal(NATIVE_MODULE_PACKAGES.find(({ folder }) => folder === 'mod_menu').params, menuType.params, 'catalog params are the same object the package declares');
+  assert.ok(!BUILTIN_MODULE_TYPES.some(({ key }) => key === 'breadcrumbs'), 'breadcrumbs stays shell-only');
   assert.equal(generateModuleManifests([], '0.5.1').size, 0);
   assert.equal(generateModuleManifests(['modules/mod_third_party/widget.js'], '0.5.1').size, 0);
   assert.equal(generateModuleManifests(paths.slice(0, 2), '0.5.1').size, 1, 'target closure controls inclusion');

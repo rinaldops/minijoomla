@@ -64,6 +64,11 @@ ${positionSelect}<div class="admin-field"><label for="admin-module-ordering">Ord
 <fieldset class="admin-assignment"><legend>Itens de menu</legend><ul>${(Array.isArray(menu) ? menu : []).map((item) => check(`menu:${item.id}`, `${item.title} (${item.path ?? ''})`)).join('') || '<li>Nenhum item de menu.</li>'}</ul></fieldset>
 <fieldset class="admin-assignment"><legend>Tipos de página</legend><ul>${ASSIGNMENT_ROUTES.map((route) => check(`route:${route}`, ROUTE_LABELS[route])).join('')}</ul></fieldset>
 <fieldset class="admin-assignment"><legend>Categorias</legend><ul>${(Array.isArray(categories) ? categories : []).filter((category) => category.alias).map((category) => check(`category:${category.alias}`, category.title)).join('') || '<li>Nenhuma categoria.</li>'}</ul></fieldset>${unlistedTokens.length ? `<fieldset class="admin-assignment"><legend>Atribuições existentes fora do catálogo atual</legend><ul>${unlistedTokens.map((token) => check(token, token)).join('')}</ul></fieldset>` : ''}`;
-  const advancedTab = paramFields('module-advanced', MODULE_ADVANCED_PARAMS, settings);
+  // Aba Avançado: campos comuns, depois o grupo "Botões" (0.22.0) com um
+  // subtítulo para separar visualmente — mesmos ids/names, a leitura do
+  // formulário continua pelo [name="param:…"].
+  const advancedCommon = MODULE_ADVANCED_PARAMS.filter((definition) => !definition.name.startsWith('moduleButton'));
+  const advancedButtons = MODULE_ADVANCED_PARAMS.filter((definition) => definition.name.startsWith('moduleButton'));
+  const advancedTab = `${paramFields('module-advanced', advancedCommon, settings)}<h4 class="admin-help-group">Botões</h4>${paramFields('module-advanced', advancedButtons, settings)}`;
   return `<form class="admin-form" data-ext-form="module">${tabs('module', [['module', 'Módulo', moduleTab + (type ? '' : '<p class="admin-help">Escolha o tipo para ver os parâmetros específicos.</p>')], ['params', 'Parâmetros', type ? paramFields('module', typeDefinitions, paramValues) : '<p class="admin-empty">Escolha o tipo de módulo.</p>'], ['assignment', 'Atribuição de menu', assignmentTab], ['advanced', 'Avançado', advancedTab]])}${formActions(link('/moduleInstances'), isNew ? 'Criar' : 'Salvar e fechar')}</form>`;
 }

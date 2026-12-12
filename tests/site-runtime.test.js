@@ -273,11 +273,14 @@ export async function runSiteRuntimeTests() {
     }
   });
   await managedMenu.app.router.navigate('#/');
-  assert.equal((managedMenu.documentRef.body.innerHTML.match(/Nested child/g) ?? []).length, 2);
+  // 0.22.0: a instância de menu desenhada SUBSTITUI o menu embutido (sem
+  // duplicar) — exatamente uma árvore de menu na página, com os dados do
+  // gerenciador de menus, e controles de submenu sem ids repetidos.
+  assert.equal((managedMenu.documentRef.body.innerHTML.match(/Nested child/g) ?? []).length, 1, 'instância desenhada substitui o menu embutido');
   const submenuIds = [...managedMenu.documentRef.body.innerHTML.matchAll(/aria-controls="([^"]+)"/g)].map((match) => match[1]);
   assert.equal(new Set(submenuIds).size, submenuIds.length);
   managedMenu.app.stop();
-  console.log('ok - managed menu instances receive menu data and nested menus have distinct controls');
+  console.log('ok - managed menu instances receive menu data, replace the embedded menu (0.22.0) and nested menus have distinct controls');
 
   // Menu-item assignment (`assignment:'only'`/`assignmentJson:'menu:<id>'`) is resolved end-to-end
   // from the real navigated path, through resolveActiveMenuItemId -> resolveModuleEntries, never

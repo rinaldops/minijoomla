@@ -25,6 +25,13 @@ export const BUILTIN_MODULE_TYPES = Object.freeze([
   { key: 'footer', title: 'Rodapé', description: 'Copyright com ano e nome do site.', params: [{ name: 'siteName', type: 'text', label: 'Nome do site', default: '' }, { name: 'text', type: 'text', label: 'Texto adicional', default: '' }] },
   { key: 'articles', title: 'Artigos', description: 'Lista genérica de artigos por categoria e ordenação.', params: [limit(5), { name: 'category', type: 'text', label: 'Alias da categoria', default: '' }, { name: 'ordering', type: 'select', label: 'Ordenação', options: ['recent', 'oldest', 'title'], default: 'recent' }, { name: 'showDate', type: 'checkbox', label: 'Mostrar data', default: false }] },
   { key: 'search', title: 'Busca', description: 'Formulário de busca do site.', params: [{ name: 'label', type: 'text', label: 'Rótulo do campo', default: 'Buscar' }, { name: 'buttonText', type: 'text', label: 'Texto do botão', default: 'Buscar' }] },
+  // 0.22.0: o menu principal vira tipo selecionável, como o mod_menu do
+  // Joomla. Os parâmetros são os mesmos do pacote mod_menu de sempre.
+  { key: 'menu', title: 'Menu', description: 'Menu hierárquico do site (itens do gerenciador de menus)', params: [
+    { name: 'startLevel', type: 'number', label: 'Nível inicial', min: 1, default: 1 },
+    { name: 'endLevel', type: 'number', label: 'Nível final', min: 0, default: 0 },
+    { name: 'showAllChildren', type: 'checkbox', label: 'Mostrar todos os filhos', default: true }
+  ] },
   // Linha de colunas (0.21.0): divide a posição em 2 a 4 colunas iguais; cada coluna vira uma posição
   // com o nome escolhido. Contrato em ../modules/layout-row.js e docs/PLANO-LINHA-DE-COLUNAS.md.
   { key: 'layout-row', title: 'Linha de colunas', description: 'Divide a largura da posição em 2 a 4 colunas iguais; cada coluna vira uma posição nova, com o nome escolhido, onde outros módulos podem ser publicados.', params: [
@@ -38,14 +45,11 @@ export const BUILTIN_MODULE_TYPES = Object.freeze([
 ].map((type) => Object.freeze({ ...type, builtin: true, params: normalizeParamDefinitions(type.params) })));
 
 // Package names are independent of the persisted module keys (custom-html, etc.).
-// Menu and breadcrumbs are built into the shell, not selectable admin types.
+// Menu (0.22.0) is selectable as an admin type AND a package here — the entry
+// comes from BUILTIN_MODULE_TYPES now, with folder mod_menu; the number of
+// generated native manifests does not change. Breadcrumbs stay shell-only.
 export const NATIVE_MODULE_PACKAGES = Object.freeze([
   ...BUILTIN_MODULE_TYPES.map((type) => Object.freeze({ ...type, folder: `mod_${type.key === 'custom-html' ? 'custom' : type.key.replaceAll('-', '_')}` })),
-  Object.freeze({ key: 'menu', folder: 'mod_menu', title: 'Menu', description: 'Menu hierárquico do site.', params: normalizeParamDefinitions([
-    { name: 'startLevel', type: 'number', label: 'Nível inicial', min: 1, default: 1 },
-    { name: 'endLevel', type: 'number', label: 'Nível final', min: 0, default: 0 },
-    { name: 'showAllChildren', type: 'checkbox', label: 'Mostrar todos os filhos', default: true }
-  ]) }),
   Object.freeze({ key: 'breadcrumbs', folder: 'mod_breadcrumbs', title: 'Breadcrumbs', description: 'Trilha de navegação do site.', params: normalizeParamDefinitions([
     { name: 'showHome', type: 'checkbox', label: 'Mostrar início', default: true },
     { name: 'showLast', type: 'checkbox', label: 'Mostrar último item', default: true },
@@ -79,7 +83,29 @@ export const MODULE_ADVANCED_PARAMS = normalizeParamDefinitions([
     { value: 'center', label: 'Centralizado' },
     { value: 'right', label: 'Direita' }
   ] },
-  { name: 'moduleWidth', type: 'number', label: 'Largura na posição (%)', min: 10, max: 100 }
+  { name: 'moduleWidth', type: 'number', label: 'Largura na posição (%)', min: 10, max: 100 },
+  // Grupo "Botões" (0.22.0, seção 4.1 da Padronização): cores, letra e borda
+  // dos botões do módulo, como variáveis CSS no invólucro. Sem `default` —
+  // vazio é "usar o padrão do módulo ou do template" e nunca uma cor fixa.
+  { name: 'moduleButtonBackground', type: 'color', label: 'Botões — cor de fundo' },
+  { name: 'moduleButtonText', type: 'color', label: 'Botões — cor do texto' },
+  { name: 'moduleButtonHoverBackground', type: 'color', label: 'Botões — fundo ao passar o mouse' },
+  { name: 'moduleButtonHoverText', type: 'color', label: 'Botões — texto ao passar o mouse' },
+  { name: 'moduleButtonActiveBackground', type: 'color', label: 'Botões — fundo do botão ativo ou selecionado' },
+  { name: 'moduleButtonActiveText', type: 'color', label: 'Botões — texto do botão ativo ou selecionado' },
+  { name: 'moduleButtonBorderColor', type: 'color', label: 'Botões — cor da borda' },
+  { name: 'moduleButtonRadius', type: 'number', label: 'Botões — raio dos cantos (px)', min: 0, max: 40 },
+  { name: 'moduleButtonFontSize', type: 'number', label: 'Botões — tamanho da letra (px)', min: 10, max: 32 },
+  { name: 'moduleButtonFontWeight', type: 'select', label: 'Botões — peso da letra', options: [
+    { value: '', label: 'Padrão' },
+    { value: 'normal', label: 'Normal' },
+    { value: 'bold', label: 'Negrito' }
+  ] },
+  { name: 'moduleButtonTextTransform', type: 'select', label: 'Botões — caixa da letra', options: [
+    { value: '', label: 'Padrão' },
+    { value: 'none', label: 'Normal' },
+    { value: 'uppercase', label: 'MAIÚSCULAS' }
+  ] }
 ]);
 
 export const MODULE_CLASS_PATTERN = /^[a-zA-Z0-9_ -]{0,120}$/;
