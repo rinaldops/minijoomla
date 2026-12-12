@@ -1,6 +1,6 @@
 # Plano R-01: sobreposição de layouts e layouts alternativos
 
-Situação: **aprovado pelo usuário em 11/12/2026; implementação iniciada**. Escopo: núcleo e painel MiniJoomla; pacote de demonstração para teste, sem mudança visual automática no CAMAP-V3. Versão de release a definir após a integração.
+Situação: **implementado e publicado na release 0.23.0; aceite funcional de layouts pendente**. Em 12/12/2026, as quatro páginas do site foram atualizadas e lidas de volta na mesma versão; a coluna `ModuleLayout` foi criada e confirmada como texto opcional. A suíte integrada anterior à correção final do transporte passou com 170 suítes aprovadas, 1 ignorada e 0 falhas; a correção final do deploy passou em nove execuções focadas. A home e o painel foram abertos após a publicação, com seletor Layout habilitado em uma instância de teste. Falta demonstrar os layouts no cenário isolado da seção 4 e concluir o aceite visual e das rotas. Escopo: núcleo e painel MiniJoomla; pacote de demonstração para teste, sem mudança visual automática no CAMAP-V3.
 
 ## Aditivo proposto — armazenamento seguro do layout de módulo
 
