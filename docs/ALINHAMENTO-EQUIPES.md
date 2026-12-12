@@ -65,7 +65,7 @@ arquivo; quem muda uma regra registra aqui a data e o motivo.
    - prefixos de título: **"Padronizacao …"** e **"R-xx …"**;
    - quem receber relatório da outra frente repassa ao dono.
 7. **Worktrees:**
-   - a `MINIJOOMLA-worktree01` é da Time GPT;
+   - a `MINIJOOMLA-worktree01` é do Time GPT;
    - a padronização usa a `MINIJOOMLA-worktree02`, recriada para a segunda fase;
    - nunca mexer na worktree da outra frente.
 8. **Finais de linha:**
@@ -122,6 +122,6 @@ arquivo; quem muda uma regra registra aqui a data e o motivo.
   **acrescentam** linhas, no fim do bloco respectivo, para evitar conflito.
 - **Documentos compartilhados** (`docs/CONTRATOS.md`, `docs/EXTENSOES.md` e `docs/ROADMAP-PARIDADE-JOOMLA.md`): cada
   equipe edita só as próprias seções, novas e ao fim do arquivo ou na seção do próprio item.
-- **Testes de terceiros:** se uma mudança da Time GPT quebrar um teste da padronização (`menu-module`,
+- **Testes de terceiros:** se uma mudança do Time GPT quebrar um teste da padronização (`menu-module`,
   `module-button-style`, `padrao-modulos-*`), ou o contrário, o dono do teste é avisado antes de alterar a
   expectativa.
