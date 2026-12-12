@@ -67,6 +67,10 @@ validados. Cor aceita `#rgb`, `#rrggbb`, `rgb()` ou `rgba()`.
 1. Todo botão, ou link ou `summary` com cara de botão, **lê** as variáveis com o valor de hoje como reserva:
    `background: var(--mj-button-bg, <padrão>)`, e assim para texto, hover, ativo, borda, raio e letra. Sem opção
    preenchida, o visual tem de ser idêntico ao anterior.
+1a. **Borda por estado:** em repouso, a cor da borda lê `--mj-button-border-color`. O grupo não tem variável própria
+   de borda para hover e ativo. No `:hover`, a borda acompanha `--mj-button-hover-color`; no ativo, uma das
+   `--mj-button-active-*`. É a prática já publicada na fase 1 (Aniversários, Glossário, Hero, Mermaid, Notícias e
+   Hierarquia), e o verificador `scripts/padrao-modulos-check.mjs` aplica a mesma regra.
 2. **Estado ativo** por `aria-current`, `aria-pressed="true"` ou classe de ativo do módulo, lendo
    `--mj-button-active-*`.
 3. **CSS de módulo nunca declara variável** (`--x: …`), só lê.
@@ -76,6 +80,15 @@ validados. Cor aceita `#rgb`, `#rrggbb`, `rgb()` ou `rgba()`.
    menu, que é estrutura do site.
 6. **Seletores não dependem de filho direto da posição** (`.posição > .módulo`), porque entre os dois pode haver o
    invólucro `mj-module-box`, a grade e a célula de uma Linha de colunas.
+
+**Folhas de template** (ex.: Cassiopeia, CAMAP-V3) seguem as mesmas regras de botão, auditadas pelo verificador em
+modo `template`, com três exceções documentadas:
+- o template pode declarar as próprias variáveis;
+- regras dentro de `@media (forced-colors…)` e `@media print` usam cores de sistema ou de impressão, por
+  acessibilidade;
+- variantes **semânticas** escolhidas pelo autor (`.btn-secondary`, `.btn-success`, `.btn-info`, `.btn-warning`,
+  `.btn-danger`, `.btn-light`, `.btn-dark`, `.btn-link`) mantêm **só as cores** do significado (fundo, texto e borda);
+  raio e letra delas continuam lendo as variáveis.
 
 ## 6. Critério de entrada de um módulo novo ou de versão nova
 

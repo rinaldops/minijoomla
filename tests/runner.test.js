@@ -9,7 +9,7 @@ import { copyTestTree, removeTestDirectory } from './tooling-validation.test.js'
 
 const PROJECT = fileURLToPath(new URL('../', import.meta.url));
 // Suites that need the real parser closure (tmp/step2/camap-source), absent from standalone copies.
-const CLOSURE_FILES = ['xml-module-css-fallback.test.js'];
+const CLOSURE_FILES = ['xml-module-css-fallback.test.js', 'padrao-modulos-spfx.test.js', 'padrao-modulos-camap.test.js', 'padrao-modulos-verificador.test.js'];
 const OPTIONAL_FILES = [
   'admin-joomla-forms.test.js', 'admin-integrity.test.js', 'admin-extensions-service.test.js',
   'admin-extensions-app.test.js', 'spmiddle-integration.test.js', 'template-revision-integration.test.js', 'template-revision-composition.test.js', 'extension-migration-composition.test.js',

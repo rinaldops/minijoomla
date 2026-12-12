@@ -455,7 +455,7 @@ export async function runCassiopeiaTemplateTests() {
     assert.doesNotMatch(rule, /border-(?:top|bottom): 4px/, 'No corporate accent bands');
   }
   assert.match(css, /\.icon-menu::before[\s\S]*?\.icon-menu::after \{[^}]*height: 2px;[^}]*content: ""/, 'Hamburger keeps three strokes without shadows');
-  assert.match(css, /:is\(button\[type="submit"\], \.btn-primary\):focus-visible \{\s*color: #fff;/, 'Primary anchor buttons do not inherit low-contrast global link hover color');
+  assert.match(css, /:is\(button\[type="submit"\], \.btn-primary\):focus-visible \{\s*color: (?:#fff|var\(--mj-button-hover-color, #fff\));/, 'Primary anchor buttons do not inherit low-contrast global link hover color (padrão 0.22.0: o grupo Botões pode mudar a cor; sem opção, a reserva continua #fff)');
   assert.match(css, /a:not\(\.btn, \.btn-primary\)/, 'Header/footer ordinary-link colors exclude primary anchor buttons');
   assert.match(css, /\.back-to-top-link:not\(\.visible\):not\(:focus-visible\) \{ clip-path: inset\(50%\); pointer-events: none; \}/, 'Back-to-top stays discoverable by keyboard');
   assert.match(css, /\.pagination > a\[aria-current="page"\]:focus-visible \{ outline-color: #fff; outline-offset: -4px;/, 'Active pagination has contrasting inset focus');

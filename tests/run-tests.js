@@ -164,7 +164,15 @@ export const TEST_SUITES = Object.freeze([
   ['menu-module.test.js', 'runMenuModuleTests'],
   ['layout-row-site.test.js', 'runLayoutRowSiteTests'],
   ['generic-installation-host-assertions.test.js', 'runGenericInstallationHostAssertionsTests'],
-  ['update-hybrid-pages-cli.test.js', 'runUpdateHybridPagesCliTests']
+  ['update-hybrid-pages-cli.test.js', 'runUpdateHybridPagesCliTests'],
+  ['padrao-modulos-nativos.test.js', 'runPadraoModulosNativosTests'],
+  // Fase 2 (padronização, trilha 1): auditoria tipo a tipo + verificador. As
+  // duas suítes de verificador precisam da closure offline de parsers reais
+  // (tmp/step2/camap-source), a mesma do empacotador — sem ela o runner pula.
+  ['padrao-modulos-spfx.test.js', 'runPadraoModulosSpfxTests', false, true],
+  ['padrao-modulos-camap.test.js', 'runPadraoModulosCamapTests', false, true],
+  ['padrao-modulos-verificador.test.js', 'runPadraoModulosVerificadorTests', false, true],
+  ['menu-module-paridade.test.js', 'runMenuModuleParidadeTests']
 ].map(([file, entryPoint, requiresSPMiddle = false, requiresParserClosure = false]) =>
   Object.freeze({ file, entryPoint, requiresSPMiddle, requiresParserClosure })));
 

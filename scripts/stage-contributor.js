@@ -521,7 +521,20 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'tests/standalone-examples.test.js',
   'tests/static-ui.test.js',
   'tests/tinymce-notices.test.js',
-  'tests/tooling-validation.test.js'
+  'tests/tooling-validation.test.js',
+  'tests/padrao-modulos-nativos.test.js',
+  'tests/padrao-modulos-spfx.test.js',
+  'tests/padrao-modulos-camap.test.js',
+  'tests/padrao-modulos-verificador.test.js',
+  'scripts/padrao-modulos-check.mjs',
+  'tests/menu-module-paridade.test.js',
+  'scripts/gerar-fixture-menu-0.21.0.mjs',
+  'tests/fixtures/menu-embutido-0.21.0/plano-4-itens-full.html',
+  'tests/fixtures/menu-embutido-0.21.0/plano-4-itens-header.html',
+  'tests/fixtures/menu-embutido-0.21.0/hierarquico-2-niveis-ativo-full.html',
+  'tests/fixtures/menu-embutido-0.21.0/hierarquico-2-niveis-ativo-header.html',
+  'tests/fixtures/menu-embutido-0.21.0/url-externa-full.html',
+  'tests/fixtures/menu-embutido-0.21.0/url-externa-header.html'
 ].sort());
 
 function within(root, path) {
