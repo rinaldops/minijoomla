@@ -206,7 +206,18 @@ async function provisionModuleLayoutColumn() {
   // exatamente à coluna — schema derivado, nunca a lista inteira.
   const instances = MINIJOOMLA_SCHEMAS.moduleInstances;
   const singleFieldSchema = { ...instances, fields: instances.fields.filter((field) => field.internalName === MODULE_LAYOUT_COLUMN.internalName), indexes: [] };
-  const manager = createProvisioningManager({ schema: singleFieldSchema, transport });
+  // O transporte REST usa JSON sem metadata OData, como no provisionamento
+  // geral acima. A ação do SPMIDDLE inclui metadata para modo verbose;
+  // encaminhá-la ao endpoint nometadata é recusado pelo SharePoint.
+  const fieldTransport = {
+    ...transport,
+    request(path, options = {}) {
+      if (options.method !== 'POST' || !options.body) return transport.request(path, options);
+      const { __metadata, ...body } = options.body;
+      return transport.request(path, { ...options, body });
+    }
+  };
+  const manager = createProvisioningManager({ schema: singleFieldSchema, transport: fieldTransport });
   const inspected = await manager.inspect();
   if (inspected.missing) throw refused(`A lista ${MODULE_LAYOUT_COLUMN.listTitle} desapareceu durante a inspecao.`);
   const planned = inspected.actions.filter((action) => action.kind === 'field' && action.target === MODULE_LAYOUT_COLUMN.internalName);

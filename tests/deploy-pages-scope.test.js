@@ -134,6 +134,7 @@ export function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage 
       // Manager apply: POST da coluna — criação REST do campo (R-01). A forma
       // do bridgeFetch é {method:"POST",...}: a CHAVE sai sem aspas.
       if (expression.includes(`MiniJoomlaModuleInstances')/fields"`) && expression.includes('method:"POST"') && expression.includes('ModuleLayout')) {
+        if (expression.includes('__metadata')) return answer(answerRest({ error: { message: '__metadata não é permitido em nometadata' } }, 400));
         if (['required', 'number', 'default', 'indexed', 'list-missing', 'compatible'].includes(moduleLayout)) {
           // Sem estado ausente não há criação: o deploy nem chega aqui
           // (a sonda estrita identifica a coluna antes). Recusa de segurança.
