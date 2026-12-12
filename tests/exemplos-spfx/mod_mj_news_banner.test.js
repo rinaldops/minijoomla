@@ -25,7 +25,7 @@ const descriptor = parseJoomlaManifest(xmlText, {
 test('XML valido no parser real', () => {
   assert.equal(descriptor.key, 'mod_mj_news_banner');
   assert.equal(descriptor.type, 'Module');
-  assert.equal(descriptor.version, '0.3.2');
+  assert.equal(descriptor.version, '0.4.0');
 });
 
 test('defaults do XML = settings do module.js', () => {

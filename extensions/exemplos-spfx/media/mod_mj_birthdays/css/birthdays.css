@@ -166,23 +166,27 @@
 }
 
 /* Botão "Carregar mais" com prioridade sobre o template (regra 2 do lote 4):
- * raiz + classe (≥ 2 classes) e propriedades explícitas. */
+ * raiz + classe (≥ 2 classes) e propriedades explícitas. Cores do grupo
+ * "Botões" da aba Avançado (`--mj-button-…`, no invólucro do módulo); sem
+ * opção preenchida, o visual é o atual. */
 .mod-mj-birthdays .mod-mj-birthdays__more{
-  border:1px solid var(--mj-line,#d9dee5);
-  background:var(--mj-surface,#ffffff);
-  color:var(--mj-ink,#1f2933);
-  border-radius:16px;
+  border:1px solid var(--mj-button-border-color,var(--mj-line,#d9dee5));
+  background:var(--mj-button-bg,var(--mj-surface,#ffffff));
+  color:var(--mj-button-color,var(--mj-ink,#1f2933));
+  border-radius:var(--mj-button-radius,16px);
   min-height:auto;
   padding:4px 14px;
-  font-size:13px;
-  font-weight:400;
+  font-size:var(--mj-button-font-size,13px);
+  font-weight:var(--mj-button-font-weight,400);
+  text-transform:var(--mj-button-text-transform,none);
   font-family:inherit;
   cursor:pointer;
 }
 
 .mod-mj-birthdays .mod-mj-birthdays__more:hover{
-  border-color:var(--mj-accent,#0b6e4f);
-  color:var(--mj-accent,#0b6e4f);
+  background:var(--mj-button-hover-bg,var(--mj-surface,#ffffff));
+  border-color:var(--mj-button-hover-color,var(--mj-accent,#0b6e4f));
+  color:var(--mj-button-hover-color,var(--mj-accent,#0b6e4f));
 }
 
 /* ---------- layout timeline (web part BirthdaysTimeline) ---------- */

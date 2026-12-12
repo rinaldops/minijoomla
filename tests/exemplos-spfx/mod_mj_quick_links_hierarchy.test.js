@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
-import modMjQuickLinksHierarchy, { buildTree, articleHref, bindQuickLinksHierarchy, resolveButtonTokens } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_hierarchy/module.js';
+import modMjQuickLinksHierarchy, { buildTree, articleHref, bindQuickLinksHierarchy } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_hierarchy/module.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
@@ -34,7 +34,7 @@ export function runModMjQuickLinksHierarchyTests() {
   const xml = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/modules/mod_mj_quick_links_hierarchy/mod_mj_quick_links_hierarchy.xml'), 'utf8');
   const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_hierarchy/mod_mj_quick_links_hierarchy.xml' });
   assert.equal(manifest.key, 'mod_mj_quick_links_hierarchy');
-  assert.equal(manifest.version, '0.3.2');
+  assert.equal(manifest.version, '0.4.0');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-hierarchy.css')));
 
   // 2. Defaults do XML = settings; radio 0/1 → checkbox.
@@ -237,43 +237,43 @@ export function runModMjQuickLinksHierarchyTests() {
   const rootIsLeaf = buildTree({ settings: settings({ leavesOnly: '1' }), categories: [CATEGORIES[0]], articles: [article({ id: 30, alias: 'unico', title: 'Único', categoryId: 1 })] });
   assert.deepEqual(rootIsLeaf.rootLinks.map((link) => link.title), ['Único'], 'raiz sem filhos conta como folha');
 
-  // 13d. Cores dos botões: inline só quando preenchidas; inválidas caem no padrão.
-  assert.deepEqual(resolveButtonTokens({}), [], 'sem cores ⇒ nenhum token inline');
-  assert.deepEqual(resolveButtonTokens({
-    buttonBackgroundColor: '#ff0000', buttonTextColor: '#00ff00',
-    buttonHoverBackgroundColor: '#0000ff', buttonHoverTextColor: '#123456'
-  }), [
-    '--mod-toggle-bg: #ff0000', '--mod-toggle-fg: #00ff00',
-    '--mod-toggle-hover-bg: #0000ff', '--mod-toggle-hover-fg: #123456'
-  ], 'as 4 cores viram custom properties inline');
-  const invalidTokens = resolveButtonTokens({
-    buttonTextColor: '#abc', buttonHoverTextColor: '#abcd'
-  });
-  assert.deepEqual(invalidTokens, ['--mod-toggle-fg: #abc'], 'nenhum token em branco/inválido passa');
-  assert.deepEqual(resolveButtonTokens({
-    buttonBackgroundColor: '#ff0000', buttonTextColor: 'red',
-    buttonHoverBackgroundColor: 'url(x)', buttonHoverTextColor: '#abcd'
-  }), ['--mod-toggle-bg: #ff0000'], 'cor inválida não vira token');
-  const colored = modMjQuickLinksHierarchy.render({
-    settings: settings({ buttonBackgroundColor: '#ff0000', buttonHoverTextColor: '#123456' }),
+  // 13d. Padronização 12/12: os 4 parâmetros de cor button*Color saíram do XML e
+  // do module.js (o grupo "Botões" da aba Avançado assume). Settings antigos com
+  // as chaves não quebram: o render ignora e não emite style inline na raiz.
+  const removedColors = ['buttonBackgroundColor', 'buttonTextColor', 'buttonHoverBackgroundColor', 'buttonHoverTextColor'];
+  for (const name of removedColors) {
+    assert.ok(!xml.includes(`name="${name}"`), `parâmetro ${name} fora do XML`);
+    assert.ok(!manifest.params.some((param) => param.name === name), `parâmetro ${name} fora do manifest`);
+    assert.ok(!modMjQuickLinksHierarchy.settingsSchema.some((entry) => entry.name === name), `parâmetro ${name} fora do settingsSchema`);
+    assert.ok(!Object.hasOwn(modMjQuickLinksHierarchy.settings, name), `parâmetro ${name} fora de settings`);
+  }
+  const legacyColors = modMjQuickLinksHierarchy.render({
+    settings: settings({ buttonBackgroundColor: '#ff0000', buttonTextColor: '#00ff00', buttonHoverBackgroundColor: '#0000ff', buttonHoverTextColor: '#123456' }),
     categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES
   });
-  const coloredStyle = (colored.match(/style="([^"]*)"/) ?? [])[1] ?? '';
-  assert.equal(coloredStyle, '--mod-toggle-bg: #ff0000; --mod-toggle-hover-fg: #123456', 'tokens inline na raiz, só os preenchidos');
+  assert.ok(!/style="/.test(legacyColors), 'render com chaves antigas não emite style inline');
   const plainHtml = modMjQuickLinksHierarchy.render({ settings: settings(), categories: DEEP_CATEGORIES, articles: DEEP_ARTICLES });
-  assert.ok(!/style="/.test(plainHtml), 'sem cores não emite style inline');
+  assert.equal(legacyColors, plainHtml, 'render com chaves antigas = render limpo');
+  assert.ok(!css.includes('--mod-toggle'), 'nenhuma leitura de --mod-toggle sobrou no CSS');
 
-  // 13e. CSS dos botões lê as custom properties com padrão; sem declaração de
-  // custom property no arquivo. Regra 2 do lote 4: as regras de botão são
-  // prefixadas pela raiz (≥ 2 classes) para vencerem o template.
-  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*background-color: var\(--mod-toggle-bg, var\(--mj-surface, #ffffff\)\);/s, 'fundo do botão via --mod-toggle-bg');
-  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*color: var\(--mod-toggle-fg, var\(--mj-ink, #1f2933\)\);/s, 'texto do botão via --mod-toggle-fg');
-  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle:hover \{[^}]*background-color: var\(--mod-toggle-hover-bg, var\(--mj-surface, #ffffff\)\);/s, 'fundo do hover via --mod-toggle-hover-bg');
-  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle:hover \{[^}]*color: var\(--mod-toggle-hover-fg, var\(--mj-accent, #0b6e4f\)\);/s, 'texto do hover via --mod-toggle-hover-fg');
-  assert.ok(!/^\s*--mod-|\{\s*--mod-|:\s*--mod-[\w-]+\s*;/m.test(css.replace(/var\([^)]*\)/g, '')), 'sem declaração de custom property no CSS');
+  // 13e. CSS dos botões lê as variáveis padrão --mj-button-… (grupo "Botões" da
+  // aba Avançado, no invólucro do módulo), com o valor de HEAD como reserva;
+  // sem declaração de custom property no arquivo. Regra 2 do lote 4: as regras
+  // de botão são prefixadas pela raiz (≥ 2 classes) para vencerem o template.
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*background-color: var\(--mj-button-bg, var\(--mj-surface, #ffffff\)\);/s, 'fundo do botão via --mj-button-bg');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*color: var\(--mj-button-color, var\(--mj-ink, #1f2933\)\);/s, 'texto do botão via --mj-button-color');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*border: 1px solid var\(--mj-button-border-color, var\(--mj-line, #d9dee5\)\);/s, 'borda do botão via --mj-button-border-color');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*border-radius: var\(--mj-button-radius, 4px\);/s, 'raio do botão via --mj-button-radius');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*font-size: var\(--mj-button-font-size, 0\.85em\);/s, 'tamanho da letra via --mj-button-font-size');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*font-weight: var\(--mj-button-font-weight, 400\);/s, 'peso da letra via --mj-button-font-weight');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*text-transform: var\(--mj-button-text-transform, none\);/s, 'caixa da letra via --mj-button-text-transform');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle:hover \{[^}]*background-color: var\(--mj-button-hover-bg, var\(--mj-surface, #ffffff\)\);/s, 'fundo do hover via --mj-button-hover-bg');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle:hover \{[^}]*border-color: var\(--mj-button-hover-color, var\(--mj-accent, #0b6e4f\)\);/s, 'borda do hover via --mj-button-hover-color');
+  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle:hover \{[^}]*color: var\(--mj-button-hover-color, var\(--mj-accent, #0b6e4f\)\);/s, 'texto do hover via --mj-button-hover-color');
+  assert.doesNotMatch(css, /--mj-button-[a-z-]+\s*:/, 'CSS não declara custom property');
 
   // 13f. Regra 2 do lote 4: nenhuma regra de botão com uma classe só (perderia
-  // para `.camap-v3-template button`); as cores pintam SÓ os botões
+  // para `.camap-v3-template button`); as variáveis valem SÓ para os botões
   // Expandir/Recolher; cabeçalhos e links mantêm o visual atual.
   const buttonRules = [
     '.mod-mj-quick-links-hierarchy__toggle',
@@ -286,12 +286,13 @@ export function runModMjQuickLinksHierarchyTests() {
   for (const selectorText of buttonRules) {
     assert.ok(css.includes(`.mod-mj-quick-links-hierarchy ${selectorText}`), `regra de botão ${selectorText} prefixada pela raiz (≥ 2 classes)`);
   }
-  // 11/12 (decisão do usuário): as cores dos parâmetros valem SÓ para os botões Expandir/Recolher; cabeçalhos,
-  // títulos e links mantêm o visual original.
-  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*background-color: var\(--mod-toggle-bg,/s, 'toggle usa a cor de fundo escolhida');
-  assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle \{[^}]*color: var\(--mod-toggle-fg,/s, 'toggle usa a cor de texto escolhida');
+  // 11/12 → 12/12 (padronização): as variáveis do grupo "Botões" valem SÓ para os
+  // botões Expandir/Recolher; cabeçalhos, títulos e links mantêm o visual original.
   const semToggle = css.replace(/\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__toggle(:hover)? \{[^}]*\}/g, '');
-  assert.doesNotMatch(semToggle.replace(/\/\*[\s\S]*?\*\//g, ''), /--mod-toggle/, 'nenhum outro elemento usa as cores dos botões');
+  assert.doesNotMatch((semToggle.match(/--mj-button-[a-z-]+/g) ?? []).length ? semToggle.replace(/--mj-button-[a-z-]+/g, '') : semToggle, /--mj-button-[a-z-]+\s*:/, 'nenhum outro elemento observa as variáveis');
+  const headerRule = /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__header \{([^}]*)\}/.exec(css);
+  assert.ok(headerRule, 'regra do cabeçalho presente');
+  assert.ok(!headerRule[1].includes('--mj-button'), 'cabeçalho não usa as variáveis do grupo "Botões"');
   assert.match(css, /\.mod-mj-quick-links-hierarchy \.mod-mj-quick-links-hierarchy__header \{[^}]*background-color: rgba\(0, 0, 0, 0\.02\);/s, 'cabeçalho com o fundo original');
   assert.match(css, /\.mod-mj-quick-links-hierarchy__node-title \{[^}]*color: var\(--mj-ink, #1f2933\);/s, 'título da categoria com a cor original');
 

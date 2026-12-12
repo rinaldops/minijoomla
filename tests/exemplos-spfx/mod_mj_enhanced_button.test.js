@@ -36,7 +36,7 @@ export function runModMjEnhancedButtonTests() {
   }
   if (manifest) {
     assert.equal(manifest.key, 'mod_mj_enhanced_button');
-    assert.equal(manifest.version, '0.3.2');
+    assert.equal(manifest.version, '0.4.0');
     assert.ok(manifest.styles.some((style) => style.includes('enhanced-button.css')));
 
     // 2. Defaults do XML = settings; schema casa com o XML.
@@ -213,8 +213,26 @@ export function runModMjEnhancedButtonTests() {
   }
   assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*min-height: auto;/s, 'min-height próprio contra o 44px do template');
   assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*padding: 8px 16px;/s, 'padding próprio contra o template');
-  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*background-color: var\(--mj-accent, #0b6e4f\);/s, 'fundo verde do módulo');
-  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*color: var\(--mj-surface, #ffffff\);/s, 'texto branco do módulo');
+
+  // 13b-II. Padronização 12/12: as variáveis padrão --mj-button-… (grupo
+  // "Botões" da aba Avançado, no invólucro do módulo) são o padrão do botão,
+  // com os valores de HEAD como reserva. Campos de CSS livre continuam
+  // vencendo: buttonStyles/buttonOnHoverStyles viram style inline e <style>
+  // escopado (autoridade maior), como hoje.
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*font-size: var\(--mj-button-font-size, 16px\);/s, 'letra por variável');
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*font-weight: var\(--mj-button-font-weight, 600\);/s, 'peso por variável');
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*text-transform: var\(--mj-button-text-transform, none\);/s, 'caixa por variável');
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*border-radius: var\(--mj-button-radius, 0\);/s, 'raio por variável');
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*background-color: var\(--mj-button-bg, var\(--mj-accent, #0b6e4f\)\);/s, 'fundo verde do módulo por variável');
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*color: var\(--mj-button-color, var\(--mj-surface, #ffffff\)\);/s, 'texto branco do módulo por variável');
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link:hover \{[^}]*background-color: var\(--mj-button-hover-bg, var\(--mj-accent-dark, #084f39\)\);/s, 'fundo do hover por variável');
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link:hover \{[^}]*color: var\(--mj-button-hover-color, var\(--mj-surface, #ffffff\)\);/s, 'texto do hover por variável');
+
+  // 13b-III. CSS livre continua vencendo sobre as variáveis e sobre a folha:
+  // o style inline do botão e o <style> escopado do hover têm prioridade.
+  const freeCss = modMjEnhancedButton.render({ settings: { ...modMjEnhancedButton.settings, label: 'Livre', buttonStyles: 'background-color: #123456; color: #abcdef', buttonOnHoverStyles: 'background-color: #654321' } });
+  assert.match(freeCss, /<a class="mod-mj-enhanced-button__link"[^>]*style="[^"]*background-color: #123456/, 'CSS livre do botão vira style inline (vence as variáveis)');
+  assert.match(freeCss, /<style>\.mod-mj-enhanced-button\[data-mj-btn="[^"]+"\]\s*\.mod-mj-enhanced-button__link:hover\{[^}]*background-color: #654321/, 'CSS livre do hover vira <style> escopado (vence as variáveis)');
 
   console.log(`ok - mod_mj_enhanced_button (XML${xmlCheckSkipped ? ' pendente (type=icon da 0.19.0)' : ''}, defaults, render, safeUrl, escape, opções, allowlist com 10 casos maliciosos, hover escopado, ícone nas 4 posições/sem ícone/host antigo, regra 2 dos botões, CSS)`);
 }

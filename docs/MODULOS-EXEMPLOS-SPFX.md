@@ -422,10 +422,6 @@ descartado (não publica pasta vazia).
 | `startExpanded` | Abrir a árvore expandida (0/1) — original começa recolhido | `0` |
 | `leavesOnly` | Somente último nível (0/1) | `0` |
 | `showToggleButtons` | Mostrar botões Expandir tudo/Recolher tudo (0/1) | `1` |
-| `buttonBackgroundColor` | Cor de fundo dos botões (vazio usa o padrão) | `''` |
-| `buttonTextColor` | Cor do texto dos botões (vazio usa o padrão) | `''` |
-| `buttonHoverBackgroundColor` | Cor de fundo dos botões no hover (vazio usa o padrão) | `''` |
-| `buttonHoverTextColor` | Cor do texto dos botões no hover (vazio usa o padrão) | `''` |
 
 **Ordem.** Artigos por `ordering` asc; sem ordering, `orderBy` (título pt-BR ou
 publicação decrescente). Nós por título.
@@ -437,15 +433,15 @@ raiz, quando ela tem filhos — ficam ocultos, mas a estrutura de categorias at�
 as folhas continua navegável. A contagem (`showCount`) passa a refletir apenas o
 que é exibido.
 
-**Cores dos botões (lote 4, 10/12; alcance corrigido na 0.3.2 por decisão do usuário em 11/12).** As quatro
-cores (`type="color"`, vazio usa o padrão) pintam **somente** os botões "Expandir tudo"/"Recolher tudo" (`__toggle`).
-Cabeçalhos de categoria, títulos e links dos artigos mantêm o visual original. Aplicação por instância: cada custom property
-vem inline na raiz (`style="--mod-toggle-…: …"`) **somente quando preenchida**;
-o CSS lê com `var(--mod-…, padrão)` e o padrão é o visual atual de cada
-elemento. Prioridade sobre o template: toda regra de botão é prefixada pela
+**Botões (padronização 12/12).** Os quatro parâmetros de cor (`buttonBackgroundColor`, `buttonTextColor`,
+`buttonHoverBackgroundColor`, `buttonHoverTextColor`) foram retirados: os botões "Expandir tudo"/"Recolher tudo"
+(`__toggle`) leem as variáveis padrão `--mj-button-…`, emitidas pelo núcleo no invólucro `div.mj-module-box`
+(grupo "Botões" da aba Avançado), com o visual atual como reserva. Cabeçalhos de categoria, títulos e links dos
+artigos mantêm o visual original. Prioridade sobre o template: toda regra de botão é prefixada pela
 raiz do módulo (≥ 2 classes) e define `background`, `color`, `border`,
 `border-radius`, `padding`, `min-height` e `font`, para não herdar o
-azul/44px de `.camap-v3-template button`.
+azul/44px de `.camap-v3-template button`. Valores gravados no ar com as chaves antigos continuam aceitos como
+não declarados (rollback da reversão da versão).
 
 **Checkbox dos toggles (lote 4, 10/12).** Parâmetro novo
 `showToggleButtons` (radio 1/0, padrão 1): desligado, os botões
@@ -533,12 +529,14 @@ de 320px da Lista quando há largura definida; itens continuam do mesmo
 tamanho (linhas iguais) e a grade fica centralizada quando sobra espaço.
 Vazio/inválido ⇒ grade fluida automática de antes.
 
-**Prioridade sobre o template (regra 2 do lote 4).** A pílula do estilo
+**Prioridade sobre o template (regra 2 do lote 4) e variáveis padrão (padronização 12/12).** A pílula do estilo
 "Botões" é um link usado como botão: o seletor base
 `.mod-mj-quick-links-pro .mod-mj-quick-links-pro__button` tem duas classes
 (especificidade (0,2,0)) e define explicitamente `background`, `color`,
 `border`, `border-radius`, `padding`, `min-height` e `font` para não herdar
-o azul/44px de `.camap-v3-template button`.
+o azul/44px de `.camap-v3-template button`. Fundo, texto, hover, raio e letra
+vem das variáveis padrão `--mj-button-…` (grupo "Botões" da aba Avançado do
+núcleo, no invólucro do módulo), com o visual atual como reserva.
 
 **Ícone do item (pedido do usuário, MiniJoomla 0.19.0).** Com "Mostrar ícones"
 ligado, o **ícone do artigo** (`attribsJson.icon`, SVG via `context.icon` do
@@ -604,18 +602,8 @@ _Origem: `samples/react-hero-webpart`._
 | --- | --- | --- |
 | `categoryAlias` | Alias da categoria dos termos | (vazio = seção some) |
 | `title` | Título | (vazio oculta) |
-| `letterBg` | Cor de fundo das letras A–Z (vazio = padrão) | (vazio) |
-| `letterColor` | Cor do texto das letras A–Z (vazio = padrão) | (vazio) |
-| `letterHoverBg` | Fundo da letra A–Z no hover (vazio = padrão) | (vazio) |
-| `letterHoverColor` | Texto da letra A–Z no hover (vazio = padrão) | (vazio) |
-| `letterActiveBg` | Fundo da letra A–Z ativa/selecionada (vazio = padrão) | (vazio) |
-| `letterActiveColor` | Texto da letra A–Z ativa/selecionada (vazio = padrão) | (vazio) |
-| `buttonBg` | Cor de fundo dos demais botões (vazio = padrão) | (vazio) |
-| `buttonColor` | Cor do texto dos demais botões (vazio = padrão) | (vazio) |
-| `buttonHoverBg` | Fundo dos demais botões no hover (vazio = padrão) | (vazio) |
-| `buttonHoverColor` | Texto dos demais botões no hover (vazio = padrão) | (vazio) |
 
-Parâmetros de cor (10/12/2026, pedido do usuário): `type="color"` validado pelo host (`#rrggbb`; vazio = padrão atual). Letras A–Z e demais botões ("Mostrar tudo"/"Expandir tudo") têm controles **separados**. Aplicação por instância: cada cor preenchida vira custom property inline na raiz (`style="--mod-gloss-…"`); o CSS consome com `var(--mod-gloss-…, padrão)`, sem declarar custom property no arquivo. Letra desabilitada (sem termos) mantém a aparência distinguível (cinza da linha) e ignora as cores do usuário. Prioridade sobre o template (lote 4, 10/12): toda regra de botão (pills, letras A–Z e o summary dos acordeões) é prefixada pela raiz (`@.mod-mj-glossary …`) com ≥ 2 classes e define explicitamente `min-height`, `padding`, `border`, `border-radius`, `background` e `color`, para não herdar o azul/44px de `.camap-v3-template button` (0,1,1) — a letra **com termos** mostra a cor escolhida e a letra sem termos continua distinguível.
+**Botões (padronização 12/12).** Os dez parâmetros de cor (`letterBg`, `letterColor`, `letterHoverBg`, `letterHoverColor`, `letterActiveBg`, `letterActiveColor`, `buttonBg`, `buttonColor`, `buttonHoverBg`, `buttonHoverColor`) foram retirados: pills, letras A–Z e o summary dos acordeões leem as variáveis padrão `--mj-button-…`, emitidas pelo núcleo no invólucro `div.mj-module-box` (grupo "Botões" da aba Avançado), com o visual atual como reserva — sem nenhuma opção preenchida, o visual é o de antes. O estado ativo (letra selecionada, pill "Mostrar tudo") usa `--mj-button-active-bg`/`--mj-button-active-color`. Letra desabilitada (sem termos) mantém a aparência distinguível (cinza da linha) e ignora as variáveis. Prioridade sobre o template (lote 4, 10/12): toda regra de botão é prefixada pela raiz (`.mod-mj-glossary …`) com ≥ 2 classes e define explicitamente `min-height`, `padding`, `border`, `border-radius`, `background` e `color`, para não herdar o azul/44px de `.camap-v3-template button` (0,1,1). Valores gravados no ar com as chaves antigas continuam aceitos como não declarados (rollback da reversão da versão).
 
 **Interação (`bind`):** índice A–Z ("Mostrar tudo" + letras; letras sem termo desabilitadas), filtro por letra, busca em termo + definição (normalização NFD + minúsculas), "Expandir tudo"/"Recolher tudo" alternando o rótulo, mensagem "Nenhum termo do glossário corresponde ao filtro atual." quando nada casa. Sem JS: todos os grupos e termos ficam visíveis e o acordeão nativo `<details>/<summary>` continua funcionando.
 
@@ -653,10 +641,6 @@ Ajuste do coordenador: o `<media>` do XML declara **somente** `css/mermaid.css` 
 | `mermaidText` | Definição do diagrama Mermaid | (vazio = seção some) |
 | `chartWidth` | Largura do desenho, em porcentagem da largura do módulo (10 a 100) | `100` |
 | `zoomControls` | Mostrar controles de zoom (`radio` 1/0, vira booleano) | `1` |
-| `buttonBackgroundColor` | Cor de fundo dos botões de zoom (vazio usa o padrão) | (vazio) |
-| `buttonTextColor` | Cor do texto dos botões de zoom (vazio usa o padrão) | (vazio) |
-| `buttonHoverBackgroundColor` | Cor de fundo dos botões de zoom no hover (vazio usa o padrão) | (vazio) |
-| `buttonHoverTextColor` | Cor do texto dos botões de zoom no hover (vazio usa o padrão) | (vazio) |
 
 **Largura em porcentual (lote 3):** o desenho ocupa `chartWidth`% da largura do módulo, centralizado
 (`margin-left/right: auto` no contêiner) — 90% ⇒ 5% de margem de cada lado. Aplicado inline no render
@@ -680,13 +664,19 @@ devolvida ao host é síncrona e remove **todos** os listeners (botões, roda, m
 **todas as instâncias** da página e zera o transform — o zoom de uma instância nunca interfere na
 outra, e o cleanup geral remove os listeners de cada uma (teste dedicado com duas instâncias).
 
-**Cores dos botões de zoom (lote 4, 10/12).** Parâmetros NOVOS `type="color"` — fundo, texto, fundo
-no hover e texto no hover (vazio = visual atual) — aplicados por instância como custom properties
-inline na raiz (`style="--mod-mermaid-btn-…"`); o CSS consome com
-`var(--mod-mermaid-btn-…, padrão)`. Prioridade sobre o template: a regra dos botões é prefixada pela
+**Parâmetros** (nome, rótulo, default):
+
+| Nome | Rótulo | Default |
+| --- | --- | --- |
+| `title` | Título | (vazio oculta) |
+| `mermaidText` | Definição do diagrama Mermaid | (vazio = seção some) |
+| `chartWidth` | Largura do desenho, em porcentagem da largura do módulo (10 a 100) | `100` |
+| `zoomControls` | Mostrar controles de zoom (`radio` 1/0, vira booleano) | `1` |
+
+**Botões de zoom (padronização 12/12).** Os quatro parâmetros de cor (`buttonBackgroundColor`, `buttonTextColor`, `buttonHoverBackgroundColor`, `buttonHoverTextColor`) foram retirados: os botões +/−/Ajustar leem as variáveis padrão `--mj-button-…`, emitidas pelo núcleo no invólucro `div.mj-module-box` (grupo "Botões" da aba Avançado), com o visual atual como reserva. Prioridade sobre o template: a regra dos botões é prefixada pela
 raiz (`.mod-mj-mermaid .mod-mj-mermaid__zoom-btn`, ≥ 2 classes) e define `min-height`, `padding`,
 `border`, `border-radius`, `background-color` e `color`, para não herdar o azul/44px de
-`.camap-v3-template button`.
+`.camap-v3-template button`. Valores gravados no ar com as chaves antigas continuam aceitos como não declarados (rollback da reversão da versão).
 
 **`bind`:** carrega o script **uma única vez por página** (`<script src>` com a URL de `new URL('../../media/mod_mj_mermaid/js/mermaid.min.js', import.meta.url)`, reaproveitando `globalThis.mermaid` se já existir), `mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' })` e, para cada instância, `await mermaid.render(<id único>, texto)` ⇒ insere o SVG no contêiner e oculta o `<pre>`, ligando em seguida os controles de zoom/pan descritos acima. Erro de sintaxe ⇒ "Não foi possível desenhar o diagrama." com o código-fonte permanecendo visível. A limpeza devolvida ao host cancela desenhos pendentes e remove os listeners de zoom; o `<script>` da biblioteca é injetado uma vez por página e permanece carregado (reuso deliberado — o cleanup só cancela o desenho pendente, não remove o script, e o `initialize` é idempotente).
 

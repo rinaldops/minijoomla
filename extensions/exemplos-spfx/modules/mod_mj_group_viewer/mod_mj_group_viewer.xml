@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Visualizador de grupos do site</name>
   <description>Busca e explora os grupos do SharePoint do site atual: detalhes do grupo escolhido, lista de membros e exportação em CSV. Somente leitura.</description>
-  <version>0.3.2</version>
+  <version>0.4.0</version>
   <files>
     <filename module="mod_mj_group_viewer">module.js</filename>
   </files>

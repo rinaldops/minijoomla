@@ -25,7 +25,7 @@ const descriptor = parseJoomlaManifest(xmlText, {
 test('XML valido no parser real', () => {
   assert.equal(descriptor.key, 'mod_mj_news');
   assert.equal(descriptor.type, 'Module');
-  assert.equal(descriptor.version, '0.3.2');
+  assert.equal(descriptor.version, '0.4.0');
   assert.ok(descriptor.styles.length === 1, 'CSS do modulo declarado no media');
 });
 
@@ -387,6 +387,26 @@ test('regra 2 do lote 4 — botão "Compartilhar" com ≥ 2 classes', () => {
     assert.ok(withoutComments.includes(`.mod-mj-news ${selector}`), `regra ${selector} prefixada pela raiz (≥ 2 classes)`);
   }
   assert.ok(!/(^|\n|,)\s*\.mod-mj-news-card__share[^,{]*\{/.test(withoutComments.replace(/\.mod-mj-news \.mod-mj-news-card__share/g, '')), 'nenhuma regra do botão sem prefixo');
+});
+
+test('CSS: botão "Compartilhar" lê as variáveis padrão --mj-button-… com o valor anterior como reserva (padronização 12/12)', () => {
+  /* Padrões = exatamente os valores de HEAD (git show); sem nenhuma opção do
+   * grupo "Botões" preenchida, o visual não muda. */
+  const shareRule = /\.mod-mj-news \.mod-mj-news-card__share \{([^}]*)\}/.exec(cssText);
+  assert.ok(shareRule, 'regra base do botão presente');
+  assert.match(shareRule[1], /font-size: var\(--mj-button-font-size, 12px\);/, 'letra por variável');
+  assert.match(shareRule[1], /font-weight: var\(--mj-button-font-weight, 400\);/, 'peso por variável');
+  assert.match(shareRule[1], /text-transform: var\(--mj-button-text-transform, none\);/, 'caixa por variável');
+  assert.match(shareRule[1], /border: 1px solid var\(--mj-button-border-color, var\(--mj-line, #d9dee5\)\);/, 'borda por variável');
+  assert.match(shareRule[1], /border-radius: var\(--mj-button-radius, 999px\);/, 'raio por variável');
+  assert.match(shareRule[1], /background: var\(--mj-button-bg, transparent\);/, 'fundo por variável');
+  assert.match(shareRule[1], /color: var\(--mj-button-color, var\(--mj-ink, #1f2933\)\);/, 'texto por variável');
+  const shareHover = /\.mod-mj-news \.mod-mj-news-card__share:hover \{([^}]*)\}/.exec(cssText);
+  assert.ok(shareHover, 'regra do hover do botão presente');
+  assert.match(shareHover[1], /background: var\(--mj-button-hover-bg, transparent\)/, 'fundo do hover por variável');
+  assert.match(shareHover[1], /border-color: var\(--mj-button-hover-color, var\(--mj-accent, #0b6e4f\)\)/, 'borda do hover por variável');
+  assert.match(shareHover[1], /color: var\(--mj-button-hover-color, var\(--mj-accent, #0b6e4f\)\)/, 'texto do hover por variável');
+  assert.doesNotMatch(cssText.replace(/\/\*[\s\S]*?\*\//g, ''), /--mj-button-[a-z-]+\s*:/, 'nenhuma custom property declarada no CSS');
 });
 
 test('CSS: hover do card com destaque do hero (scale + contorno + transicao) e focus-within', () => {

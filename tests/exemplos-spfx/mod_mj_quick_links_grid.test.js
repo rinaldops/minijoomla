@@ -34,7 +34,7 @@ export function runModMjQuickLinksGridTests() {
   const xml = readFileSync(resolve(repoRoot, xmlPath), 'utf8');
   const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_grid/mod_mj_quick_links_grid.xml' });
   assert.equal(manifest.key, 'mod_mj_quick_links_grid');
-  assert.equal(manifest.version, '0.3.2');
+  assert.equal(manifest.version, '0.4.0');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-grid.css')));
 
   // 2. Defaults do XML = settings; schema casa.

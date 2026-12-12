@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Banner de notícias</name>
   <description>Banner de destaque com imagem dos artigos mais recentes de uma categoria, com lista lateral clicável.</description>
-  <version>0.3.2</version>
+  <version>0.4.0</version>
   <files>
     <filename module="mod_mj_news_banner">module.js</filename>
   </files>

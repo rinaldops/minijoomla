@@ -149,22 +149,26 @@
 }
 
 /* Botões com prioridade sobre o template (regra 2 do lote 4): raiz + classe
- * (≥ 2 classes) e propriedades explícitas contra `.camap-v3-template button`. */
+ * (≥ 2 classes) e propriedades explícitas contra `.camap-v3-template button`.
+ * Cores do grupo "Botões" da aba Avançado (`--mj-button-…`, no invólucro do
+ * módulo); sem opção preenchida, o visual é o atual. */
 .mod-mj-group-viewer .mod-mj-group-viewer__button{
-  border:1px solid var(--mj-accent,#0b6e4f);
-  border-radius:4px;
-  background:var(--mj-surface,#ffffff);
-  color:var(--mj-accent,#0b6e4f);
+  border:1px solid var(--mj-button-border-color,var(--mj-accent,#0b6e4f));
+  border-radius:var(--mj-button-radius,4px);
+  background:var(--mj-button-bg,var(--mj-surface,#ffffff));
+  color:var(--mj-button-color,var(--mj-accent,#0b6e4f));
   min-height:auto;
   padding:6px 14px;
-  font-size:13px;
-  font-weight:400;
+  font-size:var(--mj-button-font-size,13px);
+  font-weight:var(--mj-button-font-weight,400);
+  text-transform:var(--mj-button-text-transform,none);
   font-family:inherit;
   cursor:pointer;
 }
 
 .mod-mj-group-viewer .mod-mj-group-viewer__button:hover{
-  background:color-mix(in srgb,var(--mj-accent,#0b6e4f) 12%,var(--mj-surface,#ffffff));
+  background:var(--mj-button-hover-bg,color-mix(in srgb,var(--mj-accent,#0b6e4f) 12%,var(--mj-surface,#ffffff)));
+  color:var(--mj-button-hover-color,var(--mj-accent,#0b6e4f));
 }
 
 .mod-mj-group-viewer .mod-mj-group-viewer__button:focus-visible{

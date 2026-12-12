@@ -27,8 +27,9 @@
 /* Botões com prioridade sobre o template (regra 2 do lote 4): prefixados pela
  * raiz (≥ 2 classes) e definem explicitamente o que o template
  * `.camap-v3-template button` impõe (min-height, padding, border, raio,
- * fundo, texto, peso). Cores por instância (type="color"; vazio = padrão no
- * fallback); letras A–Z e demais botões têm controles separados. */
+ * fundo, texto, peso). Cores do grupo "Botões" da aba Avançado do núcleo
+ * (`--mj-button-…`, no invólucro do módulo; vazio = padrão no var()).
+ * Letras A–Z e demais botões compartilham as variáveis padrão. */
 .mod-mj-glossary .mod-mj-glossary__pill {
   display: inline-flex;
   align-items: center;
@@ -36,26 +37,27 @@
   height: 1.9rem;
   min-height: auto;
   padding: 0 0.9rem;
-  border: 1px solid var(--mj-line, #d9dee5);
-  border-radius: 1rem;
-  background-color: var(--mod-gloss-button-bg, var(--mj-surface, #ffffff));
-  color: var(--mod-gloss-button-color, var(--mj-ink, #1f2933));
-  font-size: 0.85rem;
-  font-weight: 600;
+  border: 1px solid var(--mj-button-border-color, var(--mj-line, #d9dee5));
+  border-radius: var(--mj-button-radius, 1rem);
+  background-color: var(--mj-button-bg, var(--mj-surface, #ffffff));
+  color: var(--mj-button-color, var(--mj-ink, #1f2933));
+  font-size: var(--mj-button-font-size, 0.85rem);
+  font-weight: var(--mj-button-font-weight, 600);
+  text-transform: var(--mj-button-text-transform, none);
   cursor: pointer;
   white-space: nowrap;
 }
 
 .mod-mj-glossary .mod-mj-glossary__pill:hover:not(:disabled) {
-  border-color: var(--mod-gloss-button-hover-color, var(--mj-accent, #0b6e4f));
-  background-color: var(--mod-gloss-button-hover-bg, var(--mj-surface, #ffffff));
-  color: var(--mod-gloss-button-hover-color, var(--mj-accent, #0b6e4f));
+  border-color: var(--mj-button-hover-color, var(--mj-accent, #0b6e4f));
+  background-color: var(--mj-button-hover-bg, var(--mj-surface, #ffffff));
+  color: var(--mj-button-hover-color, var(--mj-accent, #0b6e4f));
 }
 
 .mod-mj-glossary .mod-mj-glossary__pill--active {
-  background-color: var(--mj-accent, #0b6e4f);
-  border-color: var(--mj-accent, #0b6e4f);
-  color: var(--mj-surface, #ffffff);
+  background-color: var(--mj-button-active-bg, var(--mj-accent, #0b6e4f));
+  border-color: var(--mj-button-active-bg, var(--mj-accent, #0b6e4f));
+  color: var(--mj-button-active-color, var(--mj-surface, #ffffff));
 }
 
 .mod-mj-glossary .mod-mj-glossary__pill:disabled {
@@ -78,8 +80,9 @@
 }
 
 /* Letras A–Z: mesma prioridade da regra 2 (raiz + classe) e propriedades
- * explícitas contra o template. A letra COM termos mostra a cor escolhida;
- * a desabilitada (sem termos) mantém a regra própria abaixo, distinguível. */
+ * explícitas contra o template. A letra COM termos mostra as variáveis
+ * padrão; a desabilitada (sem termos) mantém a regra própria abaixo,
+ * distinguível. */
 .mod-mj-glossary .mod-mj-glossary__letter {
   width: 1.9rem;
   height: 1.9rem;
@@ -88,19 +91,20 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: 0;
-  background: var(--mod-gloss-letter-bg, transparent);
-  color: var(--mod-gloss-letter-color, var(--mj-ink, #1f2933));
-  font-size: 0.85rem;
-  font-weight: 600;
+  border: 1px solid var(--mj-button-border-color, transparent);
+  border-radius: var(--mj-button-radius, 0);
+  background: var(--mj-button-bg, transparent);
+  color: var(--mj-button-color, var(--mj-ink, #1f2933));
+  font-size: var(--mj-button-font-size, 0.85rem);
+  font-weight: var(--mj-button-font-weight, 600);
+  text-transform: var(--mj-button-text-transform, none);
   cursor: pointer;
 }
 
 .mod-mj-glossary .mod-mj-glossary__letter:hover:not(:disabled) {
   border-color: var(--mj-line, #d9dee5);
-  background-color: var(--mod-gloss-letter-hover-bg, var(--mj-surface, #ffffff));
-  color: var(--mod-gloss-letter-hover-color, var(--mj-ink, #1f2933));
+  background-color: var(--mj-button-hover-bg, var(--mj-surface, #ffffff));
+  color: var(--mj-button-hover-color, var(--mj-ink, #1f2933));
 }
 
 /* Letra desabilitada (sem termos) permanece distinguível das habilitadas. */
@@ -111,8 +115,8 @@
 }
 
 .mod-mj-glossary .mod-mj-glossary__letter[aria-selected="true"] {
-  background-color: var(--mod-gloss-letter-active-bg, var(--mj-accent, #0b6e4f));
-  color: var(--mod-gloss-letter-active-color, var(--mj-surface, #ffffff));
+  background-color: var(--mj-button-active-bg, var(--mj-accent, #0b6e4f));
+  color: var(--mj-button-active-color, var(--mj-surface, #ffffff));
 }
 
 /* Busca. */
@@ -177,20 +181,23 @@
   border-color: var(--mj-muted, #5f6b7a);
 }
 
-/* Cabeçalho do acordeão (summary usado como botão): prioridade da regra 2. */
+/* Cabeçalho do acordeão (summary usado como botão): prioridade da regra 2.
+ * Lê as variáveis padrão do grupo "Botões" nas declarações que já tinha,
+ * com o valor atual como reserva (sem opções, visual idêntico). */
 .mod-mj-glossary .mod-mj-glossary__summary {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   padding: 0.7rem 1rem;
   cursor: pointer;
-  font-size: 0.95rem;
-  color: var(--mj-ink, #1f2933);
+  font-size: var(--mj-button-font-size, 0.95rem);
+  color: var(--mj-button-color, var(--mj-ink, #1f2933));
+  text-transform: var(--mj-button-text-transform, none);
   list-style: none;
 }
 
 .mod-mj-glossary .mod-mj-glossary__summary:hover {
-  background-color: color-mix(in srgb, var(--mj-muted, #5f6b7a) 6%, var(--mj-surface, #ffffff));
+  background-color: var(--mj-button-hover-bg, color-mix(in srgb, var(--mj-muted, #5f6b7a) 6%, var(--mj-surface, #ffffff)));
 }
 
 .mod-mj-glossary .mod-mj-glossary__summary::-webkit-details-marker {

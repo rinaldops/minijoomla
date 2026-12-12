@@ -19,7 +19,7 @@ test('XML válido no parser real e defaults iguais ao settings', () => {
     manifestPath: 'modules/mod_mj_group_viewer/mod_mj_group_viewer.xml'
   });
   assert.equal(manifest.key, 'mod_mj_group_viewer');
-  assert.equal(manifest.version, '0.3.2');
+  assert.equal(manifest.version, '0.4.0');
   const xml = readFileSync(XML_URL, 'utf8');
   const defaults = {};
   for (const match of xml.matchAll(/<field name="([^"]+)"[^>]*default="([^"]*)"/g)) defaults[match[1]] = match[2];
@@ -208,4 +208,20 @@ test('regra 2 do lote 4 — botões com ≥ 2 classes', () => {
     assert.ok(css.includes(`.mod-mj-group-viewer ${selector}`), `regra ${selector} prefixada pela raiz (≥ 2 classes)`);
   }
   assert.ok(!/(^|\n|,)\s*\.mod-mj-group-viewer__button[^,{]*\{/.test(css.replace(/\.mod-mj-group-viewer \.mod-mj-group-viewer__button/g, '')), 'nenhuma regra do botão sem prefixo');
+});
+
+test('CSS: botões lêem as variáveis padrão --mj-button-… com o valor anterior como reserva (padronização 12/12)', () => {
+  /* Padrões = exatamente os valores de HEAD (git show); sem nenhuma opção do
+   * grupo "Botões" preenchida, o visual não muda. */
+  const css = readFileSync(CSS_URL, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /\.mod-mj-group-viewer \.mod-mj-group-viewer__button\{[^}]*border:1px solid var\(--mj-button-border-color,var\(--mj-accent,#0b6e4f\)\);/, 'borda por variável');
+  assert.match(css, /\.mod-mj-group-viewer \.mod-mj-group-viewer__button\{[^}]*border-radius:var\(--mj-button-radius,4px\);/, 'raio por variável');
+  assert.match(css, /\.mod-mj-group-viewer \.mod-mj-group-viewer__button\{[^}]*background:var\(--mj-button-bg,var\(--mj-surface,#ffffff\)\);/, 'fundo por variável');
+  assert.match(css, /\.mod-mj-group-viewer \.mod-mj-group-viewer__button\{[^}]*color:var\(--mj-button-color,var\(--mj-accent,#0b6e4f\)\);/, 'texto por variável');
+  assert.match(css, /\.mod-mj-group-viewer \.mod-mj-group-viewer__button\{[^}]*font-size:var\(--mj-button-font-size,13px\);/, 'letra por variável');
+  assert.match(css, /\.mod-mj-group-viewer \.mod-mj-group-viewer__button\{[^}]*font-weight:var\(--mj-button-font-weight,400\);/, 'peso por variável');
+  assert.match(css, /\.mod-mj-group-viewer \.mod-mj-group-viewer__button\{[^}]*text-transform:var\(--mj-button-text-transform,none\);/, 'caixa por variável');
+  assert.match(css, /\.mod-mj-group-viewer \.mod-mj-group-viewer__button:hover\{[^}]*background:var\(--mj-button-hover-bg,color-mix\(in srgb,var\(--mj-accent,#0b6e4f\) 12%,var\(--mj-surface,#ffffff\)\)\);/, 'fundo do hover por variável');
+  assert.match(css, /\.mod-mj-group-viewer \.mod-mj-group-viewer__button:hover\{[^}]*color:var\(--mj-button-hover-color,var\(--mj-accent,#0b6e4f\)\);/, 'texto do hover por variável');
+  assert.doesNotMatch(css, /--mj-button-[a-z-]+\s*:/, 'nenhuma custom property declarada no CSS');
 });

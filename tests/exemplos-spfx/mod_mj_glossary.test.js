@@ -8,7 +8,7 @@ import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/
 const moduleDirectory = fileURLToPath(new URL('.', import.meta.url));
 const extensionRoot = join(moduleDirectory, '..', '..', 'extensions', 'exemplos-spfx');
 
-const { default: module, buildGlossaryTerms, groupTerms, filterTerms, lettersWithTerms, normalizeSearch, letterOf, plainText, resolveGlossaryColors } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_glossary', 'module.js')).href);
+const { default: module, buildGlossaryTerms, groupTerms, filterTerms, lettersWithTerms, normalizeSearch, letterOf, plainText } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_glossary', 'module.js')).href);
 const xml = readFileSync(join(extensionRoot, 'modules', 'mod_mj_glossary', 'mod_mj_glossary.xml'), 'utf8');
 const css = readFileSync(join(extensionRoot, 'media', 'mod_mj_glossary', 'css', 'glossary.css'), 'utf8');
 
@@ -304,59 +304,75 @@ test('mod_mj_glossary: bind com DOM falso — filtro por letra, busca, expandir'
   cleanup();
 });
 
-test('mod_mj_glossary: cores — variáveis inline só quando preenchidas (pedido 8)', () => {
-  const colors = { letterBg: '#112233', letterColor: '#ffffff', letterHoverBg: '#445566', letterHoverColor: '#ffffff', letterActiveBg: '#001155', letterActiveColor: '#ffffff', buttonBg: '#aabbcc', buttonColor: '#123456', buttonHoverBg: '#778899', buttonHoverColor: '#654321' };
-  const filled = module.render({ ...CONTEXT, settings: { ...CONTEXT.settings, ...colors } });
-  assert.match(filled, /<section class="mod-mj-glossary" data-mj-module="mod_mj_glossary" data-glossary-state="all" style="[^"]*--mod-gloss-letter-bg:#112233/, 'raiz com vars inline');
-  for (const value of Object.values(colors)) assert.ok(filled.includes(value), `cor ${value} aplicada`);
-  /* Letras e demais botões: controles separados. */
-  assert.ok(filled.includes('--mod-gloss-letter-bg:#112233;'));
-  assert.ok(filled.includes('--mod-gloss-button-hover-bg:#778899'));
-  /* Sem cores: nenhum style inline na raiz. */
-  const empty = module.render(CONTEXT);
-  assert.doesNotMatch(empty, /style="/, 'sem style inline quando nada preenchido');
-  assert.match(empty, /<section class="mod-mj-glossary" data-mj-module="mod_mj_glossary" data-glossary-state="all">/);
-  /* Parcial: só o preenchido aparece. */
-  const partial = module.render({ ...CONTEXT, settings: { ...CONTEXT.settings, letterBg: '#010203' } });
-  assert.ok(partial.includes('--mod-gloss-letter-bg:#010203'));
-  assert.ok(!partial.includes('--mod-gloss-button-bg'));
-  assert.ok(!partial.includes('--mod-gloss-letter-color'));
+test('mod_mj_glossary: parâmetros de cor antigos saíram; o grupo "Botões" do núcleo assume (padronização 12/12)', () => {
+  /* Os 10 parâmetros de cor (letterBg/buttonBg/…) foram retirados do XML e do
+   * module.js: os botões do módulo leem `--mj-button-…`, emitidas pelo núcleo
+   * no invólucro div.mj-module-box (aba Avançado, grupo "Botões"). */
+  const removed = ['letterBg', 'letterColor', 'letterHoverBg', 'letterHoverColor', 'letterActiveBg', 'letterActiveColor', 'buttonBg', 'buttonColor', 'buttonHoverBg', 'buttonHoverColor'];
+  for (const name of removed) {
+    assert.ok(!xml.includes(`name="${name}"`), `${name} fora do XML`);
+    assert.ok(!module.settingsSchema.some((entry) => entry.name === name), `${name} fora do settingsSchema`);
+    assert.ok(!Object.hasOwn(module.settings, name), `${name} fora de settings`);
+  }
+  assert.doesNotMatch(css, /--mod-gloss-[a-z-]+\s*:/, 'nenhuma --mod-gloss declarada no CSS');
+  assert.ok(!css.includes('--mod-gloss'), 'nenhuma leitura de --mod-gloss sobrou');
 });
 
-test('mod_mj_glossary: resolveGlossaryColors só aceita #rrggbb; inválidas viram padrão', () => {
-  const resolved = resolveGlossaryColors({ letterBg: '#ABCDEF', letterColor: 'javascript:alert(1)', buttonBg: '#123', buttonColor: '#12345g', letterActiveBg: ' rgb(1,2,3)', letterHoverBg: '#a1b2c3' });
-  assert.equal(resolved['--mod-gloss-letter-bg'], '#abcdef', 'hex válido normalizado');
-  assert.equal(resolved['--mod-gloss-letter-hover-bg'], '#a1b2c3');
-  assert.equal(resolved['--mod-gloss-button-bg'], undefined, '#rgb curto recusado');
-  assert.equal(resolved['--mod-gloss-button-color'], undefined, 'hex inválido recusado');
-  assert.equal(resolved['--mod-gloss-letter-color'], undefined, 'esquema javascript: recusado');
-  assert.equal(resolved['--mod-gloss-letter-active-bg'], undefined, 'rgb() recusado (só type=color)');
-  assert.deepEqual(resolveGlossaryColors({}), {}, 'sem parâmetros ⇒ sem vars');
+test('mod_mj_glossary: settings antigos com as chaves de cor não quebram a renderização (rollback)', () => {
+  /* O painel grava os parâmetros retirados como não declarados; um settings
+   * antigo vem com as chaves — o render ignora tudo (raiz sem style inline,
+   * markup normal). */
+  const legacy = { ...CONTEXT.settings, letterBg: '#112233', letterColor: '#ffffff', letterHoverBg: '#445566', letterHoverColor: '#ffffff', letterActiveBg: '#001155', letterActiveColor: '#ffffff', buttonBg: '#aabbcc', buttonColor: '#123456', buttonHoverBg: '#778899', buttonHoverColor: '#654321' };
+  const html = module.render({ ...CONTEXT, settings: legacy });
+  assert.match(html, /<section class="mod-mj-glossary" data-mj-module="mod_mj_glossary" data-glossary-state="all">/);
+  assert.doesNotMatch(html, /style="/, 'nenhum style inline na raiz (chaves ignoradas)');
+  assert.ok(!html.includes('#112233') && !html.includes('#aabbcc'), 'valores antigos não vazam no markup');
+  /* O contador de instâncias muda o sufixo dos IDs; normaliza antes de comparar. */
+  const normalize = (text) => text.replace(/mod-mj-glossary-(?:search|letter-[A-Z#])-\d+/g, 'mod-mj-glossary-ID');
+  const plain = module.render(CONTEXT);
+  assert.equal(normalize(html), normalize(plain), 'render com chaves antigas = render limpo');
 });
 
-test('mod_mj_glossary: CSS usa as variáveis com padrão; letra desabilitada distinguível', () => {
-  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\s*\{[^}]*background: var\(--mod-gloss-letter-bg, transparent\)/, 'fundo da letra por variável');
-  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\s*\{[^}]*color: var\(--mod-gloss-letter-color, var\(--mj-ink, #1f2933\)\)/, 'texto da letra por variável');
+test('mod_mj_glossary: CSS lê as variáveis padrão --mj-button-… com o valor anterior como reserva', () => {
+  /* Padrões = exatamente os valores de HEAD (git show) — sem opções
+   * preenchidas, o visual não muda. */
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill \{[^}]*border: 1px solid var\(--mj-button-border-color, var\(--mj-line, #d9dee5\)\);/, 'borda da pill por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill \{[^}]*border-radius: var\(--mj-button-radius, 1rem\);/, 'raio da pill por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill \{[^}]*background-color: var\(--mj-button-bg, var\(--mj-surface, #ffffff\)\);/, 'fundo da pill por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill \{[^}]*color: var\(--mj-button-color, var\(--mj-ink, #1f2933\)\);/, 'texto da pill por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill \{[^}]*font-size: var\(--mj-button-font-size, 0\.85rem\);/, 'letra da pill por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill \{[^}]*font-weight: var\(--mj-button-font-weight, 600\);/, 'peso da pill por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill \{[^}]*text-transform: var\(--mj-button-text-transform, none\);/, 'caixa da pill por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill:hover:not\(:disabled\) \{[^}]*background-color: var\(--mj-button-hover-bg, var\(--mj-surface, #ffffff\)\);/, 'fundo do hover da pill por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill:hover:not\(:disabled\) \{[^}]*color: var\(--mj-button-hover-color, var\(--mj-accent, #0b6e4f\)\);/, 'texto do hover da pill por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill--active \{[^}]*background-color: var\(--mj-button-active-bg, var\(--mj-accent, #0b6e4f\)\);/, 'fundo da pill ativa por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill--active \{[^}]*color: var\(--mj-button-active-color, var\(--mj-surface, #ffffff\)\);/, 'texto da pill ativa por variável');
+  /* Letras A–Z: mesmas variáveis, padrões que eram delas em HEAD. */
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter \{[^}]*border: 1px solid var\(--mj-button-border-color, transparent\);/, 'borda da letra por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter \{[^}]*border-radius: var\(--mj-button-radius, 0\);/, 'raio da letra por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter \{[^}]*background: var\(--mj-button-bg, transparent\);/, 'fundo da letra por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter \{[^}]*color: var\(--mj-button-color, var\(--mj-ink, #1f2933\)\);/, 'texto da letra por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter \{[^}]*font-size: var\(--mj-button-font-size, 0\.85rem\);/, 'tamanho da letra por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter \{[^}]*font-weight: var\(--mj-button-font-weight, 600\);/, 'peso da letra por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter:hover:not\(:disabled\) \{[^}]*background-color: var\(--mj-button-hover-bg, var\(--mj-surface, #ffffff\)\);/, 'fundo do hover da letra por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter:hover:not\(:disabled\) \{[^}]*color: var\(--mj-button-hover-color, var\(--mj-ink, #1f2933\)\);/, 'texto do hover da letra por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\[aria-selected="true"\] \{[^}]*background-color: var\(--mj-button-active-bg, var\(--mj-accent, #0b6e4f\)\);/, 'fundo da letra ativa por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\[aria-selected="true"\] \{[^}]*color: var\(--mj-button-active-color, var\(--mj-surface, #ffffff\)\);/, 'texto da letra ativa por variável');
+  /* Acordeão (summary usado como botão): lê as variáveis com os valores de HEAD. */
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__summary \{[^}]*font-size: var\(--mj-button-font-size, 0\.95rem\);/, 'letra do summary por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__summary \{[^}]*color: var\(--mj-button-color, var\(--mj-ink, #1f2933\)\);/, 'texto do summary por variável');
+  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__summary:hover \{[^}]*background-color: var\(--mj-button-hover-bg, color-mix\(in srgb, var\(--mj-muted, #5f6b7a\) 6%, var\(--mj-surface, #ffffff\)\)\)/, 'fundo do hover do summary por variável');
   assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\s*\{[^}]*min-height: auto;/, 'letra define min-height contra o template');
-  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\s*\{[^}]*border: 1px solid transparent;/, 'letra define a borda contra o template');
-  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter:hover:not\(:disabled\)\s*\{[^}]*background-color: var\(--mod-gloss-letter-hover-bg, var\(--mj-surface, #ffffff\)\)/, 'hover da letra por variável');
-  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter:hover:not\(:disabled\)\s*\{[^}]*color: var\(--mod-gloss-letter-hover-color, var\(--mj-ink, #1f2933\)\)/);
-  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\[aria-selected="true"\]\s*\{[^}]*background-color: var\(--mod-gloss-letter-active-bg, var\(--mj-accent, #0b6e4f\)\)/, 'ativa por variável');
-  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__letter\[aria-selected="true"\]\s*\{[^}]*color: var\(--mod-gloss-letter-active-color, var\(--mj-surface, #ffffff\)\)/);
-  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill\s*\{[^}]*background-color: var\(--mod-gloss-button-bg, var\(--mj-surface, #ffffff\)\)/, 'fundo dos demais botões');
-  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill\s*\{[^}]*color: var\(--mod-gloss-button-color, var\(--mj-ink, #1f2933\)\)/);
   assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill\s*\{[^}]*min-height: auto;/, 'pill define min-height contra o template');
-  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill:hover:not\(:disabled\)\s*\{[^}]*background-color: var\(--mod-gloss-button-hover-bg, var\(--mj-surface, #ffffff\)\)/, 'hover dos demais botões');
-  assert.match(css, /\.mod-mj-glossary \.mod-mj-glossary__pill:hover:not\(:disabled\)\s*\{[^}]*color: var\(--mod-gloss-button-hover-color, var\(--mj-accent, #0b6e4f\)\)/);
   /* Letra desabilitada (sem termos) continua distinguível: regra própria,
-   * sem as variáveis do usuário. */
+   * sem as variáveis do grupo "Botões". */
   const disabled = /\.mod-mj-glossary \.mod-mj-glossary__letter:disabled\s*\{([^}]*)\}/.exec(css);
   assert.ok(disabled, 'regra :disabled presente');
   assert.match(disabled[1], /background: transparent/, 'fundo transparente');
-  assert.match(disabled[1], /color: var\(--mj-line, #d9dee5\)/, 'cinza da linha, sem var do usuário');
-  assert.ok(!disabled[1].includes('--mod-gloss'), 'disabled não usa cores do usuário');
+  assert.match(disabled[1], /color: var\(--mj-line, #d9dee5\)/, 'cinza da linha, sem var do grupo');
+  assert.ok(!disabled[1].includes('--mj-button'), 'disabled não usa as variáveis do grupo "Botões"');
   /* Nenhuma declaração de custom property no CSS (empacotador recusa). */
-  assert.doesNotMatch(css, /--mod-gloss-[a-z-]+\s*:/, 'CSS não declara custom property');
+  assert.doesNotMatch(css, /--(?:mod-gloss|mj-button)-[a-z-]+\s*:/, 'CSS não declara custom property');
 });
 
 test('mod_mj_glossary: regra 2 do lote 4 — nenhuma regra de botão com uma classe só', () => {
