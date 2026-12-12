@@ -7,7 +7,7 @@
  * destino = Link A `attribsJson.urls.urla` por `safeUrl` ou a rota do artigo;
  * nova aba quando `urls.targeta` pede nova janela ou o destino é externo).
  *
- * Nós recolgíveis com `<details>/<summary>` nativo (estado inicial como o
+ * Nós recolhíveis com `<details>/<summary>` nativo (estado inicial como o
  * original: recolhido, configurável) — sem JS de estado. O `bind` liga os
  * botões "Expandir tudo"/"Recolher tudo" por instância (parâmetro
  * `showToggleButtons`, padrão visível). "Somente último nível" (`leavesOnly`,

@@ -60,9 +60,14 @@ Porte do exemplo SPFx `react-content-rollup` (agregador de notícias) para módu
 
 Lista vertical dos **artigos publicados mais recentes** do site (todas as páginas), opcionalmente filtrados por
 categoria e por texto, com **4 layouts** (Card, Minimal, Bold, Compact), moldura configurável (fundo/borda) e título
-próprio opcional. Cada item mostra o título (link para o artigo), o rótulo da categoria e a data de publicação
+próprio. Cada item mostra o título (link para o artigo), o rótulo da categoria e a data de publicação
 formatada em pt-BR. Quando o artigo tem **imagem** (de introdução ou a primeira `<img>` do texto), ela aparece
 como miniatura no item.
+
+O cabeçalho da seção segue a regra da padronização (`docs/PADRAO-MODULOS.md`): existe um controle só, o "Mostrar
+título" da instância (aba Módulo). O antigo parâmetro próprio `showTitle` **saiu** — era duplicata. O cabeçalho
+desenhado pelo módulo aparece **só quando "Título da seção" (`title`) está preenchido**; vazio, não há cabeçalho.
+Um `settings` antigo com `showTitle` guardado é simplesmente ignorado, sem quebrar.
 
 #### De onde vêm os dados
 
@@ -84,7 +89,6 @@ como miniatura no item.
 | `query` | Filtrar por texto (título + resumo) | `` | Texto que filtra título + resumo, sem diferenciar maiúsculas/acentos |
 | `layout` | Layout | `card` | `card`, `minimal`, `bold`, `compact` |
 | `maxItems` | Quantidade máxima de itens | `6` | 1 a 15 (mesmos limites do original) |
-| `showTitle` | Mostrar título da seção | `1` | Oculta o título próprio quando `0` |
 | `showBorder` | Mostrar borda na moldura | `0` | Borda de 1px na moldura externa |
 | `backgroundMode` | Fundo da moldura | `transparent` | `transparent`, `white`, `neutral`, `accent`, `custom` |
 | `backgroundColor` | Cor personalizada | `#eef3f8` | Só com `backgroundMode=custom`; `#rgb`, `#rrggbb` ou `rgb()/rgba()`; inválida ⇒ padrão |
@@ -278,10 +282,19 @@ Portê do exemplo SPFx `react-enhanced-button`: um botão único altamente
 configurável, com três campos de CSS livre agora filtrados por allowlist.
 
 **O que faz.** Renderiza um botão (`<a>`) com rótulo, link, comportamento de
-abertura, alinhamento horizontal, raio da borda, dimensões e estilos livres de
+abertura, alinhamento horizontal, formato dos cantos, dimensões e estilos livres de
 container/botão/hover. Aparência base: fundo na cor de destaque, texto branco,
-`16px/600`, `padding 8px 16px`, hover com a cor de destaque escura — igual ao
-original, com tokens `--mj-*`.
+`16px/600`, `padding 8px 16px`, `border-radius 4px`, hover com a cor de destaque
+escura — igual ao original, com tokens `--mj-*`.
+
+**Raio do grupo Botões (padronização, fase 2).** O `borderRadius` próprio é
+**formato dos cantos**: `0` (nenhum), `4px` (padrão), `9999px` (pílula) e `100%`
+(círculo). Com `4px`, o padrão, o módulo **não emite** `border-radius` inline: o
+raio vem da folha do módulo, `border-radius: var(--mj-button-radius, 4px)`, então
+o **grupo "Botões" da aba Avançado** decide quando preenchido (com reserva de
+4px quando não está). Os formatos explícitos (`0`, `9999px`, `100%`) continuam
+emitindo inline e vencem a folha, porque o formato vence o raio. `type`,
+`default` e `options` do parâmetro não mudam.
 
 **De onde vêm os dados.** Nada de artigos: todos os dados vêm dos parâmetros da
 instância (`context.settings`). Apenas parâmetros, como pedido.
@@ -294,7 +307,7 @@ instância (`context.settings`). Apenas parâmetros, como pedido.
 | `link` | Link (URL https:, caminho relativo ou #hash) | `''` |
 | `linkBehaviour` | Comportamento: `_blank` nova aba / `_self` mesma aba | `_blank` |
 | `buttonAlignment` | Alinhamento: `flex-start`/`center`/`flex-end` | `flex-start` |
-| `borderRadius` | Raio: `0`/`4px`/`9999px`/`100%` | `4px` |
+| `borderRadius` | Formato dos cantos: `0` nenhum / `4px` pequeno / `9999px` pílula / `100%` círculo | `4px` |
 | `width` | Largura (px/%/em/rem; vazio ⇒ auto) | `''` |
 | `height` | Altura (px/%/em/rem; vazio ⇒ auto) | `''` |
 | `icon` | Ícone do botão (vazio não mostra ícone) | `''` |

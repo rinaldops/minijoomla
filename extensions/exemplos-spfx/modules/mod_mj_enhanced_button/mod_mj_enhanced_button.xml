@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Botão aprimorado</name>
   <description>Botão único configurável (rótulo, link, comportamento, alinhamento, dimensões, raio e estilos livres por allowlist), no estilo do exemplo SPFx react-enhanced-button.</description>
-  <version>0.4.0</version>
+  <version>0.5.0</version>
   <files>
     <filename module="mod_mj_enhanced_button">module.js</filename>
   </files>
@@ -21,7 +21,7 @@
       <option value="center">Centro</option>
       <option value="flex-end">Direita</option>
     </field>
-    <field name="borderRadius" type="list" label="Raio da borda" default="4px">
+    <field name="borderRadius" type="list" label="Formato dos cantos (4px segue o raio do grupo Botões, na aba Avançado)" default="4px">
       <option value="0">Nenhum</option>
       <option value="4px">Pequeno</option>
       <option value="9999px">Médio</option>

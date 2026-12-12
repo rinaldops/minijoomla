@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Agregador de conteúdo</name>
   <description>Lista os artigos publicados mais recentes do site ou de uma categoria, filtrados por texto, em quatro layouts.</description>
-  <version>0.4.0</version>
+  <version>0.5.0</version>
   <files>
     <filename module="mod_mj_content_rollup">module.js</filename>
   </files>
@@ -20,9 +20,6 @@
       <option value="compact">Compact</option>
     </field>
     <field name="maxItems" type="number" label="Quantidade máxima de itens" min="1" max="15" default="6" />
-    <field name="showTitle" type="radio" label="Mostrar título da seção" default="1">
-      <option value="1">Sim</option><option value="0">Não</option>
-    </field>
     <field name="showBorder" type="radio" label="Mostrar borda na moldura" default="0">
       <option value="1">Sim</option><option value="0">Não</option>
     </field>

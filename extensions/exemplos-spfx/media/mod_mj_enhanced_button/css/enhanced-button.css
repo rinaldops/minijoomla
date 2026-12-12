@@ -22,7 +22,10 @@
   padding: 8px 16px;
   min-height: auto;
   border: none;
-  border-radius: var(--mj-button-radius, 0);
+  /* Padronização (fase 2): com o formato padrão (4px) o inline sai e o raio
+   * vem daqui — reserva 4px, o valor de antes; o grupo "Botões" da aba
+   * Avançado (--mj-button-radius) decide quando preenchido. */
+  border-radius: var(--mj-button-radius, 4px);
   background-color: var(--mj-button-bg, var(--mj-accent, #0b6e4f));
   color: var(--mj-button-color, var(--mj-surface, #ffffff));
   cursor: pointer;

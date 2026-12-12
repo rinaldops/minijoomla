@@ -102,7 +102,7 @@
 }
 
 .mod-mj-glossary .mod-mj-glossary__letter:hover:not(:disabled) {
-  border-color: var(--mj-line, #d9dee5);
+  border-color: var(--mj-button-hover-color, var(--mj-line, #d9dee5));
   background-color: var(--mj-button-hover-bg, var(--mj-surface, #ffffff));
   color: var(--mj-button-hover-color, var(--mj-ink, #1f2933));
 }

@@ -140,7 +140,12 @@ export function renderEnhancedButton(context = {}) {
   const hoverApproved = filterDeclarations(settings.buttonOnHoverStyles);
 
   const containerDeclarations = [`justify-content: ${alignment}`];
-  const buttonDeclarations = [`border-radius: ${borderRadius}`];
+  /* Padronização (fase 2): `4px` é o formato-padrão, não um raio explícito —
+   * nesse caso NÃO há border-radius inline e o visual vem da folha do módulo
+   * (`var(--mj-button-radius, 4px)`), então o grupo "Botões" da aba Avançado
+   * decide. Os formatos explícitos (0, 9999px pílula, 100% círculo) continuam
+   * inline e vencem a folha. Valor fora da lista cai no padrão (4px). */
+  const buttonDeclarations = borderRadius === '4px' ? [] : [`border-radius: ${borderRadius}`];
   if (width) buttonDeclarations.push(`width: ${width}`);
   if (height) buttonDeclarations.push(`height: ${height}`);
 
@@ -179,7 +184,7 @@ const modMjEnhancedButton = {
     { name: 'link', type: 'string', label: 'Link (URL https:, caminho relativo ou #hash)' },
     { name: 'linkBehaviour', type: 'string', label: 'Comportamento do link' },
     { name: 'buttonAlignment', type: 'string', label: 'Alinhamento do botão' },
-    { name: 'borderRadius', type: 'string', label: 'Raio da borda' },
+    { name: 'borderRadius', type: 'string', label: 'Formato dos cantos (4px segue o raio do grupo Botões, na aba Avançado)' },
     { name: 'width', type: 'string', label: 'Largura (px, %, em ou rem; vazio usa auto)' },
     { name: 'height', type: 'string', label: 'Altura (px, %, em ou rem; vazio usa auto)' },
     { name: 'icon', type: 'string', label: 'Ícone do botão (vazio não mostra ícone)' },

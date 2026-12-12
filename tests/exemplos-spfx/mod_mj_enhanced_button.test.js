@@ -36,7 +36,7 @@ export function runModMjEnhancedButtonTests() {
   }
   if (manifest) {
     assert.equal(manifest.key, 'mod_mj_enhanced_button');
-    assert.equal(manifest.version, '0.4.0');
+    assert.equal(manifest.version, '0.5.0');
     assert.ok(manifest.styles.some((style) => style.includes('enhanced-button.css')));
 
     // 2. Defaults do XML = settings; schema casa com o XML.
@@ -69,7 +69,7 @@ export function runModMjEnhancedButtonTests() {
   assert.match(basic, /target="_blank" rel="noopener noreferrer"/);
   assert.match(basic, /Abrir portal/);
   assert.match(basic, /justify-content: flex-start/, 'alinhamento default no container');
-  assert.match(basic, /border-radius: 4px/, 'raio default no botão');
+  assert.ok(!basic.includes('border-radius:'), 'formato padrão (4px) não emite border-radius inline; o raio vem da folha do módulo');
 
   // 4. Sem label ⇒ '' (nada a exibir); default de label igual ao original (vazio);
   //    link vazio ⇒ href="#".
@@ -106,7 +106,25 @@ export function runModMjEnhancedButtonTests() {
   assert.ok(!invalid.includes('calc('));
   assert.match(invalid, /target="_blank"/, 'linkBehaviour inválido cai no default');
   assert.match(invalid, /justify-content: flex-start/, 'alignment inválido cai no default');
-  assert.match(invalid, /border-radius: 4px/, 'raio inválido cai no default');
+  assert.ok(!invalid.includes('border-radius:'), 'raio inválido cai no padrão (4px), que não emite inline');
+
+  // 8b. Padronização (fase 2): `borderRadius` é formato dos cantos. `4px`
+  //     (padrão) NÃO emite inline — o raio vem da folha do módulo via
+  //     var(--mj-button-radius, 4px), então o grupo "Botões" decide. Os
+  //     formatos explícitos continuam inline e vencem.
+  const radiusByFormat = (borderRadius) => modMjEnhancedButton.render({ settings: { ...modMjEnhancedButton.settings, label: 'R', borderRadius } });
+  assert.ok(!radiusByFormat('4px').includes('border-radius:'), '4px: sem border-radius inline');
+  assert.match(radiusByFormat('0'), /border-radius: 0/, 'formato Nenhum continua inline');
+  assert.match(radiusByFormat('9999px'), /border-radius: 9999px/, 'formato pílula continua inline');
+  assert.match(radiusByFormat('100%'), /border-radius: 100%/, 'formato círculo continua inline');
+  assert.equal(modMjEnhancedButton.settings.borderRadius, '4px', 'default continua 4px');
+  // Sem nenhuma opção preenchida, o visual medido é igual ao de antes: sem
+  // inline, a folha declara o raio com reserva 4px (antigo inline: 4px).
+  const cssForRadius = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/media/mod_mj_enhanced_button/css/enhanced-button.css'), 'utf8');
+  const radiusRule = cssForRadius.match(/\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*\}/s)[0];
+  const noOptions = modMjEnhancedButton.render({ settings: { ...modMjEnhancedButton.settings, label: 'S/ opções' } });
+  assert.ok(!noOptions.includes('border-radius:'), 'sem opções ⇒ raio só pela folha');
+  assert.equal(radiusRule.match(/border-radius:\s*var\(--mj-button-radius,\s*([0-9.]+px)\)/)?.[1], '4px', 'reserva do CSS = 4px (mesmo raio medido do inline antigo)');
 
   // 9. Allowlist — só propriedades aprovadas passam.
   assert.deepEqual(filterDeclarations('color: red; position: fixed; background-color: #fff'), ['color: red', 'background-color: #fff']);
@@ -222,7 +240,7 @@ export function runModMjEnhancedButtonTests() {
   assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*font-size: var\(--mj-button-font-size, 16px\);/s, 'letra por variável');
   assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*font-weight: var\(--mj-button-font-weight, 600\);/s, 'peso por variável');
   assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*text-transform: var\(--mj-button-text-transform, none\);/s, 'caixa por variável');
-  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*border-radius: var\(--mj-button-radius, 0\);/s, 'raio por variável');
+  assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*border-radius: var\(--mj-button-radius, 4px\);/s, 'raio por variável com reserva de 4px (padrão visual igual ao anterior)');
   assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*background-color: var\(--mj-button-bg, var\(--mj-accent, #0b6e4f\)\);/s, 'fundo verde do módulo por variável');
   assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*color: var\(--mj-button-color, var\(--mj-surface, #ffffff\)\);/s, 'texto branco do módulo por variável');
   assert.match(css, /\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link:hover \{[^}]*background-color: var\(--mj-button-hover-bg, var\(--mj-accent-dark, #084f39\)\);/s, 'fundo do hover por variável');

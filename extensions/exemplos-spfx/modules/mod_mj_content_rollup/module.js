@@ -234,10 +234,13 @@ export function renderContentRollup(context = {}) {
   const articles = selectArticles({ settings, articles: context.articles });
   if (!articles.length) return '';
   const title = String(settings.title ?? '').trim();
-  const showTitle = String(settings.showTitle ?? '1') !== '0' && String(settings.showTitle) !== 'false';
   const layout = LAYOUT_CLASS[settings.layout] ? settings.layout : 'card';
   const style = frameInlineStyle(settings);
-  const head = showTitle && title ? `<h2 class="mod-mj-content-rollup__heading">${escapeHtml(title)}</h2>` : '';
+  /* Padronização (fase 2): o parâmetro próprio de mostrar o título foi
+   * retirado (duplicava o "Mostrar título" da instância). O cabeçalho
+   * aparece só com "Título da seção" preenchido; um settings antigo com
+   * aquele parâmetro guardado é ignorado. */
+  const head = title ? `<h2 class="mod-mj-content-rollup__heading">${escapeHtml(title)}</h2>` : '';
   const items = articles.map((article) => rollupItemHtml(article, context, context.categories ?? [])).filter(Boolean).join('');
   return `<section class="mod-mj-content-rollup ${LAYOUT_CLASS[layout]}" data-mj-module="mod_mj_content_rollup"${style ? ` style="${escapeHtml(style)}"` : ''}>${head}<ul class="mod-mj-content-rollup__list">${items}</ul></section>`;
 }
@@ -250,7 +253,6 @@ const modMjContentRollup = {
     query: '',
     layout: 'card',
     maxItems: '6',
-    showTitle: '1',
     showBorder: '0',
     backgroundMode: 'transparent',
     backgroundColor: '#eef3f8'
@@ -264,7 +266,6 @@ const modMjContentRollup = {
       { value: 'bold', label: 'Bold' }, { value: 'compact', label: 'Compact' }
     ] },
     { name: 'maxItems', type: 'number', label: 'Quantidade máxima de itens (1 a 15)' },
-    { name: 'showTitle', type: 'checkbox', label: 'Mostrar título da seção' },
     { name: 'showBorder', type: 'checkbox', label: 'Mostrar borda na moldura' },
     { name: 'backgroundMode', type: 'select', label: 'Fundo da moldura', options: [
       { value: 'transparent', label: 'Transparente (padrão)' }, { value: 'white', label: 'Branco' },
