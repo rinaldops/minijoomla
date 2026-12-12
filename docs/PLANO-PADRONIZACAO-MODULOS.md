@@ -1,8 +1,7 @@
 # Plano: padronização da aparência dos módulos e menu principal como módulo
 
-Situação: **em execução**, com as decisões do usuário de 12/12/2026 (seção 2). Worktrees:
-- `web-devs/MINIJOOMLA-worktree02`, branch `feat/padronizacao-modulos`, para o núcleo e o pacote exemplos-spfx;
-- `web-devs-worktree01`, branch `feat/padronizacao-modulos-camap`, para o template e os módulos CAMAP-V3.
+Situação: **primeira fase publicada em 12/12/2026**: MiniJoomla 0.22.0, exemplos-spfx 0.4.0, template CAMAP-V3 0.20.60,
+Hero 0.4.0, Faixa de destaque 0.6.0 e Missão 0.5.0. O aceite está na seção 9. A segunda fase (seção 6A) vem a seguir.
 
 ## 1. Objetivo
 
@@ -196,3 +195,38 @@ Na ordem:
 4. "Reverter versão" dos módulos atualizados.
 
 Os parâmetros retirados continuam gravados como não declarados, então a reversão dos módulos recupera os valores.
+
+## 9. Aceite da primeira fase (12/12/2026)
+
+- **Publicação.** MiniJoomla 0.22.0 nas quatro páginas.
+  - A primeira ativação deixou a home sem template por alguns minutos, e voltei para a 0.21.0.
+  - O diagnóstico na página real mostrou que a 0.22.0 monta corretamente; a falha foi de primeiro carregamento logo
+    após a troca. As ativações seguintes foram estáveis.
+  - **Lição:** depois de ativar, recarregue com desvio de cache antes de concluir que quebrou.
+- **Regressão.** As 11 rotas do menu ficaram idênticas (posições, módulos e medidas) depois de cada etapa:
+  1. núcleo 0.22.0;
+  2. instância "Menu principal" (id 40);
+  3. pacote exemplos-spfx 0.4.0;
+  4. Hero 0.4.0, Faixa de destaque 0.6.0 e Missão 0.5.0;
+  5. template 0.20.60.
+- **Migração.** As cores antigas das instâncias 28 (Hierarquia), 30 (Glossário) e 31 (Mermaid) foram copiadas para
+  `moduleButtonBackground`/`moduleButtonText`, conferidas na releitura. As chaves antigas ficaram gravadas, para o
+  rollback.
+- **Raízes.** A vaga temporária (Cards 0.5.0) foi usada para o pacote e para os três módulos CAMAP. Cada raiz antiga
+  só saiu depois de a versão nova ser conferida no registro. As raízes terminaram em 10 de 10.
+- **Funcionalidade, medida pelo DOM a 1920 com opções preenchidas e depois restauradas:**
+
+  | Medida | Com opções | Sem opções |
+  | --- | --- | --- |
+  | Menu: item | `#1f4e79` | verde `rgb(0,134,107)` |
+  | Menu: link | branco, 16 px, 700, MAIÚSCULAS, raio 0 | branco, 14 px, 600, normal, raio 7 px |
+  | Menu: item atual | `#f2c200`, texto preto | verde escuro, texto branco |
+  | Botão aprimorado | `#8b0000`, 18 px | verde `rgb(11,110,79)`, 16 px |
+
+  O raio do Botão aprimorado ficou em 4 px porque o campo próprio "Raio da borda" vence. Fica para a auditoria da
+  segunda fase.
+- **Qualidade:**
+  - MiniJoomla `npm test` 158/158 (mais a suíte opcional, que passou isolada);
+  - exemplos-spfx 216/216;
+  - template 23/23;
+  - revisão independente APROVADA, com o achado menor 2 corrigido e reconferido.
