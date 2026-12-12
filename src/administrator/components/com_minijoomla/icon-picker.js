@@ -9,6 +9,7 @@
  */
 import { escapeHtml } from '../../../libraries/minijoomla/security/sanitize.js';
 import { iconCatalog, isKnownIcon, renderIcon } from '../../../libraries/minijoomla/icons/index.js';
+import { isCssColor } from '../../../libraries/minijoomla/application/declared-params.js';
 
 const esc = (value) => escapeHtml(String(value ?? ''));
 const CATALOG = iconCatalog();
@@ -94,18 +95,19 @@ export function bindIconPicker(scope, name) {
 
 /*
  * `type="color"` (0.19.0): seletor de cor REAL no painel. `<input type="color">`
- * nativo + campo de texto espelhado (para digitar/colar #rrggbb) + botão
+ * nativo + campo de texto espelhado (para digitar/colar a cor) + botão
  * "Padrão" que limpa = vazio, que o host continua tratando como "usar o padrão
  * do módulo" (docs/EXTENSOES.md). O input de texto é o que carrega o `name` no
  * submit; o swatch só espelha/ajuda a escolher.
  */
 export function colorPickerField({ pickId, name, label, help = '', value = '' }) {
-  const safe = typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : '';
+  const safe = typeof value === 'string' && isCssColor(value) ? value : '';
+  const swatchValue = /^#[0-9a-fA-F]{6}$/.test(safe) ? safe : '';
   return `<div class="admin-field admin-color-field" data-color-picker="${esc(name)}">
   <label for="${esc(pickId)}-text">${esc(label)}</label>
   <div class="admin-color-controls">
-    <input type="color" id="${esc(pickId)}-swatch" data-color-swatch value="${esc(safe || '#000000')}" aria-label="${esc(label)}: escolher cor">
-    <input type="text" id="${esc(pickId)}-text" name="${esc(name)}" value="${esc(safe)}" placeholder="#rrggbb" maxlength="7"${help ? ` aria-describedby="${esc(pickId)}-help"` : ''}>
+    <input type="color" id="${esc(pickId)}-swatch" data-color-swatch value="${esc(swatchValue || '#000000')}" aria-label="${esc(label)}: escolher cor">
+    <input type="text" id="${esc(pickId)}-text" name="${esc(name)}" value="${esc(safe)}" placeholder="#rrggbb" maxlength="32"${help ? ` aria-describedby="${esc(pickId)}-help"` : ''}>
     <button type="button" class="admin-btn admin-btn-ghost" data-color-clear${safe ? '' : ' disabled aria-disabled="true"'}>Padrão</button>
   </div>
   ${help ? `<p class="admin-help" id="${esc(pickId)}-help">${esc(help)}</p>` : ''}
@@ -113,7 +115,8 @@ export function colorPickerField({ pickId, name, label, help = '', value = '' })
 }
 
 /* Sincroniza swatch <-> texto e "Padrão" (vazio). O texto segue sendo a
- * fonte do valor no submit; o host valida #rrggbb no save. */
+ * fonte do valor no submit; o swatch espelha apenas cores de 6 dígitos
+ * (formato do `<input type="color">`); o host valida no save. */
 export function bindColorPicker(scope, name) {
   const picker = scope?.querySelector?.(`[data-color-picker="${name}"]`);
   if (!picker || picker.dataset.colorBound === 'true') return;
@@ -122,11 +125,11 @@ export function bindColorPicker(scope, name) {
   const clear = picker.querySelector?.('[data-color-clear]');
   const sync = () => {
     const value = String(text?.value ?? '').trim();
-    const isHex = /^#[0-9a-fA-F]{6}$/.test(value);
-    if (swatch) swatch.value = isHex ? value.toLowerCase() : '#000000';
+    const valid = isCssColor(value);
+    if (swatch) swatch.value = valid && /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : '#000000';
     if (clear) {
-      clear.disabled = !isHex;
-      clear.setAttribute('aria-disabled', isHex ? 'false' : 'true');
+      clear.disabled = !valid;
+      clear.setAttribute('aria-disabled', valid ? 'false' : 'true');
     }
   };
   swatch?.addEventListener?.('input', () => { if (text) text.value = swatch.value; sync(); });

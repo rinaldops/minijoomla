@@ -155,10 +155,32 @@ export async function runModulePositioningTests() {
   // 8. Painel→runtime round-trip: o save do painel chama
   //    normalizeParamValues(MODULE_ADVANCED_PARAMS, readParamInputs(...)) —
   //    campos vazios persistem null (número) e '' (select/texto); o runtime
-  //    trata os dois como "sem posicionamento".
+  //    trata os dois como "sem posicionamento". 0.22.0: o grupo "Botões"
+  //    segue a mesma regra (vazio = ausência, nunca stamp de cor fixa).
   const emptyFormRead = Object.fromEntries(MODULE_ADVANCED_PARAMS.map((definition) => [definition.name, '']));
   const emptySaved = normalizeParamValues(MODULE_ADVANCED_PARAMS, emptyFormRead);
-  assert.deepEqual(emptySaved, { moduleClass: '', headerTag: 'h2', headerClass: '', moduleMarginTop: null, moduleMarginRight: null, moduleMarginBottom: null, moduleMarginLeft: null, moduleAlign: '', moduleWidth: null }, 'save com tudo vazio persiste nulls/nada');
+  assert.deepEqual(emptySaved, {
+    moduleClass: '',
+    headerTag: 'h2',
+    headerClass: '',
+    moduleMarginTop: null,
+    moduleMarginRight: null,
+    moduleMarginBottom: null,
+    moduleMarginLeft: null,
+    moduleAlign: '',
+    moduleWidth: null,
+    moduleButtonBackground: '',
+    moduleButtonText: '',
+    moduleButtonHoverBackground: '',
+    moduleButtonHoverText: '',
+    moduleButtonActiveBackground: '',
+    moduleButtonActiveText: '',
+    moduleButtonBorderColor: '',
+    moduleButtonRadius: null,
+    moduleButtonFontSize: null,
+    moduleButtonFontWeight: '',
+    moduleButtonTextTransform: ''
+  }, 'save com tudo vazio persiste nulls/nada');
   assert.equal(moduleBoxStyle({ moduleMarginTop: emptySaved.moduleMarginTop, moduleAlign: emptySaved.moduleAlign, moduleWidth: emptySaved.moduleWidth }), '', 'save com campos vazios não gera posicionamento');
   console.log('ok - valores persistidos vazios (null/Padrão) continuam sem posicionamento');
 

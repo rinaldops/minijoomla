@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Diagrama Mermaid</name>
   <description>Desenha um diagrama a partir de um texto Mermaid configurado no módulo, usando a biblioteca Mermaid incluída no pacote.</description>
-  <version>0.3.2</version>
+  <version>0.4.0</version>
   <files>
     <filename module="mod_mj_mermaid">module.js</filename>
   </files>
@@ -17,9 +17,5 @@
     <field name="zoomControls" type="radio" label="Mostrar controles de zoom" default="1">
       <option value="1">Sim</option><option value="0">Não</option>
     </field>
-    <field name="buttonBackgroundColor" type="color" label="Cor de fundo dos botões de zoom (vazio usa o padrão)" default="" />
-    <field name="buttonTextColor" type="color" label="Cor do texto dos botões de zoom (vazio usa o padrão)" default="" />
-    <field name="buttonHoverBackgroundColor" type="color" label="Cor de fundo dos botões de zoom no hover (vazio usa o padrão)" default="" />
-    <field name="buttonHoverTextColor" type="color" label="Cor do texto dos botões de zoom no hover (vazio usa o padrão)" default="" />
   </fieldset></fields></config>
 </extension>

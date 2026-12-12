@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Hero</name>
   <description>Vitrine em estilo hero com os artigos publicados de uma categoria: imagem de introdução, resumo e link para o artigo.</description>
-  <version>0.3.2</version>
+  <version>0.4.0</version>
   <files>
     <filename module="mod_mj_hero">module.js</filename>
   </files>

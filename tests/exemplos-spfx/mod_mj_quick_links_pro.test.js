@@ -37,7 +37,7 @@ export function runModMjQuickLinksProTests() {
   const xml = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/modules/mod_mj_quick_links_pro/mod_mj_quick_links_pro.xml'), 'utf8');
   const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_pro/mod_mj_quick_links_pro.xml' });
   assert.equal(manifest.key, 'mod_mj_quick_links_pro');
-  assert.equal(manifest.version, '0.3.2');
+  assert.equal(manifest.version, '0.4.0');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-pro.css')));
 
   // 2. Defaults do XML = settings; schema casa.
@@ -297,6 +297,19 @@ export function runModMjQuickLinksProTests() {
     assert.ok(/font-size/.test(block), `${selector}: font explícito`);
   }
   assert.ok(css.includes('.mod-mj-quick-links-pro .mod-mj-quick-links-pro__button {'), 'pílula com prefixo da raiz (especificidade (0,2,0))');
+
+  // 13k. Padronização 12/12: a pílula lê as variáveis padrão --mj-button-…
+  // (grupo "Botões" da aba Avançado, no invólucro do módulo), com os valores
+  // de HEAD como reserva; sem nenhuma opção preenchida, o visual não muda.
+  assert.match(css, /\.mod-mj-quick-links-pro \.mod-mj-quick-links-pro__button \{[^}]*background: var\(--mj-button-bg, linear-gradient\(90deg, var\(--mj-accent, #0b6e4f\), var\(--mj-accent-dark, #084f39\)\)\);/s, 'fundo do botão por variável');
+  assert.match(css, /\.mod-mj-quick-links-pro \.mod-mj-quick-links-pro__button \{[^}]*color: var\(--mj-button-color, #fff\);/s, 'texto do botão por variável');
+  assert.match(css, /\.mod-mj-quick-links-pro \.mod-mj-quick-links-pro__button \{[^}]*border-radius: var\(--mj-button-radius, 6px\);/s, 'raio do botão por variável');
+  assert.match(css, /\.mod-mj-quick-links-pro \.mod-mj-quick-links-pro__button \{[^}]*font-size: var\(--mj-button-font-size, 14px\);/s, 'letra do botão por variável');
+  assert.match(css, /\.mod-mj-quick-links-pro \.mod-mj-quick-links-pro__button \{[^}]*font-weight: var\(--mj-button-font-weight, 500\);/s, 'peso do botão por variável');
+  assert.match(css, /\.mod-mj-quick-links-pro \.mod-mj-quick-links-pro__button \{[^}]*text-transform: var\(--mj-button-text-transform, none\);/s, 'caixa do botão por variável');
+  assert.match(css, /\.mod-mj-quick-links-pro \.mod-mj-quick-links-pro__button:hover \{[^}]*background: var\(--mj-button-hover-bg, linear-gradient\(90deg, var\(--mj-accent, #0b6e4f\), var\(--mj-accent-dark, #084f39\)\)\);/s, 'fundo do hover por variável');
+  assert.match(css, /\.mod-mj-quick-links-pro \.mod-mj-quick-links-pro__button:hover \{[^}]*color: var\(--mj-button-hover-color, #fff\);/s, 'texto do hover por variável');
+  assert.doesNotMatch(css, /--mj-button-[a-z-]+\s*:/, 'nenhuma custom property declarada no CSS');
 
   console.log('ok - mod_mj_quick_links_pro (XML, defaults, 3 estilos + fallback, description, Link A/nova aba, javascript: bloqueada, escape, vazio, ordenação, CSS uniforme nos 3 estilos, ícone do artigo/host antigo, mostrar ícones, largura em % nos 3 estilos, regra 2 dos botões)');
 }

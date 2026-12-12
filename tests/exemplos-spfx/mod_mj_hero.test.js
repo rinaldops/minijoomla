@@ -20,7 +20,7 @@ const manifest = parseJoomlaManifest(xml, manifestOptions);
 test('mod_mj_hero: XML válido no parser real', () => {
   assert.equal(manifest.key, 'mod_mj_hero');
   assert.equal(manifest.type, 'Module');
-  assert.equal(manifest.version, '0.3.2');
+  assert.equal(manifest.version, '0.4.0');
   assert.equal(manifest.entryPointUrl, '/x/modules/mod_mj_hero/module.js');
   assert.deepEqual([...manifest.styles], ['/x/media/mod_mj_hero/css/hero.css']);
   assert.ok(manifest.requiredFiles.includes('modules/mod_mj_hero/module.js'));
@@ -448,4 +448,24 @@ test('mod_mj_hero: regra 2 do lote 4 — botões de paginação com ≥ 2 classe
     assert.ok(withoutComments.includes(`.mod-mj-hero ${selector}`), `regra de botão ${selector} prefixada pela raiz (≥ 2 classes)`);
   }
   assert.ok(!/(^|\n|,)\s*\.mod-mj-hero__page-(?:jump|nav)[^,{]*\s*\{/.test(withoutComments.replace(/\.mod-mj-hero \.mod-mj-hero__page-(jump|nav)/g, '')), 'nenhuma regra de paginação sem prefixo');
+});
+
+test('mod_mj_hero: botões de paginação lêem as variáveis padrão --mj-button-… com o valor anterior como reserva (padronização 12/12)', () => {
+  /* Padrões = exatamente os valores de HEAD (git show); sem nenhuma opção do
+   * grupo "Botões" preenchida, o visual não muda. */
+  const rule = /\.mod-mj-hero \.mod-mj-hero__page-jump,\s*\.mod-mj-hero \.mod-mj-hero__page-nav\s*\{([^}]*)\}/.exec(css);
+  assert.ok(rule, 'regra base da paginação presente');
+  assert.match(rule[1], /border: 1px solid var\(--mj-button-border-color, var\(--mj-line, #d9dee5\)\);/, 'borda por variável');
+  assert.match(rule[1], /border-radius: var\(--mj-button-radius, 4px\);/, 'raio por variável');
+  assert.match(rule[1], /background-color: var\(--mj-button-bg, var\(--mj-surface, #ffffff\)\);/, 'fundo por variável');
+  assert.match(rule[1], /color: var\(--mj-button-color, var\(--mj-ink, #1f2933\)\);/, 'texto por variável');
+  assert.match(rule[1], /font-size: var\(--mj-button-font-size, 1rem\);/, 'letra por variável');
+  assert.match(rule[1], /font-weight: var\(--mj-button-font-weight, 400\);/, 'peso por variável');
+  assert.match(rule[1], /text-transform: var\(--mj-button-text-transform, none\);/, 'caixa por variável');
+  const hoverRule = /\.mod-mj-hero \.mod-mj-hero__page-jump:hover:not\(:disabled\),\s*\.mod-mj-hero \.mod-mj-hero__page-nav:hover:not\(:disabled\)\s*\{([^}]*)\}/.exec(css);
+  assert.ok(hoverRule, 'regra do hover presente');
+  assert.match(hoverRule[1], /background-color: var\(--mj-button-hover-bg, var\(--mj-surface, #ffffff\)\);/, 'fundo do hover por variável');
+  assert.match(hoverRule[1], /border-color: var\(--mj-button-hover-color, var\(--mj-accent, #0b6e4f\)\);/, 'borda do hover por variável');
+  assert.match(hoverRule[1], /color: var\(--mj-button-hover-color, var\(--mj-accent, #0b6e4f\)\);/, 'texto do hover por variável');
+  assert.doesNotMatch(css, /--mj-button-[a-z-]+\s*:/, 'nenhuma custom property declarada no CSS');
 });

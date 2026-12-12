@@ -1,0 +1,105 @@
+# Padrão de módulos do MiniJoomla
+
+Situação: **vigente a partir de 12/12/2026**, por decisão do usuário. Vale para **todas as equipes e frentes**: núcleo,
+nativos, CAMAP-V3, exemplos-spfx e qualquer módulo novo. A implementação está em andamento na frente de padronização
+(`docs/PLANO-PADRONIZACAO-MODULOS.md`, branch `feat/padronizacao-modulos`). Até ela ser publicada, este documento é o
+alvo a seguir em qualquer código novo.
+
+## 1. Decisões do usuário (12/12/2026)
+
+1. Todos os módulos convergem para o mesmo padrão de configuração e aparência. O objetivo é um produto completo,
+   coeso, estruturalmente equalizado e intuitivo.
+2. O **menu principal vira módulo** (`menu`, como o `mod_menu` do Joomla). Sem instância publicada, o menu
+   embutido continua aparecendo como hoje.
+3. A aba **Avançado** ganha o grupo padrão **"Botões"**, com:
+   - cores: fundo, texto, fundo e texto no hover;
+   - letra: tamanho, peso e caixa;
+   - borda: raio e cor;
+   - botão ativo: fundo e texto.
+4. As opções próprias que **duplicam** o padrão são **migradas e retiradas**. Exemplos: as cores de botão do
+   Glossário, do Mermaid e da Hierarquia.
+5. **O R-21 ("padrão coeso de instância de módulo") foi absorvido pela frente de padronização.** O
+   `docs/PLANO-R-21.md` fica arquivado como referência, e a auditoria tipo a tipo que ele propunha entra no plano da
+   padronização.
+
+## 2. O que toda instância de módulo tem
+
+| Onde | O quê |
+| --- | --- |
+| Aba **Módulo** | título, mostrar título, posição (inclusive colunas de Linhas de colunas), ordem, estado, início e fim da publicação, nota |
+| Aba **Parâmetros** | só o que é **próprio** do módulo; nada que repita a aba Avançado |
+| Aba **Atribuição de menu** | itens de menu, tipos de página e categorias |
+| Aba **Avançado** | classe CSS do módulo; tag e classe do título; margens (px); alinhamento; largura (%); **grupo Botões** |
+
+**Título:** existe um controle só, o "Mostrar título" da instância. Parâmetro próprio com o mesmo papel (ex.:
+`showTitle` dentro de um módulo) é duplicata: entra na migração.
+
+## 3. Nomes reservados e o que não pode existir em parâmetros próprios
+
+- **O prefixo `module` é reservado ao núcleo:** `moduleClass`, `moduleMargin*`, `moduleAlign`, `moduleWidth` e
+  `moduleButton*`. Parâmetro de módulo nunca começa com `module`.
+- **Proibido em parâmetros próprios:** margens externas, alinhamento ou largura na posição, e cores, letra ou borda
+  de botões. Tudo isso já existe na aba Avançado.
+- **Espaço interno não é duplicata:** `padding` dentro do bloco, como na Missão e na Faixa de destaque, é permitido,
+  com rótulo "Espaço interno … (px)".
+
+## 4. Grupo "Botões": parâmetros e variáveis CSS
+
+O núcleo emite as variáveis no invólucro do módulo (`div.mj-module-box`), só as preenchidas e só com valores
+validados. Cor aceita `#rgb`, `#rrggbb`, `rgb()` ou `rgba()`.
+
+| Parâmetro (Avançado) | Variável CSS |
+| --- | --- |
+| `moduleButtonBackground` | `--mj-button-bg` |
+| `moduleButtonText` | `--mj-button-color` |
+| `moduleButtonHoverBackground` | `--mj-button-hover-bg` |
+| `moduleButtonHoverText` | `--mj-button-hover-color` |
+| `moduleButtonActiveBackground` | `--mj-button-active-bg` |
+| `moduleButtonActiveText` | `--mj-button-active-color` |
+| `moduleButtonBorderColor` | `--mj-button-border-color` |
+| `moduleButtonRadius` (0 a 40) | `--mj-button-radius` (`Npx`) |
+| `moduleButtonFontSize` (10 a 32) | `--mj-button-font-size` (`Npx`) |
+| `moduleButtonFontWeight` (`normal`/`bold`) | `--mj-button-font-weight` (`400`/`700`) |
+| `moduleButtonTextTransform` (`none`/`uppercase`) | `--mj-button-text-transform` |
+
+## 5. Regras de CSS para quem escreve módulo ou template
+
+1. Todo botão, ou link ou `summary` com cara de botão, **lê** as variáveis com o valor de hoje como reserva:
+   `background: var(--mj-button-bg, <padrão>)`, e assim para texto, hover, ativo, borda, raio e letra. Sem opção
+   preenchida, o visual tem de ser idêntico ao anterior.
+2. **Estado ativo** por `aria-current`, `aria-pressed="true"` ou classe de ativo do módulo, lendo
+   `--mj-button-active-*`.
+3. **CSS de módulo nunca declara variável** (`--x: …`), só lê.
+4. Regra de botão de módulo tem especificidade de **pelo menos (0,2,0)**, prefixada pela classe raiz do módulo, para
+   vencer `.camap-v3-template button`.
+5. O CSS do módulo fica no pacote do módulo, **nunca** no template. O template só estiliza o shell e as posições, e o
+   menu, que é estrutura do site.
+6. **Seletores não dependem de filho direto da posição** (`.posição > .módulo`), porque entre os dois pode haver o
+   invólucro `mj-module-box`, a grade e a célula de uma Linha de colunas.
+
+## 6. Critério de entrada de um módulo novo ou de versão nova
+
+- [ ] Nenhum parâmetro próprio repete a aba Avançado (seção 3), e nenhum nome começa com `module`.
+- [ ] Botões seguem a seção 5, provado por teste: variável lida, padrão igual ao anterior, especificidade ≥ (0,2,0),
+  nenhuma variável declarada.
+- [ ] Renderiza correto com e sem `mj-module-box` (margens, largura e Botões preenchidos) e dentro de uma coluna de
+  Linha de colunas.
+- [ ] Mudança de parâmetro existente: nunca mudar `default`, `type`, `options`, `min`/`max` ou `maxLength`, porque
+  isso bloqueia o "Atualizar". Pode mudar rótulo, acrescentar parâmetro ou retirar parâmetro (o valor antigo fica
+  guardado como não declarado). Retirada de duplicata vem com migração dos valores gravados.
+- [ ] Alvo 1920×1080; aceite pelo DOM no site real.
+
+## 7. Coordenação entre equipes
+
+- **Donos:**
+  - **frente de padronização (coordenador Claude):** botões, menu como módulo, breadcrumbs, `showTitle` duplicado,
+    auditoria da aba Avançado por tipo (ex-R-21) e migração das opções duplicadas;
+  - **coordenador ChatGPT:** R-01, R-03, R-06 e as demais ondas do roadmap.
+- **Arquivos do núcleo** que a padronização altera: `module-catalog.js`, `extension-input.js`, `dynamic-modules.js`,
+  `registry.js`, `index.js`, `src/modules/mod_menu/**` e `com_modules/tmpl/module/edit.js`. Quem tocar nesses
+  arquivos em outra frente avisa o outro coordenador, e quem integrar depois faz o rebase e roda as suítes
+  completas.
+- **Versão única do MiniJoomla:** as publicações saem em sequência, sempre do `main` atualizado. Antes de publicar,
+  confira o `package.json` do `main` e use a próxima versão livre. Nunca publique de branch sem rebase.
+- **Run Orca compartilhada** (`run_7c103ca724be`): relatórios de trabalhadores podem chegar ao coordenador errado.
+  Use títulos com prefixo da frente ("Padronizacao …", "R-01 …") e encaminhe ao dono o que não for seu.

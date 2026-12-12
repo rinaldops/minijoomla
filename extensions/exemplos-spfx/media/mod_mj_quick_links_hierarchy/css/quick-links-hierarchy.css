@@ -21,26 +21,27 @@
 /* Botões do módulo com prioridade sobre o template (regra 2 do lote 4): toda
  * regra de botão prefixada pela raiz (≥ 2 classes) e definindo explicitamente
  * as propriedades que o template `.camap-v3-template button` impõe. As cores
- * dos parâmetros (`--mod-toggle-*`, inline na raiz) pintam SÓ os botões
- * Expandir tudo/Recolher tudo (decisão do usuário, 11/12); cabeçalhos e links
- * mantêm o visual original. */
+ * do grupo "Botões" da aba Avançado (`--mj-button-…`, no invólucro do módulo)
+ * pintam SÓ os botões Expandir tudo/Recolher tudo e as demais pílulas de
+ * botão; cabeçalhos e links mantêm o visual original. */
 .mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__toggle {
   font-family: inherit;
-  font-size: 0.85em;
-  font-weight: 400;
+  font-size: var(--mj-button-font-size, 0.85em);
+  font-weight: var(--mj-button-font-weight, 400);
+  text-transform: var(--mj-button-text-transform, none);
   min-height: auto;
   padding: 4px 10px;
-  background-color: var(--mod-toggle-bg, var(--mj-surface, #ffffff));
-  color: var(--mod-toggle-fg, var(--mj-ink, #1f2933));
-  border: 1px solid var(--mj-line, #d9dee5);
-  border-radius: 4px;
+  background-color: var(--mj-button-bg, var(--mj-surface, #ffffff));
+  color: var(--mj-button-color, var(--mj-ink, #1f2933));
+  border: 1px solid var(--mj-button-border-color, var(--mj-line, #d9dee5));
+  border-radius: var(--mj-button-radius, 4px);
   cursor: pointer;
 }
 
 .mod-mj-quick-links-hierarchy .mod-mj-quick-links-hierarchy__toggle:hover {
-  border-color: var(--mj-accent, #0b6e4f);
-  background-color: var(--mod-toggle-hover-bg, var(--mj-surface, #ffffff));
-  color: var(--mod-toggle-hover-fg, var(--mj-accent, #0b6e4f));
+  border-color: var(--mj-button-hover-color, var(--mj-accent, #0b6e4f));
+  background-color: var(--mj-button-hover-bg, var(--mj-surface, #ffffff));
+  color: var(--mj-button-hover-color, var(--mj-accent, #0b6e4f));
 }
 
 .mod-mj-quick-links-hierarchy__count {

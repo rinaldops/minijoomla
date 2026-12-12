@@ -7,15 +7,14 @@
  * destino = Link A `attribsJson.urls.urla` por `safeUrl` ou a rota do artigo;
  * nova aba quando `urls.targeta` pede nova janela ou o destino é externo).
  *
- * Nós recolhíveis com `<details>/<summary>` nativo (estado inicial como o
+ * Nós recolgíveis com `<details>/<summary>` nativo (estado inicial como o
  * original: recolhido, configurável) — sem JS de estado. O `bind` liga os
  * botões "Expandir tudo"/"Recolher tudo" por instância (parâmetro
  * `showToggleButtons`, padrão visível). "Somente último nível" (`leavesOnly`,
- * pedido do usuário) mostra só os artigos das categorias folha; as cores dos
- * botões pintam SÓ os botões Expandir/Recolher (`__toggle`) — cabeçalhos
- * (`__header`) e links dos artigos (`__child-link`) mantêm o visual original
- * —, inline por instância (`style="--mod-toggle-…"` na raiz,
- * só quando preenchidas).
+ * pedido do usuário) mostra só os artigos das categorias folha; as variáveis
+ * padrão `--mj-button-…` (grupo "Botões" da aba Avançado do núcleo) pintam SÓ
+ * os botões Expandir/Recolher (`__toggle`) — cabeçalhos (`__header`) e links
+ * dos artigos (`__child-link`) mantêm o visual original.
  *
  * O CRUD na página (painel de configuração do original: adicionar/editar/
  * excluir/reordenar, ativo/inativo, ícones, lista) ⇒ "edição pelo painel" do
@@ -169,39 +168,13 @@ export function buildTree({ settings, categories = [], articles = [], articleLin
   return { root: { id: String(root.id), title: String(root.title ?? '').trim(), count: nodes.reduce((total, node) => total + node.count, 0) + directRootLinks.length }, nodes, rootLinks: directRootLinks };
 }
 
-/* ---- cores dos botões: #rgb | #rrggbb | rgb() | rgba(); inválida ⇒ '' ---- */
-function safeColor(value) {
-  const color = String(value ?? '').trim().toLowerCase();
-  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(color)) return color;
-  const fn = /^rgba?\(\s*([0-9]{1,3})\s*,\s*([0-9]{1,3})\s*,\s*([0-9]{1,3})\s*(?:,\s*(0|0?\.[0-9]+|1(?:\.0+)?)\s*)?\)$/i.exec(color);
-  if (!fn) return '';
-  const parts = [Number(fn[1]), Number(fn[2]), Number(fn[3])];
-  if (parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return '';
-  const alpha = fn[4] === undefined ? 1 : Number(fn[4]);
-  if (!(alpha >= 0 && alpha <= 1)) return '';
-  return fn[4] === undefined ? `rgb(${parts.join(', ')})` : `rgba(${parts.join(', ')}, ${alpha})`;
-}
-
 /*
- * Cores dos botões do módulo (pedido do usuário): pintam SÓ os botões
- * "Expandir tudo"/"Recolher tudo" (`__toggle`); o HEADER de categoria
- * (`__header`) e os LINKS dos artigos (`__child-link`) mantêm o visual
- * original. Por instância: cada custom property SÓ quando preenchida,
- * inline na raiz (`style="--mod-…"`); o CSS lê com `var(--mod-…, padrão)`.
- * Vazio = visual atual de cada elemento.
+ * Nós de `<details>`: os cabeçalhos de categoria (`__header`) e os links dos
+ * artigos (`__child-link`) mantêm o visual original; os botões "Expandir
+ * tudo"/"Recolher tudo" (`__toggle`) leem as variáveis padrão
+ * `--mj-button-…` (grupo "Botões" da aba Avançado do núcleo), emitidas no
+ * invólucro do módulo pelo host quando preenchidas.
  */
-export function resolveButtonTokens(settings) {
-  const tokens = [];
-  const push = (property, value) => {
-    const color = safeColor(value);
-    if (color) tokens.push(`${property}: ${color}`);
-  };
-  push('--mod-toggle-bg', settings.buttonBackgroundColor);
-  push('--mod-toggle-fg', settings.buttonTextColor);
-  push('--mod-toggle-hover-bg', settings.buttonHoverBackgroundColor);
-  push('--mod-toggle-hover-fg', settings.buttonHoverTextColor);
-  return tokens;
-}
 
 export function renderQuickLinksHierarchy(context = {}) {
   const settings = context.settings ?? {};
@@ -239,15 +212,13 @@ export function renderQuickLinksHierarchy(context = {}) {
     }).join('')}</ul>`
     : '';
   const rootCountMarkup = showCount ? `<span class="mod-mj-quick-links-hierarchy__count">${root.count}</span>` : '';
-  const tokens = resolveButtonTokens(settings);
-  const rootStyle = tokens.length ? ` style="${tokens.join('; ')}"` : '';
   /* Botões "Expandir tudo"/"Recolher tudo": parâmetro `showToggleButtons`
    * (radio 1/0, padrão 1). Sem eles a contagem (se pedida) fica sozinha. */
   const toggleMarkup = showToggles
     ? `<button type="button" class="mod-mj-quick-links-hierarchy__toggle" data-mj-hierarchy-action="expand">Expandir tudo</button>` +
       `<button type="button" class="mod-mj-quick-links-hierarchy__toggle" data-mj-hierarchy-action="collapse">Recolher tudo</button>`
     : '';
-  return `<div class="mod-mj-quick-links-hierarchy" data-mj-module="mod_mj_quick_links_hierarchy"${rootStyle}>` +
+  return `<div class="mod-mj-quick-links-hierarchy" data-mj-module="mod_mj_quick_links_hierarchy">` +
     `<div class="mod-mj-quick-links-hierarchy__wrapper">` +
     (showToggles || showCount
       ? `<div class="mod-mj-quick-links-hierarchy__toolbar">${toggleMarkup}${rootCountMarkup}</div>`
@@ -285,8 +256,7 @@ const modMjQuickLinksHierarchy = {
   name: 'mod_mj_quick_links_hierarchy',
   settings: {
     categoryAlias: '', orderBy: 'title', showCount: false, startExpanded: false,
-    leavesOnly: false, showToggleButtons: true,
-    buttonBackgroundColor: '', buttonTextColor: '', buttonHoverBackgroundColor: '', buttonHoverTextColor: ''
+    leavesOnly: false, showToggleButtons: true
   },
   settingsSchema: [
     { name: 'categoryAlias', type: 'string', label: 'Alias da categoria raiz' },
@@ -294,11 +264,7 @@ const modMjQuickLinksHierarchy = {
     { name: 'showCount', type: 'boolean', label: 'Mostrar contagem de links no resumo do nó' },
     { name: 'startExpanded', type: 'boolean', label: 'Abrir a árvore expandida' },
     { name: 'leavesOnly', type: 'boolean', label: 'Somente último nível' },
-    { name: 'showToggleButtons', type: 'boolean', label: 'Mostrar botões Expandir tudo/Recolher tudo' },
-    { name: 'buttonBackgroundColor', type: 'string', label: 'Cor de fundo dos botões Expandir/Recolher (vazio usa o padrão)' },
-    { name: 'buttonTextColor', type: 'string', label: 'Cor do texto dos botões Expandir/Recolher (vazio usa o padrão)' },
-    { name: 'buttonHoverBackgroundColor', type: 'string', label: 'Cor de fundo dos botões Expandir/Recolher no hover (vazio usa o padrão)' },
-    { name: 'buttonHoverTextColor', type: 'string', label: 'Cor do texto dos botões Expandir/Recolher no hover (vazio usa o padrão)' }
+    { name: 'showToggleButtons', type: 'boolean', label: 'Mostrar botões Expandir tudo/Recolher tudo' }
   ],
   render: renderQuickLinksHierarchy,
   bind: bindQuickLinksHierarchy

@@ -2,7 +2,7 @@
 <extension type="module" client="site" method="upgrade">
   <name>Links rápidos em grade</name>
   <description>Grade responsiva de ícone e título alimentada pelos artigos publicados de uma categoria, no estilo do exemplo SPFx react-quick-links-grid.</description>
-  <version>0.3.2</version>
+  <version>0.4.0</version>
   <files>
     <filename module="mod_mj_quick_links_grid">module.js</filename>
   </files>

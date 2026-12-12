@@ -5,21 +5,26 @@
 }
 
 /* Botão (link com aparência de botão): prioridade sobre o template (regra 2
- * do lote 4) — raiz + classe (≥ 2 classes) e propriedades explícitas. */
+ * do lote 4) — raiz + classe (≥ 2 classes) e propriedades explícitas. As
+ * variáveis padrão `--mj-button-…` (grupo "Botões" da aba Avançado, no
+ * invólucro do módulo) valem como PADRÃO; os campos de CSS livre do módulo
+ * ("Estilos do botão" etc.), quando preenchidos, continuam vencendo via
+ * style inline e <style> escopado, como hoje. */
 .mod-mj-enhanced-button .mod-mj-enhanced-button__link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--mj-button-font-size, 16px);
+  font-weight: var(--mj-button-font-weight, 600);
+  text-transform: var(--mj-button-text-transform, none);
   text-decoration: none;
   padding: 8px 16px;
   min-height: auto;
   border: none;
-  border-radius: 0;
-  background-color: var(--mj-accent, #0b6e4f);
-  color: var(--mj-surface, #ffffff);
+  border-radius: var(--mj-button-radius, 0);
+  background-color: var(--mj-button-bg, var(--mj-accent, #0b6e4f));
+  color: var(--mj-button-color, var(--mj-surface, #ffffff));
   cursor: pointer;
 }
 
@@ -41,7 +46,8 @@
 }
 
 .mod-mj-enhanced-button .mod-mj-enhanced-button__link:hover {
-  background-color: var(--mj-accent-dark, #084f39);
+  background-color: var(--mj-button-hover-bg, var(--mj-accent-dark, #084f39));
+  color: var(--mj-button-hover-color, var(--mj-surface, #ffffff));
 }
 
 .mod-mj-enhanced-button .mod-mj-enhanced-button__link:focus-visible {

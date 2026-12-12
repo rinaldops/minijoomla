@@ -112,6 +112,19 @@ function paramText(value) {
   return value === null || value === undefined ? '' : String(value);
 }
 
+/* Cor CSS estrita para persistência e emissão no `style` inline do módulo:
+ * #rgb ou #rrggbb, e rgb()/rgba() com três canais 0-255 e alfa 0-1 (o mesmo
+ * grupo aceito pelo contrato 0.22.0 "Botões"). Parênteses fechados e sem
+ * função dentro de função — `url(…)`, `expression(…)` e texto livre nunca
+ * passam. Fonte única de validação: o painel (save) e o runtime (emissão)
+ * chamam este validador, um não pode aceitar o que o outro recusa. */
+export function isCssColor(value) {
+  const color = String(value ?? '').trim();
+  if (/^#[0-9a-fA-F]{3}$/.test(color) || /^#[0-9a-fA-F]{6}$/.test(color)) return true;
+  const match = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(0|1|0?\.\d+)\s*)?\)$/i.exec(color);
+  return Boolean(match) && Number(match[1]) <= 255 && Number(match[2]) <= 255 && Number(match[3]) <= 255;
+}
+
 export function coerceParam(definition, value) {
   const { name, type } = definition;
   if (type === 'json') {
@@ -150,7 +163,7 @@ export function coerceParam(definition, value) {
     return text;
   }
   if (type === 'color') {
-    if (text && !/^#[0-9a-fA-F]{6}$/.test(text)) throw new ValidationError(`${name} deve ser uma cor hexadecimal (#rrggbb).`);
+    if (text && !isCssColor(text)) throw new ValidationError(`${name} deve ser uma cor (#rgb, #rrggbb, rgb() ou rgba()).`);
     return text.toLowerCase();
   }
   if (type === 'icon') {

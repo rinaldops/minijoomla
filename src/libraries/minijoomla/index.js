@@ -343,6 +343,10 @@ export function createApplication({
     const crumbs = [{ label: 'Início', href: router.link('/') }];
     const renderedModules = {};
     const activeModuleKeys = new Set();
+    // 0.22.0: `true` quando uma instância de `menu` desenhada nesta navegação
+    // assumiu o lugar do menu embutido — o shell então não passa `menus` ao
+    // template (substituição sem duplicar, fullPath e escopos híbridos).
+    let menuInstanceDrawn = false;
     let activeExtensions = [];
     let selectedTemplate;
     let similarArticles = [];
@@ -384,13 +388,12 @@ export function createApplication({
         renderConfig={...selectedConfig,templateParams:params,styleParams:params,templateStyleId:resolveTemplateStyleId(selectedConfig)};
       }
       if (headerScope) {
-        // R-01: menu embutido no shell — override `default` do template, se
-        // declarado (mesmo desenho em todos os escopos, híbridos incluídos).
-        const menuHtml = shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
+        // 0.22.0: instâncias de `menu` em posição de cabeçalho são desenhadas
+        // como qualquer módulo; o menu embutido abaixo só é passado ao
+        // template quando NENHUMA instância desenhada ocupa o lugar dele.
         // Posições de cabeçalho: as declaradas pelo template (limitadas ao
         // manifesto pelo template-runtime), como o escopo footer faz com as
-        // de rodapé. O slot de menu/mod_menu continua vindo do mod_menu
-        // renderizado (menus), não de instâncias atribuídas.
+        // de rodapé.
         const manifestPositions = selectedTemplate.positions?.length ? [...selectedTemplate.positions] : [...TEMPLATE_MODULE_POSITIONS];
         const headerPositions = (selectedTemplate.supportsHeader === true && Array.isArray(selectedTemplate.headerPositions)
           ? selectedTemplate.headerPositions
@@ -432,8 +435,13 @@ export function createApplication({
         // atribuídas (instâncias instaladas elegíveis na primeira navegação).
         const headerLayoutIndex = moduleLayoutScope(selectedTemplate);
         for (const position of headerPositions) {
-          headerModules[position] = modules.renderPosition(position, headerAvailable[position], moduleContext, headerLayoutIndex ? { index: headerLayoutIndex } : undefined);
+          const rendered = modules.renderPosition(position, headerAvailable[position], moduleContext, headerLayoutIndex ? { index: headerLayoutIndex } : undefined);
+          // Qualquer instância de menu com HTML não vazio assume o lugar do
+          // menu embutido (substituição sem duplicar).
+          if (!menuInstanceDrawn && headerAvailable[position].some((entry) => entry.name === 'menu') && rendered.trim()) menuInstanceDrawn = true;
+          headerModules[position] = rendered;
         }
+        const menuHtml = menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
         externalStyles.apply([...headerModuleKeys], extensions);
         // activeItem/breadcrumbs: nó mais profundo marcado como corrente pela
         // rota de activeRoute (itens de URL externa comparam a string inteira).
@@ -733,7 +741,11 @@ export function createApplication({
             const cols = entry.layoutRowCells ?? [];
             context = { ...context, layoutRowCells: Object.fromEntries(cols.filter(Boolean).map((name) => [name, renderedModules[name] ?? ''])), layoutRowColumns: cols };
           }
-          fragments.push(modules.renderPosition(position, [entry], context, layoutIndex ? { index: layoutIndex } : undefined));
+          const fragment = modules.renderPosition(position, [entry], context, layoutIndex ? { index: layoutIndex } : undefined);
+          // 0.22.0: qualquer instância de `menu` desenhada (HTML não vazio)
+          // assume o lugar do menu embutido do shell nesta página.
+          if (!menuInstanceDrawn && entry.name === 'menu' && fragment.trim()) menuInstanceDrawn = true;
+          fragments.push(fragment);
         }
         renderedModules[position] = fragments.join('');
       }
@@ -750,7 +762,8 @@ export function createApplication({
     if (headerScope) {
       // R-01: fallback do escopo header (template sem supportsHeader) também
       // usa o override `default` do menu quando o template declarar.
-      const menuHtml = shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
+      // O menu embutido só entra quando nenhuma instância foi desenhada antes da falha.
+      const menuHtml = menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
       documentRef.body.innerHTML = `<header class="minijoomla-header" data-template-scope="header"><a href="${internalHomeUrl ? `${escapeHtml(internalHomeUrl)}#/` : '#/'}">${escapeHtml(siteConfig.siteName || 'MINIJOOMLA')}</a>${menuHtml}</header>`;
       cleanupShell = bindMenuTree(documentRef.body);
       return;
@@ -768,7 +781,7 @@ export function createApplication({
         config: siteConfig,
         // R-01: menu/breadcrumbs embutidos no shell — override `default` do
         // template quando declarado (fallback intacto para builtins).
-        menus: shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => router.link(path), activePath: menuActivePath }),
+        menus: menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => router.link(path), activePath: menuActivePath }),
         breadcrumbs: componentVisible ? shellModuleDraw(selectedTemplate, 'breadcrumbs', (context) => modules.render('breadcrumbs', context))({ items: crumbs }) : '',
         content: body, modules: renderedModules, busy: false, componentVisible
       });

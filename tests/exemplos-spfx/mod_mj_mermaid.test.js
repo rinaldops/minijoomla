@@ -8,7 +8,7 @@ import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/
 const moduleDirectory = fileURLToPath(new URL('.', import.meta.url));
 const extensionRoot = join(moduleDirectory, '..', '..', 'extensions', 'exemplos-spfx');
 
-const { default: module, renderMermaid, mermaidScriptUrl, bindMermaid, drawInstance, normalizeChartWidth, clampZoom, zoomStepScale, zoomWheelScale, clampPanCoordinates, panForZoomAtPoint, resolveZoomButtonTokens, ZOOM_MIN, ZOOM_MAX } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_mermaid', 'module.js')).href);
+const { default: module, renderMermaid, mermaidScriptUrl, bindMermaid, drawInstance, normalizeChartWidth, clampZoom, zoomStepScale, zoomWheelScale, clampPanCoordinates, panForZoomAtPoint, ZOOM_MIN, ZOOM_MAX } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_mermaid', 'module.js')).href);
 const xml = readFileSync(join(extensionRoot, 'modules', 'mod_mj_mermaid', 'mod_mj_mermaid.xml'), 'utf8');
 const css = readFileSync(join(extensionRoot, 'media', 'mod_mj_mermaid', 'css', 'mermaid.css'), 'utf8');
 
@@ -26,11 +26,7 @@ test('mod_mj_mermaid: XML válido no parser real; mídia js+css declarada', () =
   assert.equal(module.settings.title, manifest.params.find((param) => param.name === 'title').default);
   assert.equal(module.settings.mermaidText, manifest.params.find((param) => param.name === 'mermaidText').default);
   assert.equal(module.settings.chartWidth, manifest.params.find((param) => param.name === 'chartWidth').default);
-  assert.equal(module.settings.zoomControls, manifest.params.find((param) => param.name === 'zoomControls').default);
-  assert.equal(module.settings.buttonBackgroundColor, manifest.params.find((param) => param.name === 'buttonBackgroundColor').default);
-  assert.equal(module.settings.buttonTextColor, manifest.params.find((param) => param.name === 'buttonTextColor').default);
-  assert.equal(module.settings.buttonHoverBackgroundColor, manifest.params.find((param) => param.name === 'buttonHoverBackgroundColor').default);
-  assert.equal(module.settings.buttonHoverTextColor, manifest.params.find((param) => param.name === 'buttonHoverTextColor').default);
+  assert.equal(module.settings.zoomControls, manifest.params.find((param) => param.name === 'zoomControls')?.default);
   /* Params do XML = schema (nomes e ordem). */
   assert.deepEqual(manifest.params.map((param) => param.name), module.settingsSchema.map((entry) => entry.name));
   const chartWidthParam = manifest.params.find((param) => param.name === 'chartWidth');
@@ -38,8 +34,13 @@ test('mod_mj_mermaid: XML válido no parser real; mídia js+css declarada', () =
   assert.equal(chartWidthParam.min, 10);
   assert.equal(chartWidthParam.max, 100);
   assert.equal(manifest.params.find((param) => param.name === 'zoomControls').type, 'checkbox');
+  /* Padronização 12/12: os 4 parâmetros de cor dos botões de zoom saíram do
+   * XML e do module.js (o grupo "Botões" da aba Avançado assume). */
   for (const name of ['buttonBackgroundColor', 'buttonTextColor', 'buttonHoverBackgroundColor', 'buttonHoverTextColor']) {
-    assert.equal(manifest.params.find((param) => param.name === name).type, 'color', `${name} declarado como color`);
+    assert.ok(!xml.includes(`name="${name}"`), `${name} fora do XML`);
+    assert.ok(!manifest.params.some((param) => param.name === name), `${name} fora do manifest`);
+    assert.ok(!module.settingsSchema.some((entry) => entry.name === name), `${name} fora do settingsSchema`);
+    assert.ok(!Object.hasOwn(module.settings, name), `${name} fora de settings`);
   }
 });
 
@@ -109,23 +110,17 @@ test('mod_mj_mermaid: barra de zoom no render; desligada por zoomControls=0', ()
   assert.match(withoutZoom, /data-mermaid-target/);
 });
 
-test('mod_mj_mermaid: cores dos botões de zoom — variáveis inline só quando preenchidas (lote 4)', () => {
-  /* As 4 cores viram custom properties na raiz (parâmetros type="color"
-   * novos; vazio = visual atual). */
-  const colored = renderMermaid({ settings: { mermaidText: 'graph TD', buttonBackgroundColor: '#007f38', buttonTextColor: '#ffffff', buttonHoverBackgroundColor: '#005a28', buttonHoverTextColor: '#e8f5ec' } });
-  const rootStyle = (colored.match(/<section class="mod-mj-mermaid" data-mj-module="mod_mj_mermaid" style="([^"]*)"/) ?? [])[1] ?? '';
-  assert.equal(rootStyle, '--mod-mermaid-btn-bg: #007f38; --mod-mermaid-btn-fg: #ffffff; --mod-mermaid-btn-hover-bg: #005a28; --mod-mermaid-btn-hover-fg: #e8f5ec', 'tokens inline na raiz, na ordem dos parâmetros');
-  /* Parcial: só o preenchido; inválido ignorado. */
-  const partial = renderMermaid({ settings: { mermaidText: 'graph TD', buttonHoverTextColor: '#123456', buttonBackgroundColor: 'rgb(1,2,3)' } });
-  const partialStyle = (partial.match(/ style="([^"]*)"/) ?? [])[1] ?? '';
-  assert.equal(partialStyle, '--mod-mermaid-btn-hover-fg: #123456', 'só cores válidas e preenchidas');
-  /* Sem cores: nenhum style inline na raiz (visual atual). */
+test('mod_mj_mermaid: settings antigos com as cores de botão não quebram a renderização (padronização 12/12)', () => {
+  /* Os 4 parâmetros button*Color saíram; um settings antigo vem com as
+   * chaves — o render ignora (raiz sem style inline) e o HTML é o mesmo do
+   * render limpo. Os botões de zoom passam a ler `--mj-button-…`. */
+  const legacy = { mermaidText: 'graph TD', buttonBackgroundColor: '#007f38', buttonTextColor: '#ffffff', buttonHoverBackgroundColor: '#005a28', buttonHoverTextColor: '#e8f5ec' };
+  const colored = renderMermaid({ settings: legacy });
+  assert.match(colored, /<section class="mod-mj-mermaid" data-mj-module="mod_mj_mermaid">/);
+  assert.doesNotMatch(colored, /style="[^"]*--mod-mermaid/, 'nenhum style inline com --mod-mermaid');
   const plain = renderMermaid({ settings: { mermaidText: 'graph TD' } });
-  assert.doesNotMatch(plain, /<section class="mod-mj-mermaid" data-mj-module="mod_mj_mermaid" style=/, 'sem style inline quando nada preenchido');
-  /* resolveZoomButtonTokens: pureza e normalização (#ABCDEF ⇒ #abcdef). */
-  assert.deepEqual(resolveZoomButtonTokens({}), [], 'sem parâmetros ⇒ sem tokens');
-  assert.deepEqual(resolveZoomButtonTokens({ buttonBackgroundColor: '#ABCDEF' }), ['--mod-mermaid-btn-bg: #abcdef']);
-  assert.deepEqual(resolveZoomButtonTokens({ buttonTextColor: '#123', buttonHoverBackgroundColor: 'javascript:alert(1)' }), [], 'inválidos recusados');
+  assert.equal(colored, plain, 'render com chaves antigas = render limpo');
+  assert.ok(!css.includes('--mod-mermaid'), 'nenhuma leitura de --mod-mermaid sobrou no CSS');
 });
 
 test('mod_mj_mermaid: limites e passos de zoom (funções puras)', () => {
@@ -574,24 +569,28 @@ test('mod_mj_mermaid: CSS garante que [hidden] vence o display:flex da barra de 
   assert.match(css, /\.mod-mj-mermaid__zoom\s*\{\s*display:\s*flex;/);
 });
 
-test('mod_mj_mermaid: regra 2 do lote 4 — regras de botão com ≥ 2 classes e cores por variável', () => {
+test('mod_mj_mermaid: regra 2 do lote 4 — regras de botão com ≥ 2 classes e variáveis padrão --mj-button-…', () => {
   /* O template tem `.camap-v3-template button` (0,1,1); regra com uma classe
    * (0,1,0) PERDE. Os botões de zoom são prefixados pela raiz e definem
-   * explicitamente min-height, padding, border, raio, fundo e texto. */
+   * explicitamente min-height, padding, border, raio, fundo e texto. As
+   * cores vêm do grupo "Botões" da aba Avançado (`--mj-button-…`, no
+   * invólucro do módulo); padrões = valores de HEAD (git show). */
   assert.ok(css.includes('.mod-mj-mermaid .mod-mj-mermaid__zoom-btn {'), 'regra do botão prefixada pela raiz (≥ 2 classes)');
   assert.ok(css.includes('.mod-mj-mermaid .mod-mj-mermaid__zoom-btn:hover,'), 'hover/focus prefixado pela raiz');
   assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn:hover,\s*\n\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn:focus-visible\s*\{/, 'hover e focus-visible juntos, ambos prefixados');
   assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*min-height: 2\.2rem;/, 'min-height do botão define o próprio visual');
   assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*padding: 0\.3rem 0\.6rem;/, 'padding próprio contra o 8px 16px do template');
-  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*border: 1px solid var\(--mj-line, #d9dee5\);/, 'borda própria contra a do template');
-  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*border-radius: 4px;/, 'raio próprio');
-  /* Cores por instância: as variáveis --mod-mermaid-btn-* com padrão atual. */
-  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*background-color: var\(--mod-mermaid-btn-bg, var\(--mj-surface, #ffffff\)\);/, 'fundo via --mod-mermaid-btn-bg');
-  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*color: var\(--mod-mermaid-btn-fg, var\(--mj-ink, #1f2933\)\);/, 'texto via --mod-mermaid-btn-fg');
-  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn:hover,\s*\n\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn:focus-visible\s*\{[^}]*background-color: var\(--mod-mermaid-btn-hover-bg, var\(--mj-surface, #ffffff\)\);/, 'fundo do hover via --mod-mermaid-btn-hover-bg');
-  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn:hover,\s*\n\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn:focus-visible\s*\{[^}]*color: var\(--mod-mermaid-btn-hover-fg, var\(--mj-accent, #0b6e4f\)\);/, 'texto do hover via --mod-mermaid-btn-hover-fg');
+  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*border: 1px solid var\(--mj-button-border-color, var\(--mj-line, #d9dee5\)\);/, 'borda por variável');
+  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*border-radius: var\(--mj-button-radius, 4px\);/, 'raio por variável');
+  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*background-color: var\(--mj-button-bg, var\(--mj-surface, #ffffff\)\);/, 'fundo via --mj-button-bg');
+  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*color: var\(--mj-button-color, var\(--mj-ink, #1f2933\)\);/, 'texto via --mj-button-color');
+  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*font-size: var\(--mj-button-font-size, 0\.95rem\);/, 'letra via --mj-button-font-size');
+  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*font-weight: var\(--mj-button-font-weight, 400\);/, 'peso via --mj-button-font-weight');
+  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn \{[^}]*text-transform: var\(--mj-button-text-transform, none\);/, 'caixa via --mj-button-text-transform');
+  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn:hover,\s*\n\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn:focus-visible\s*\{[^}]*background-color: var\(--mj-button-hover-bg, var\(--mj-surface, #ffffff\)\);/, 'fundo do hover via --mj-button-hover-bg');
+  assert.match(css, /\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn:hover,\s*\n\.mod-mj-mermaid \.mod-mj-mermaid__zoom-btn:focus-visible\s*\{[^}]*color: var\(--mj-button-hover-color, var\(--mj-accent, #0b6e4f\)\);/, 'texto do hover via --mj-button-hover-color');
   /* Nenhuma regra de botão com uma classe só sobrou; sem custom property no CSS. */
   const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(!/(^|\n)\.mod-mj-mermaid__zoom-btn\s*\{/.test(withoutComments), 'nenhuma regra de botão sem prefixo da raiz');
-  assert.doesNotMatch(css, /--mod-mermaid-[a-z-]+\s*:/, 'CSS não declara custom property');
+  assert.doesNotMatch(css, /--mj-button-[a-z-]+\s*:/, 'CSS não declara custom property');
 });

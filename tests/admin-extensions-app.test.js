@@ -459,7 +459,7 @@ export async function runAdminExtensionsAppTests() {
   const [createdModule] = (await service.moduleInstances.list()).filter((row) => row.title === 'Recentes');
   assert.ok(createdModule, fake.report());
   assert.equal(createdModule.extensionKey, 'articles-latest');
-  assert.deepEqual(JSON.parse(createdModule.settingsJson), { limit: 7, moduleClass: 'card destaque', headerTag: 'h2', headerClass: '', moduleMarginTop: null, moduleMarginRight: null, moduleMarginBottom: null, moduleMarginLeft: null, moduleAlign: '', moduleWidth: null });
+  assert.deepEqual(JSON.parse(createdModule.settingsJson), { limit: 7, moduleClass: 'card destaque', headerTag: 'h2', headerClass: '', moduleMarginTop: null, moduleMarginRight: null, moduleMarginBottom: null, moduleMarginLeft: null, moduleAlign: '', moduleWidth: null, moduleButtonBackground: '', moduleButtonText: '', moduleButtonHoverBackground: '', moduleButtonHoverText: '', moduleButtonActiveBackground: '', moduleButtonActiveText: '', moduleButtonBorderColor: '', moduleButtonRadius: null, moduleButtonFontSize: null, moduleButtonFontWeight: '', moduleButtonTextTransform: '' });
   assert.equal(createdModule.showTitle, false);
   assert.equal(createdModule.assignment, 'only');
   assert.deepEqual(JSON.parse(createdModule.assignmentJson), ['route:home']);
