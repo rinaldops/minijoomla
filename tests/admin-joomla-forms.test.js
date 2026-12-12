@@ -10,7 +10,7 @@ import { MiniJoomlaArticles, MiniJoomlaCategories, MiniJoomlaTags } from '../src
 import { Router } from '../src/libraries/minijoomla/core/router.js';
 import { createDemoRepositories } from '../examples/demo-repositories.js';
 
-function element(extra = {}) {
+export function element(extra = {}) {
   const handlers = new Map();
   const attrs = {};
   return { value: '', textContent: '', disabled: false, ...extra,
@@ -21,7 +21,7 @@ function element(extra = {}) {
 }
 
 // Só os controles renderizados existem (como num formulário real); apenas o despacho de eventos é simulado.
-function documentDouble(extra = {}) {
+export function documentDouble(extra = {}) {
   let html = '';
   const inputs = new Map();
   const status = element();

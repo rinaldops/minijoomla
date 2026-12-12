@@ -2,6 +2,7 @@ import { renderShell, bindShell as bindCassiopeiaShell } from '../../../template
 import { ownDataValue } from '../core/contracts.js';
 import { templatePositions } from './extension-input.js';
 import { readTemplateMetadata } from './template-metadata.js';
+import { buildTemplateLayoutIndex } from './template-layouts.js';
 
 const BUILTINS = Object.freeze({
   default: { render: renderShell, bind: bindCassiopeiaShell, styles: ['../../../media/templates/site/cassiopeia/css/template.css'], supportsHeader: true, headerPositions: ['topbar', 'below-top', 'menu', 'search'], supportsFooter: true, footerPositions: ['footer'] },
@@ -45,10 +46,22 @@ function stylesFor(row, builtin, base) {
   return urls;
 }
 
-export function createTemplateRuntime({ importModule = (url) => import(url), documentRef } = {}) {
+export function createTemplateRuntime({ importModule = (url) => import(url), documentRef, registeredModuleKeys } = {}) {
   const loaded = new Map();
   const ownedLinks = [];
   let currentStyles = '';
+
+  /* R-01 (PLANO-R-01 §2.1/§2.4): chaves de módulos REGISTRADOS no host, para o
+   * cruzamento do catálogo — `registeredModuleKeys` é função/iterável do host
+   * (ex.: () => modules.keys()); builtins/menu/breadcrumbs não dependem dela
+   * (targets embutidos são sempre elegíveis). Sem a opção: nenhum alvo
+   * module:<chave> se torna elegível (comportamento de views intacto). */
+  const registered = () => {
+    try {
+      const value = typeof registeredModuleKeys === 'function' ? registeredModuleKeys() : registeredModuleKeys;
+      return value === undefined || value === null ? [] : value;
+    } catch { return []; }
+  };
 
   async function resolve(key, records) {
     const rows = Array.isArray(records) ? records : records ? [records] : [];
@@ -69,12 +82,29 @@ export function createTemplateRuntime({ importModule = (url) => import(url), doc
     const url = assetUrl(row.entryPointUrl, base, '.js');
     if (!loaded.has(url)) loaded.set(url, importModule(url));
     const module = await loaded.get(url);
+    /* R-01 (PLANO-R-01 §2.1/§2.4): cruzamento catálogo×funções no carregamento —
+     * somente correspondências válidas são elegíveis; ausência ou inconsistência
+     * (função para declarado ausente no catálogo, ou catálogo sem função) fica
+     * fora do índice e gera issue (aviso genérico em runtime, sem dados de
+     * conteúdo). O catálogo vem do envelope de metadados já validado
+     * (`readTemplateMetadata(row).layouts`, contrato template-metadata.js); o
+     * export `layouts` do entrypoint é lido como DADO (accessores nunca são
+     * invocados). Sem catálogo declarado (pacote legado) o índice fica vazio e
+     * o desenho original é devolvido intacto. `layoutModule`/`layoutCatalog`
+     * são expostos para o host reconstruir o índice SILENCIOSAMENTE por
+     * navegação depois de registrar extensões (instâncias instaladas só
+     * entram no registro durante a atribuição; views e alvos embutidos já
+     * são elegíveis aqui). Avisos: o padrão do contrato (aviso genérico fixo
+     * por inconsistência de pacote) — a reconstrução do host é silenciosa
+     * (onIssue: null) para não duplicar. */
+    const metadata = readTemplateMetadata(row);
+    const layoutIndex = buildTemplateLayoutIndex({ template: module, catalog: metadata.layouts, registeredModuleKeys: registered() });
     const render = module.renderShell ?? module.default;
     if (typeof render !== 'function') throw new TypeError('Template deve exportar renderShell ou uma função default.');
     if (module.bindShell !== undefined && typeof module.bindShell !== 'function') throw new TypeError('bindShell deve ser uma função.');
     const declaredHeader = module.supportsHeader === true && Array.isArray(module.headerPositions) ? module.headerPositions.filter((position) => positions.includes(position)) : [];
     const declaredFooter = module.supportsFooter === true && Array.isArray(module.footerPositions) ? module.footerPositions.filter((position) => positions.includes(position)) : [];
-    return { key: selectedKey, render, bind: module.bindShell, styles, positions, definitions:readTemplateMetadata(row).definitions, supportsHeader: module.supportsHeader === true, headerPositions: Object.freeze(declaredHeader), supportsFooter: module.supportsFooter === true, footerPositions: Object.freeze(declaredFooter) };
+    return { key: selectedKey, render, bind: module.bindShell, styles, positions, definitions: metadata.definitions, layoutIndex, layoutModule: module, layoutCatalog: metadata.layouts, supportsHeader: module.supportsHeader === true, headerPositions: Object.freeze(declaredHeader), supportsFooter: module.supportsFooter === true, footerPositions: Object.freeze(declaredFooter) };
   }
 
   function applyStyles(template) {

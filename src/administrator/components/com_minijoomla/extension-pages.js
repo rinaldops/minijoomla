@@ -16,6 +16,8 @@ import { PLUGIN_GROUPS } from '../../../libraries/minijoomla/application/extensi
 import { normalizeParamValues, parseJsonObject } from '../../../libraries/minijoomla/application/declared-params.js';
 import { readHomeShowComponent } from '../../../libraries/minijoomla/application/home-settings.js';
 import { layoutRowColumnsFromJson } from '../../../libraries/minijoomla/modules/layout-row.js';
+import { ValidationError, ownDataValue } from '../../../libraries/minijoomla/core/contracts.js';
+import { layoutTargetOfModuleKey } from '../../../libraries/minijoomla/application/template-layouts.js';
 import { renderModulesTable } from '../com_modules/tmpl/modules/default.js';
 import { renderPositionsPreview } from '../com_modules/tmpl/positions/default.js';
 import { renderModuleTypeCatalog } from '../com_modules/tmpl/select/default.js';
@@ -33,6 +35,88 @@ import { bindColumnFilters, columnsForDomain, parseMulti } from './column-filter
 import { rememberListFilters, recallListFilters } from './list-memory.js';
 
 const PAGE_SIZE = 20;
+
+/*
+ * R-01 aditivo (PLANO-R-01 "Aditivo — armazenamento seguro do layout de
+ * módulo", aprovado em 11/12/2026): estado do seletor **Layout** da
+ * instância de módulo. A escolha vive na COLUNA INDEPENDENTE `ModuleLayout`
+ * da linha (row.moduleLayout), NUNCA em `settingsJson` — um parâmetro
+ * `moduleLayout` dentro das Configurações é propriedade da extensão,
+ * entregue íntegro ao desenho, e NÃO é lido, exibido nem interpretado aqui
+ * (auditoria R-01: nem como valor do seletor, nem como nota; preservado
+ * sem exibição e sem remoção ao salvar).
+ *
+ * Capacidade FAIL-CLOSED ESTRILO: a gravação só é permitida com a PROVA
+ * EXPLÍCITA de readback compatível — `layoutColumnConfirmed === true`,
+ * contrato de composição no qual a montagem confirmou nome interno, tipo
+ * texto e não obrigatoriedade da coluna após inspeção/readback (frente
+ * schema/provisionamento). A PRESENÇA da propriedade na linha lida NÃO é
+ * prova: materializar a chave não garante tipo/Required corretos (uma
+ * coluna incorreta aceitaria leitura e falharia na gravação, ou aceitaria
+ * gravação incompatível). Sem confirmação explícita: seletor desabilitado
+ * com aviso fixo e o submit NÃO envia o campo — as demais alterações
+ * salvam normalmente em qualquer composição (com ou sem a coluna).
+ *
+ * Devolve objeto congelado:
+ *   - `canWrite`: Boolean — SOMENTE a confirmação explícita habilita;
+ *   - `currentValue`: string — valor atual da COLUNA lida da linha
+ *     (row.moduleLayout, apenas para EXIBIÇÃO/órfão; lixo não-string não é
+ *     selecionável — gravação estrita exige nome canônico);
+ *   - `entries`: alternativas do template ATIVO para `module:<chave>`
+ *     (ausência de catálogo é o caso normal: []);
+ *   - `orphan`: Boolean — valor atual fora do catálogo: preservado como
+ *     opção VISÍVEL "(atual — fora do catálogo)" do valor da COLUNA quando
+ *     habilitado, removível escolhendo o padrão (nunca descartado por
+ *     troca de template/remoção de catálogo).
+ *
+ * `activeTemplateKey`: chave do template ativo do site, entregue por quem
+ * monta a tela a partir do `templateKey` da MESMA resposta de
+ * `templateStyles.list()` — o catálogo em si NÃO carrega a marca `isDefault`
+ * (ela pertence aos `styles`/`home` e a linhas de listagem marcadas por
+ * tela, app.js). Sem a chave explícita, `isDefault` no catálogo é cortesia
+ * de compatibilidade e o primeiro entry é o último recurso.
+ */
+export function moduleLayoutFieldState({ extensionKey, record = {}, layoutColumnConfirmed = false, templateCatalog = [], activeTemplateKey } = {}) {
+  const target = layoutTargetOfModuleKey(extensionKey);
+  /*
+   * O template ATIVO vem do `templateKey` da MESMA resposta de
+   * `templateStyles.list()` (derivado do siteConfig pela composição —
+   * `admin-extensions-service.js`). O catálogo NÃO carrega `isDefault`:
+   * essa marca pertence aos `styles` (coluna `home`) e aparece apenas em
+   * linhas de listagem marcadas por quem monta a tela (app.js) — nunca no
+   * catálogo que chega aqui. Confundir as duas fontes fazia o seletor cair
+   * sempre no primeiro builtin (`default`, sem layouts), mesmo com o site
+   * ativo noutro template com catálogo declarado. Sem `activeTemplateKey`
+   * (composição legada/testes diretos), a marca `isDefault` é aceita como
+   * cortesia de compatibilidade e o primeiro entry segue como último
+   * recurso — leitura tolerante, nunca gravação.
+   */
+  const activeKeyOf = (catalog) => {
+    if (typeof activeTemplateKey === 'string' && activeTemplateKey !== '') return activeTemplateKey;
+    const marked = catalog.find((template) => template.isDefault === true);
+    return marked?.key ?? catalog[0]?.key;
+  };
+  const key = activeKeyOf(templateCatalog);
+  const active = templateCatalog.find((template) => template?.key === key);
+  const entries = (active && Array.isArray(active.layouts) ? active.layouts : [])
+    .filter((entry) => entry && entry.target === target)
+    .map((entry) => ({ name: entry.name, label: String(entry.label ?? entry.name) }));
+  // Valor corrente vem EXCLUSIVAMENTE da coluna da linha (row.moduleLayout).
+  // A propriedade é lida como DADO próprio; sem a coluna, sem valor. NUNCA
+  // de settings — o parâmetro `moduleLayout` dentro de Configurações é da
+  // extensão e não participa do seletor em nenhum caminho.
+  const rawColumn = typeof record === 'object' && record !== null ? ownDataValue(record, 'moduleLayout') : undefined;
+  const currentValue = typeof rawColumn === 'string' ? rawColumn : '';
+  const orphan = currentValue !== '' && !entries.some((entry) => entry.name === currentValue);
+  return Object.freeze({
+    target,
+    canWrite: layoutColumnConfirmed === true,
+    currentValue,
+    entries: Object.freeze(entries.map((entry) => Object.freeze(entry))),
+    orphan,
+    hasTemplateCatalog: Boolean(active)
+  });
+}
 
 /*
  * Casamento de um valor de coluna com o parâmetro da URL. O menu de coluna
@@ -783,10 +867,25 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
       const backParams = effectiveBackParams('/moduleInstances', location);
     const record = isNew ? null : await adminService.moduleInstances.get(Number(idSegment));
     if (!isNew && !record) return null;
-    const [catalog, positions, menu, categories] = await Promise.all([
+    /*
+     * Template ATIVO + catálogo vêm da MESMA resposta de
+     * `templateStyles.list()` (`{ catalog, templateKey }`, derivado do
+     * siteConfig pela composição). O `templateKey` é o que seleciona as
+     * alternativas do seletor Layout: o catálogo NÃO carrega `isDefault`
+     * (marca dos `styles`/`home`, só presente em linhas de listagem
+     * marcadas por tela) — confiar nela aqui fazia o seletor cair no
+     * primeiro builtin, sem layouts. Indisponibilidade (composição sem
+     * templateStyles): catálogo vazio e sem chave — seletor segue o
+     * comportamento normal de ausência, sem derrubar a tela.
+     */
+    const emptyTemplateState = { catalog: [], templateKey: '' };
+    const [catalog, positions, menu, categories, templateState] = await Promise.all([
       adminService.moduleInstances.catalog(), adminService.moduleInstances.positions(),
-      adminService.menu?.available === false ? [] : adminService.menu?.list?.() ?? [], adminService.categories?.available === false ? [] : adminService.categories?.list?.() ?? []
+      adminService.menu?.available === false ? [] : adminService.menu?.list?.() ?? [], adminService.categories?.available === false ? [] : adminService.categories?.list?.() ?? [],
+      adminService.templateStyles?.list?.().catch(() => emptyTemplateState) ?? emptyTemplateState
     ]);
+    const templatesCatalog = templateState?.catalog ?? [];
+    const activeTemplateKey = templateState?.templateKey ?? '';
     const typeKey = isNew ? String(location.params?.type ?? '') : record.extensionKey;
     const type = catalog.find((entry) => entry.key === typeKey) ?? null;
     const values = record ?? { enabled: true, ordering: 0, position: positions.positions.includes('sidebar-right') ? 'sidebar-right' : positions.positions[0], showTitle: true, assignment: 'all' };
@@ -798,9 +897,21 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     normalizeAssignment(values.assignment);
     const typeDefinitions = type?.params ?? [];
     normalizeParamValues([...typeDefinitions, ...MODULE_ADVANCED_PARAMS], settings);
+    /*
+     * R-01 aditivo (§"Aditivo"): estado do seletor Layout por instância.
+     * Capacidade FAIL-CLOSED ESTRILO: a gravação exige a PROVA EXPLÍCITA de
+     * readback compatível — `moduleInstances.layoutColumn === true`, contrato
+     * da composição (a montagem confirma nome interno/tipo/não obrigatoriedade
+     * da coluna ModuleLayout após inspeção; frente schema/provisionamento).
+     * Sem a prova, o seletor fica desabilitado e o campo NÃO é enviado ao
+     * salvar; as demais alterações salvam normalmente, com ou sem a coluna.
+     * O valor corrente vem SÓ da coluna da linha (settings nunca é consultado:
+     * `moduleLayout` em Configurações é parâmetro próprio da extensão).
+     */
+    const layoutState = moduleLayoutFieldState({ extensionKey: typeKey, record: values, layoutColumnConfirmed: adminService.moduleInstances?.layoutColumn === true, templateCatalog: templatesCatalog, activeTemplateKey });
     const legacyScope = !isNew && !values.assignment;
     const legacyPlan = legacyScope ? planLegacyModuleAssignment(values) : null;
-    const form = renderModuleForm({ isNew, typeKey, type, catalog, values, positions, menu, categories, settings, paramValues, state, tokens, initialDates, legacyScope, legacyPlan, link: listLinkFor(location, '/moduleInstances') });
+    const form = renderModuleForm({ isNew, typeKey, type, catalog, values, positions, menu, categories, settings, paramValues, state, tokens, initialDates, legacyScope, legacyPlan, layoutState, link: listLinkFor(location, '/moduleInstances') });
     const title = isNew ? 'Módulos: Novo' : `Módulos: Editar — ${values.title}`;
     const html = page('moduleInstances', title, [{ label: 'Módulos do site', href: backTo('/moduleInstances', location) }, { label: isNew ? 'Novo' : String(values.title) }], status + form);
     const bind = () => {
@@ -858,6 +969,11 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
             input[name] = value ? new Date(value).toISOString() : null;
           }
           if (chosenType === 'custom-html' && settings.title === undefined && !typeParams.title) input.settings.title = input.title;
+          // R-01 aditivo: a escolha de Layout por instância vai na COLUNA
+          // independente `moduleLayout` — só quando a capacidade está
+          // confirmada (fail-closed). Sem capacidade, o campo NÃO é enviado:
+          // o salvamento das demais alterações continua idêntico ao legado.
+          if (layoutState.canWrite) input.moduleLayout = field('moduleLayout')?.value ?? '';
           if (legacyScope && !field('assignment')?.value) { delete input.assignment; delete input.assignmentTokens; }
           if (isNew) {
             if (!chosenType) { report('Escolha o tipo de módulo.'); return; }

@@ -3,6 +3,9 @@
  * removes empty receipt-verified lists; it never empties items or deletes config.
  * SPMIDDLE schemas stay in infrastructure; Folder is a reserved navigation member,
  * not a custom field in a new Extensions list (groups live in ManifestJson).
+ * R-01 aditivo: probeModuleLayoutColumn — read-only strict probe of the
+ * ModuleLayout column (see export below); the port's own policies for new
+ * installations already include the column through MINIJOOMLA_SCHEMAS.
  */
 import { MINIJOOMLA_SCHEMAS } from './spmiddle-schemas.js';
 
@@ -438,4 +441,98 @@ export function createSharePointInstallationPort({ transport, webUrl, libraryPat
     if (await listInfo(receipt.domain, true, operation)) fail('reset-list-not-removed');
   }
   return Object.freeze({ ...ctx, inspect, provisionList, verifyList, writeConfiguration, removeVerifiedEmptyList });
+}
+
+/*
+ * Aditivo R-01 (PLANO-R-01 "Aditivo — armazenamento seguro do layout de
+ * módulo", aprovado em 11/12/2026): sondagem SOMENTE LEITURA da coluna
+ * `ModuleLayout` da lista `MiniJoomlaModuleInstances`, compartilhada pelo
+ * deploy (provisionamento + readback estrito antes de qualquer escrita de
+ * página, mesmo com --skip-provision) e disponível à composição/montagem
+ * que precisa da PROVA EXPLÍCITA de compatibilidade antes de expor a
+ * capacidade de escolha de layout ao painel (ver `moduleLayoutColumn` em
+ * spmiddle-repositories.js e admin-service.js).
+ *
+ * Contrato da coluna (idêntico ao schema):
+ *   InternalName 'ModuleLayout', TypeAsString 'Text', Required false,
+ *   Indexed false, EnforceUniqueValues false, sem valor padrão
+ *   (DefaultValue ausente/nula/vazia).
+ *
+ * A checagem é ESTRITA e fail-closed: qualquer propriedade ausente,
+ * com tipo/forma inesperada ou incompatível vira issue concreta — ela
+ * NUNCA é interpretada como "ausente" nem como "compatível" por academia.
+ * `getbyinternalnameortitle` também resolve por Título, então o nome
+ * interno é RECONFERIDO na resposta (uma coluna homônima por rótulo não
+ * satisfaz a prova). Erros de transporte (403/500/rede) PROPAGAM: quem
+ * chama decide recusar a ativação com a mensagem real — sem silêncio e
+ * sem dedução por presença de propriedade em linhas lidas.
+ *
+ * Retorno (objeto congelado):
+ *   { reason: 'list-missing' }                              — a lista em si não existe
+ *   { reason: 'field-missing' }                             — a coluna não existe
+ *   { reason: 'incompatible', issues, field }               — existe, mas viola o contrato
+ *   { reason: 'compatible', evidence, field }                — readback estrito confirma
+ * `issues` lista `<propriedade>` violada (type/required/indexed/unique/
+ * defaultValue/internalName). `evidence` carrega os valores canônicos
+ * confirmados para log/registro do deploy.
+ */
+export const MODULE_LAYOUT_COLUMN = Object.freeze({
+  domain: 'moduleInstances',
+  listTitle: 'MiniJoomlaModuleInstances',
+  internalName: 'ModuleLayout',
+  type: 'Text',
+  required: false
+});
+
+export async function probeModuleLayoutColumn({ transport, webUrl } = {}) {
+  if (!transport || typeof transport.request !== 'function') throw new TypeError('transport.request deve ser uma função.');
+  const web = path(webUrl);
+  const api = `${web === '/' ? '' : web}/_api/web`;
+  const listRoot = `${api}/lists/getbytitle('${MODULE_LAYOUT_COLUMN.listTitle}')`;
+  // Somente leitura: nenhuma requisição de escrita parte desta função. O
+  // transporte injetado (criptografia/credencial) permanece decisão do chamador.
+  const listResponse = await transport.request(`${listRoot}?$select=Id,Title`, { method: 'GET' }).catch((error) => error?.status === 404 ? null : Promise.reject(error));
+  if (listResponse === null) return Object.freeze({ reason: 'list-missing' });
+  if (!Number.isInteger(listResponse?.status) || listResponse.status < 200 || listResponse.status >= 300) fail('request-failed', Number.isInteger(listResponse?.status) ? listResponse.status : undefined);
+  const list = entity(listResponse);
+  if (!list || typeof list !== 'object' || Array.isArray(list) || list.Id === undefined) fail('incomplete-list');
+  const expected = MODULE_LAYOUT_COLUMN;
+  const fieldUrl = `${listRoot}/fields/getbyinternalnameortitle('${expected.internalName}')?$select=${FIELD_SELECT}`;
+  // Apenas o 404 EXATO representa "coluna ausente" (lançamento do transporte
+  // com status 404 ou resposta 404); 403/500/rede falham alto (fail-closed
+  // em quem decide a ativação, sem dedução silenciosa).
+  let fieldResponse;
+  try {
+    fieldResponse = await transport.request(fieldUrl, { method: 'GET' });
+  } catch (error) {
+    if (error?.status !== 404) throw error;
+    fieldResponse = null;
+  }
+  if (fieldResponse?.status === 404 || fieldResponse === null) return Object.freeze({ reason: 'field-missing' });
+  if (!Number.isInteger(fieldResponse?.status) || fieldResponse.status < 200 || fieldResponse.status >= 300) fail('request-failed', Number.isInteger(fieldResponse?.status) ? fieldResponse.status : undefined);
+  const field = entity(fieldResponse);
+  if (!field || typeof field !== 'object' || Array.isArray(field)) fail('incomplete-field');
+  const bool = (value) => typeof value === 'boolean' ? value : null;
+  const defaultValue = !Object.hasOwn(field, 'DefaultValue') ? '' : field.DefaultValue === null ? '' : typeof field.DefaultValue === 'string' ? field.DefaultValue : null;
+  const actual = Object.freeze({
+    internalName: typeof field.InternalName === 'string' ? field.InternalName : null,
+    typeAsString: typeof field.TypeAsString === 'string' ? field.TypeAsString : null,
+    required: bool(field.Required),
+    indexed: bool(field.Indexed),
+    unique: bool(field.EnforceUniqueValues),
+    defaultValue
+  });
+  const issues = [];
+  if (actual.internalName !== expected.internalName) issues.push('internalName');
+  if (actual.typeAsString !== expected.type) issues.push('type');
+  if (actual.required !== expected.required) issues.push('required');
+  if (actual.indexed !== false) issues.push('indexed');
+  if (actual.unique !== false) issues.push('unique');
+  if (actual.defaultValue !== '') issues.push('defaultValue');
+  if (issues.length) return Object.freeze({ reason: 'incompatible', issues: Object.freeze(issues), field: actual });
+  return Object.freeze({
+    reason: 'compatible',
+    evidence: actual,
+    field: actual
+  });
 }

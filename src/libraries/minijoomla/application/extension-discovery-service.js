@@ -23,6 +23,7 @@
 import { ValidationError, ownDataValue } from '../core/contracts.js';
 import { extensionKey, sameSiteModuleUrl, templatePositions, templateStyles } from './extension-input.js';
 import { normalizeParamDefinitions } from './declared-params.js';
+import { layoutCatalogEntries } from './template-metadata.js';
 
 export const EXTENSIONS_FOLDER = 'extensions';
 export const TEMPLATES_FOLDER = 'templates';
@@ -92,8 +93,12 @@ export function createTemplateDiscoveryService(fileClient) {
         const definitions = Object.hasOwn(data, 'paramDefinitions') ? declarations : Array.isArray(alias) ? alias : undefined;
         if (definitions !== undefined && !Array.isArray(definitions)) throw new ValidationError(`${key}: paramDefinitions deve ser uma lista.`);
         const paramDefinitions = normalizeParamDefinitions(definitions);
-        found.push({ key, title, version, type: 'Template', entryPointUrl, styles, positions, paramDefinitions, discoveredFrom: `${TEMPLATES_FOLDER}/${file.Name}`, error: null });
-      } catch (error) { found.push({ key, title: key, version: '', type: null, entryPointUrl: null, styles: '', positions: [], paramDefinitions: [], discoveredFrom: `${TEMPLATES_FOLDER}/${file.Name}`, error: error.message }); }
+        // Catálogo declarativo de layouts (PLANO-R-01 §2.1): dados puros do
+        // manifesto `<key>.manifest.json`, validados sem executar o entrypoint.
+        // Manifesto legado sem `layouts` é o caso normal: [].
+        const layoutCatalog = Object.hasOwn(data, 'layouts') ? layoutCatalogEntries(ownDataValue(data, 'layouts')) : [];
+        found.push({ key, title, version, type: 'Template', entryPointUrl, styles, positions, paramDefinitions, layoutCatalog, discoveredFrom: `${TEMPLATES_FOLDER}/${file.Name}`, error: null });
+      } catch (error) { found.push({ key, title: key, version: '', type: null, entryPointUrl: null, styles: '', positions: [], paramDefinitions: [], layoutCatalog: [], discoveredFrom: `${TEMPLATES_FOLDER}/${file.Name}`, error: error.message }); }
     }
     return found;
   }

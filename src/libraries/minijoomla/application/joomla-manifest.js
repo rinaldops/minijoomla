@@ -4,6 +4,7 @@ import { extensionKey, templatePositions } from './extension-input.js';
 import { normalizeParamDefinitions } from './declared-params.js';
 import { packagePath, packageBase, packageAsset } from './package-path.js';
 import { PLUGIN_GROUPS } from './extension-manifest.js';
+import { layoutCatalogEntries } from './template-metadata.js';
 export { packagePath, packageBase, packageAsset } from './package-path.js';
 
 export const JOOMLA_PROFILE = 'joomla-xml-v1';
@@ -172,8 +173,23 @@ export function parseJoomlaManifest(input, { baseUrl, manifestPath, strictMetada
     const declaredPositions = children(positionsNode, 'position').map((node) => node.text.trim());
     if (!declaredPositions.length) throw new ValidationError('Template requer ao menos uma posicao declarada em <positions>.');
     const positions = JSON.parse(templatePositions(declaredPositions));
+    // Catálogo declarativo de layouts (PLANO-R-01 §2.1): <layouts> opcional com
+    // <layout target="..." name="...">Rótulo</layout>; dados puros, o mesmo
+    // contrato { target, name, label } do manifesto JSON e do envelope.
+    // Sem <layouts> o template legado tem layoutCatalog vazio.
+    const layoutsNode = one(root, 'layouts');
+    if (layoutsNode && (layoutsNode.children ?? []).some((node) => node.type === 'element' && node.name !== 'layout')) {
+      throw unsupported('Estrutura de layouts XML nao suportada.');
+    }
+    const declaredLayouts = children(layoutsNode, 'layout').map((node) => {
+      const { target, name } = node.attributes;
+      const label = (node.text ?? '').trim();
+      if (!target || !name || !label) throw new ValidationError('XML: layout requer target, name e label.');
+      return { target, name, label };
+    });
+    const layoutCatalog = layoutCatalogEntries(declaredLayouts);
     return Object.freeze({ key, title, type: 'Template', version, identity, element, client: templateClient, entryPointUrl,
-      styles: Object.freeze(styles), positions: Object.freeze(positions), paramDefinitions: params,
+      styles: Object.freeze(styles), positions: Object.freeze(positions), paramDefinitions: params, layoutCatalog,
       requiredFiles: Object.freeze([...new Set(requiredFiles)]), requiredFolders: Object.freeze([...new Set(requiredFolders)]) });
   }
   const identity = extensionType === 'module' ? `module:site::${element}` : `plugin:${group}::${element}`;

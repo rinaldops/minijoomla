@@ -1,7 +1,7 @@
 import { ValidationError, ownDataValue } from '../core/contracts.js';
 import { extensionKey, sameSiteModuleUrl, templatePositions } from './extension-input.js';
 import { normalizeParamDefinitions, parseJsonObject } from './declared-params.js';
-import { readTemplateMetadata } from './template-metadata.js';
+import { readTemplateMetadata, layoutCatalogEntries } from './template-metadata.js';
 import { parseTemplateStyles } from './template-styles.js';
 import { readHomeShowComponent } from './home-settings.js';
 import { packageAsset, packageBase, packagePath } from './package-path.js';
@@ -108,8 +108,20 @@ function metadata(record) {
   }
   return { styles: validated.styles, definitions: defs, envelope };
 }
-function patchStyles(info, styles) {
-  const wire = JSON.stringify(info.envelope ? { ...info.envelope, styles } : styles);
+function patchStyles(info, styles, layouts) {
+  // PLANO-R-01 §2.1: o commit da revisão atualiza catálogo e entrypoint JUNTOS,
+  // dentro do MESMO envelope `Styles` (nenhuma coluna nova). `layouts`
+  // ausente/undefined no candidato retém o catálogo atual do envelope;
+  // presente substitui ([] = remoção total: a chave sai do envelope, estado
+  // legado). O limite de 64 KiB vale para o envelope INTEIRO já serializado:
+  // excedente é recusado, nunca truncado.
+  const value = info.envelope ? { ...info.envelope, styles } : styles;
+  if (layouts !== undefined) {
+    const entries = layoutCatalogEntries(layouts);
+    if (entries.length) value.layouts = entries;
+    else delete value.layouts;
+  }
+  const wire = JSON.stringify(value);
   requireValue(encoder.encode(wire).byteLength <= 64 * 1024, 'Styles excede 64 KiB.');
   return wire;
 }
@@ -240,6 +252,20 @@ export function createTemplateRevisionService({ admin, repositories, files, webU
     const slots = positions(manifest.positions);
     const defs = definitions(manifest.paramDefinitions);
     requireValue(equal(slots, positions(record.positionsJson)) && equal(defs, metadata(record).definitions), 'Revisão altera posições/paramDefinitions.');
+    // PLANO-R-01 §2.1: o catálogo de layouts É alterável pela revisão
+    // (entradas aditivas ou remoções); as salvaguardas de posições e
+    // parâmetros acima permanecem exigidas. Validado como dados — o painel
+    // nunca executa o entrypoint para descobrir layouts. Manifesto sem o
+    // campo `layouts` retém o catálogo atual (undefined abaixo). Declarar
+    // `layouts` numa revisão de registro LEGADO (wire CSS puro, sem envelope)
+    // é REJEITADO: o patch do legado preserva o formato e o catálogo seria
+    // silenciosamente descartado — o envelope é pré-requisito.
+    const layoutsCandidate = Object.hasOwn(manifest, 'layouts')
+      ? layoutCatalogEntries(field(manifest, 'layouts'))
+      : undefined;
+    if (layoutsCandidate !== undefined && !metadata(record).envelope) {
+      fail('validation-failed', 'Catálogo de layouts requer envelope de metadados; migre o registro legado antes de declarar layouts.');
+    }
     const entryPointUrl = urlPath(manifest.entryPointUrl, webUrl, /\.m?js$/i);
     sameSiteModuleUrl(entryPointUrl);
     requireValue(Array.isArray(manifest.styles) && manifest.styles.length <= 50, 'Styles deve ser lista CSS.');
@@ -270,7 +296,7 @@ export function createTemplateRevisionService({ admin, repositories, files, webU
       requireValue(result.bytes === item.bytes && result.sha256 === item.sha256.toLowerCase(), 'Bytes/hash de asset divergem do inventário.');
       assets.push({ path, bytes: result.bytes, sha256: result.sha256 });
     }
-    return { candidate, manifest, assets, after: { version: manifest.version, entryPointUrl, styles: patchStyles(metadata(record), styles) } };
+    return { candidate, manifest, assets, after: { version: manifest.version, entryPointUrl, styles: patchStyles(metadata(record), styles, layoutsCandidate) } };
   }
   function unchanged(actual, expected, message) {
     if (!equal(actual, expected)) fail('concurrency-conflict', message);

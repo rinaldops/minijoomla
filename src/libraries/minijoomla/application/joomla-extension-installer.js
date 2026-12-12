@@ -59,6 +59,19 @@ function requireCompatibleParams(row, descriptor) {
   // os valores salvos como nao declarados, garantindo o rollback().
 }
 
+/*
+ * R-01 aditivo (PLANO-R-01 "Aditivo â€” armazenamento seguro do layout de
+ * mÃ³dulo", aprovado em 11/12/2026): a escolha de layout por instÃ¢ncia vive
+ * na COLUNA INDEPENDENTE `ModuleLayout` da lista de instÃ¢ncias, NUNCA em
+ * `settingsJson`. Um parÃ¢metro `moduleLayout` DECLARADO por um mÃ³dulo Ã©
+ * parÃ¢metro prÃ³prio da extensÃ£o, entregue Ã­ntegro ao desenho (inclusive em
+ * revisÃµes) â€” NÃƒO conflita com a coluna e o pacote NÃƒO Ã© mais recusado por
+ * isso (a verificaÃ§Ã£o anterior `requireFreeModuleLayoutParams` foi REMOVIDA
+ * por estar obsoleta neste contrato). A validaÃ§Ã£o de revisÃ£o continua
+ * `requireCompatibleParams` + `validateInstances`, que trata `moduleLayout`
+ * dentro de settings como qualquer outro parÃ¢metro declarado/nÃ£o declarado.
+ */
+
 /** The transport must enforce uniqueness atomically; client preflight is not a lock. */
 export function createJoomlaExtensionInstaller({ discovery, admin, repositories, assertAtomicKey } = {}) {
   if (!discovery?.verify || !admin?.extensions || !repositories?.extensions) throw new TypeError('Composicao do instalador XML invalida.');
@@ -96,7 +109,7 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
   async function validateInstances(current, descriptor) {
     if (descriptor.type === 'Plugin') {
       // Plugin parameters live on the extension row itself (paramsJson),
-      // validated against the newly verified manifest's own declarations —
+      // validated against the newly verified manifest's own declarations â€”
       // never module-only MODULE_ADVANCED_PARAMS, which do not apply here.
       const settings = parseJsonObject(current.paramsJson, { strict: true, field: 'paramsJson' });
       normalizeParamValues(descriptor.params, settings, { keepUndeclared: true });
@@ -119,7 +132,7 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
     // so undeclared values can slip in. This post-swap revalidation closes
     // it: every save AFTER the swap is validated by the new schema because
     // requireModuleConfiguration reads the already-swapped row, and every
-    // save BEFORE the swap (or racing it) is caught right here — together
+    // save BEFORE the swap (or racing it) is caught right here â€” together
     // with the extension-etag re-check on the save path, which covers a
     // write that was validated by the old schema but persisted only after
     // this revalidation read. When any instance fails, the extension row is
@@ -139,7 +152,7 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
         try {
           await repository.update(id, previousPatch, { etag: swapEtag });
         } catch (undoError) {
-          if (undoError?.code === 'concurrency-conflict') throw new ValidationError(`Reversão manual necessária: ${error.message} (instância ${row.id}); a extensão foi alterada durante a reversão.`);
+          if (undoError?.code === 'concurrency-conflict') throw new ValidationError(`ReversÃ£o manual necessÃ¡ria: ${error.message} (instÃ¢ncia ${row.id}); a extensÃ£o foi alterada durante a reversÃ£o.`);
           throw undoError;
         }
         throw new ValidationError(`Instancia ${row.id} invalida para a nova revisao: ${error.message}`);
@@ -200,7 +213,7 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
  * Templates register through admin.templates, not admin.extensions, and
  * have no module-like instances to validate. This is register-only: no
  * upgrade/rollback contract exists yet for templates (see
- * docs/CONTRATOS.md#evolução-xml--contratos-e-gates-aprovados) — a template already registered with
+ * docs/CONTRATOS.md#evoluÃ§Ã£o-xml--contratos-e-gates-aprovados) â€” a template already registered with
  * the same key is reported as already installed, same as the manual JSON
  * discovery path in com_templates/src/Controller/discover.js.
  */
@@ -215,6 +228,7 @@ export function createJoomlaTemplateInstaller({ discovery, admin } = {}) {
       title: descriptor.title, key: descriptor.key, version: descriptor.version, entryPointUrl: descriptor.entryPointUrl,
       styles: [...descriptor.styles], positions: [...descriptor.positions],
       ...(descriptor.paramDefinitions.length ? { paramDefinitions: [...descriptor.paramDefinitions] } : {}),
+      ...(descriptor.layoutCatalog.length ? { layoutCatalog: descriptor.layoutCatalog.map((entry) => ({ ...entry })) } : {}),
       discoveredFrom: candidate.discoveredFrom, enabled: true
     });
   }

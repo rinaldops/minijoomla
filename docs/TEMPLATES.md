@@ -155,6 +155,13 @@ Consequências:
 - Schema físico ainda declara `ParamDefinitionsJson` (histórico); não alegar que nunca existiu.
 - Persistência atual usa envelope em `Styles`: `minijoomla-template-metadata-v1` (`{ format, styles, paramDefinitions, ... }`).
 - CSS/paths legados (sem envelope) continuam legíveis.
+- Desde o R-01, o mesmo envelope carrega também o **catálogo declarativo de
+  layouts** (`layouts: [{ target, name, label }]` — dados puros, o painel
+  nunca executa o entrypoint para montá-lo). Pacote sem `layouts` é o caso
+  normal legado: catálogo `[]`, índice vazio, desenho original intacto. O
+  limite de 64 KiB vale para o envelope inteiro serializado e é **recusado,
+  nunca truncado**. Como desenhar com esses layouts está em
+  [Manual de layouts](MANUAL-LAYOUTS.md).
 
 Limites e hardening:
 
@@ -177,6 +184,34 @@ Contrato do pacote instalado:
 - Assinatura: `({ config, menus, breadcrumbs, content, modules, busy }) => HTML`.
 - Pode exportar `bindShell(root)` para progressive enhancement, retornando cleanup opcional.
 
+Layouts por alvo (R-01 — comportamento confirmado no site, manual completo em
+[Manual de layouts](MANUAL-LAYOUTS.md)):
+
+- Opcionalmente exportar `layouts` como objeto de dados
+  (`{ '<alvo>': { '<nome>': função síncrona } }`); só propriedades próprias
+  de dados são lidas (getters nunca invocados). Nome
+  `^[a-z][a-z0-9-]{0,39}$`; máximo 50 alvos/50 layouts por alvo; duplicatas
+  recusadas.
+- Alvos de view: os oito listados no manual (`com_content.article`,
+  `com_content.category`, `com_content.categories`, `com_content.featured`,
+  `com_content.archive`, `com_tags.tag`, `com_tags.tags`,
+  `com_finder.search`). Cada função recebe **exatamente os mesmos argumentos
+  posicionais** da view original e devolve `string` síncrona; a
+  responsabilidade de escape é do layout (mesmos helpers do núcleo).
+- Elegibilidade **exige** o nome no catálogo declarativo do manifesto
+  (`layouts: [{ target, name, label }]`, gravado no envelope `Styles`):
+  função sem declaração correspondente não substitui nada; declaração sem
+  função fica fora do índice com aviso genérico. Alvos `module:<chave>` só
+  com a extensão **registrada no host** — o carregamento já cruza as chaves
+  registradas (`registeredModuleKeys` do template-runtime) e o site
+  reconstrói o índice por navegação em silêncio após registrar extensões
+  instaladas (instâncias só entram no registro durante a atribuição);
+  `module:menu`/`module:breadcrumbs` aceitam só `default`;
+  `module:layout-row` é recusado (§2.2 do plano).
+- Falha isolada por chamada: layout que lança ou devolve não-string usa o
+  desenho original naquela renderização, com aviso genérico fixo, sem dados
+  de conteúdo; sem candidato, a função original é devolvida por identidade.
+
 ### 5) Ensaio offline de template instalado (`scripts/serve-local.js --extra-root`)
 
 - `--extra-root <prefixo>=<caminho>` monta raiz estática extra **apenas para ensaio offline**.
@@ -198,6 +233,14 @@ posterior de um template externo já registrado, o caminho oficial é o
 artesanal). A revisão publica primeiro uma pasta imutável/versionada e então
 atualiza seletivamente o registro existente, preservando sua identidade e a
 configuração do site.
+
+Desde o R-01, catálogo de layouts do envelope `Styles` é atualizado no MESMO
+commit do entrypoint: candidato sem declaração `layouts` **retém** o catálogo
+atual (comportamento legado inalterado), lista (inclusive `[]`) o substitui,
+e entradas inválidas/duplicadas/fora dos limites são recusadas na preparação —
+o envelope nunca é truncado. Fora essas regras do catálogo, os gates abaixo
+seguem como estavam; o cruzamento catálogo×funções é refeito no carregamento
+(aviso genérico em inconsistência, desenho original no lugar).
 
 Interface pública:
 

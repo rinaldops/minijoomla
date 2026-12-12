@@ -8,13 +8,17 @@
  * Manifesto aceito:
  *   { type: 'Module'|'Plugin'|'Template', key, title, version,
  *     entryPointUrl, description?, author?, group? (Plugin),
- *     params?: [definições], positions?: [...] (Template), styles? (Template) }
+ *     params?: [definições], positions?: [...] (Template), styles? (Template),
+ *     layouts?: [{ target, name, label }] (Template — catálogo declarativo
+ *     de layouts, PLANO-R-01 §2.1; nunca executamos o entrypoint para
+ *     descobri-lo) }
  */
 import { ValidationError, ownDataValue } from '../core/contracts.js';
 import { extensionKey, sameSiteModuleUrl, templatePositions, templateStyles } from './extension-input.js';
 import { normalizeParamDefinitions } from './declared-params.js';
 import { BUILTIN_MODULE_KEYS } from './extension-input.js';
 import { BUILTIN_TEMPLATES } from './template-styles.js';
+import { layoutCatalogEntries } from './template-metadata.js';
 
 export const PLUGIN_GROUPS = Object.freeze(['content', 'system', 'search', 'editors', 'user', 'extension']);
 const MAX_MANIFEST = 64 * 1024;
@@ -63,6 +67,10 @@ export function parseExtensionManifest(input) {
     result.paramDefinitions = normalizeParamDefinitions(definitions);
     result.positionsJson = templatePositions(manifest.positions);
     result.styles = templateStyles(manifest.styles);
+    // Catálogo declarativo de layouts (PLANO-R-01 §2.1): dados puros
+    // `{ target, name, label }`, validados sem executar o entrypoint.
+    // Pacote legado sem `layouts` é o caso normal: [].
+    result.layoutCatalog = Object.hasOwn(manifest, 'layouts') ? layoutCatalogEntries(ownDataValue(manifest, 'layouts')) : [];
   }
   return Object.freeze(result);
 }

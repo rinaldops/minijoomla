@@ -28,6 +28,7 @@ import { layoutRowModule } from '../../modules/mod_layout_row/mod_layout_row.js'
 import { DEFAULT_IMPORT, createExtensionLoader, resolveModuleEntries, TEMPLATE_MODULE_POSITIONS } from './modules/dynamic-modules.js';
 import { resolveActiveMenuItemId, menuPathKey } from './application/module-assignment.js';
 import { parseMenuPath } from './application/menu-path.js';
+import { resolveLayoutRenderer, VIEW_LAYOUT_TARGET_BY_ROUTE, buildTemplateLayoutIndex, layoutTargetOfModuleKey } from './application/template-layouts.js';
 import { createPluginManager } from './plugins/manager.js';
 import { emailcloakPlugin } from '../../plugins/content/emailcloak/emailcloak.js';
 import { pagebreakPlugin } from '../../plugins/content/pagebreak/pagebreak.js';
@@ -84,7 +85,7 @@ export function createApplication({
     .register('footer', footerModule).register('articles', articlesModule)
     .register('layout-row', layoutRowModule);
   const extensionLoader = createExtensionLoader({ importModule: (url) => NATIVE_PLUGINS[url] ?? (importModule ?? DEFAULT_IMPORT)(url) });
-  const templateRuntime = createTemplateRuntime({ importModule, documentRef });
+  const templateRuntime = createTemplateRuntime({ importModule, documentRef, registeredModuleKeys: () => modules.keys() });
   const headerScope = scope === 'header';
   const footerScope = scope === 'footer';
   const partialScope = headerScope || footerScope;
@@ -117,6 +118,33 @@ export function createApplication({
   let latestNavigation = 0;
   let started = false;
   const customHtmlEntry = siteConfig.customHtml ? [{ name: 'custom-html', order: 40, settings: siteConfig.customHtml }] : [];
+
+  /*
+   * R-01 (PLANO-R-01 §2.2–§2.4, fase 3 — módulos): índice de layouts do
+   * template ativo RECONSTRUÍDO em silêncio por navegação, DEPOIS de o
+   * registro cobrir as extensões instaladas atribuídas à página (o índice
+   * do template-runtime é construído antes do registro por instância; as
+   * mesmas fontes — entrypoint + catálogo do envelope — são lidas como
+   * DADO, sem nova emissão de avisos). `null` quando o template é builtin
+   * ou legado sem catálogo (nenhum layout elegível).
+   */
+  const moduleLayoutScope = (selectedTemplate) => (selectedTemplate?.layoutModule
+    ? buildTemplateLayoutIndex({
+      template: selectedTemplate.layoutModule, catalog: selectedTemplate.layoutCatalog,
+      registeredModuleKeys: modules.keys(), onIssue: null
+    })
+    : null);
+  /*
+   * R-01: desenhos embutidos no shell (menu/breadcrumbs) — alvo
+   * `module:menu`/`module:breadcrumbs`, APENAS o override `default` do
+   * template (requested sempre vazio; alternativas são recusadas no
+   * catálogo para alvos embutidos). O bindMenuTree/bind contínuos e a
+   * limpeza continuam do núcleo; o índice do template-runtime já é
+   * elegível para alvos embutidos em qualquer escopo (inclusive híbridos).
+   */
+  const shellModuleDraw = (selectedTemplate, moduleKey, original) => resolveLayoutRenderer({
+    index: selectedTemplate?.layoutIndex, target: layoutTargetOfModuleKey(moduleKey), requested: '', original
+  });
 
   function flattenCategories(nodes, parentId = null) {
     return nodes.flatMap(({ category, count, children = [] }) => [{ ...category, parentId, count }, ...flattenCategories(children, category.id)]);
@@ -188,7 +216,7 @@ export function createApplication({
     return items;
   }
 
-  async function renderArticleBody(article, location, moduleContext, renderedModules) {
+  async function renderArticleBody(article, location, moduleContext, renderedModules, draw = renderArticle) {
     const link = (path, params) => router.link(path, params);
     const prepare = (field) => plugins.prepareContent(article[field], {
       ...pluginContext(article, field, moduleContext, renderedModules),
@@ -198,7 +226,7 @@ export function createApplication({
     const siblings = plugins.has('pagenavigation') && article.categoryAlias
       ? await categorySiblings(article.categoryAlias) : [];
     const display = { article, siblings, link };
-    const html = renderArticle(filtered, {
+    const html = draw(filtered, {
       link, categoryLink: (alias) => link(`/category/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
       componentParams: siteConfig.componentParams?.content, afterTitle: await plugins.contentAfterTitle(display)
     });
@@ -259,15 +287,21 @@ export function createApplication({
       // (entry.name, como o escopo full faz com activeModuleKeys) — as chaves
       // do mapa CSS são de extensão, não de posição (achado 1 da revisão).
       const footerModuleKeys = new Set();
+      const footerAvailable = {};
       for (const position of footerPositions) {
         const ordered = (entries[position] ?? []).sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
-        const available = [];
+        footerAvailable[position] = [];
         for (const entry of ordered) {
           if (!await extensionLoader.ensureModuleRegistered(modules, entry.name, extensions)) continue;
-          available.push(entry);
+          footerAvailable[position].push(entry);
           footerModuleKeys.add(entry.name);
         }
-        footerModules[position] = modules.renderPosition(position, available, moduleContext);
+      }
+      // R-01: índice de layouts reconstruído APÓS o registro das extensões
+      // atribuídas — instâncias instaladas elegíveis já na primeira navegação.
+      const footerLayoutIndex = moduleLayoutScope(selectedTemplate);
+      for (const position of footerPositions) {
+        footerModules[position] = modules.renderPosition(position, footerAvailable[position], moduleContext, footerLayoutIndex ? { index: footerLayoutIndex } : undefined);
       }
       externalStyles.apply([...footerModuleKeys], extensions);
       activeRenderer = selectedTemplate.render;
@@ -314,6 +348,7 @@ export function createApplication({
     let similarArticles = [];
     let pendingArticle = null;
     let renderDeferred = null;
+    let articleDraw = renderArticle;
     let componentVisible = true;
     let menuActivePath = headerScope ? (typeof activeRoute === 'string' ? activeRoute : '') : location.path;
     const componentParams = siteConfig.componentParams;
@@ -349,7 +384,9 @@ export function createApplication({
         renderConfig={...selectedConfig,templateParams:params,styleParams:params,templateStyleId:resolveTemplateStyleId(selectedConfig)};
       }
       if (headerScope) {
-        const menuHtml = modules.render('menu', { menus, link: (path) => routeLink(path), activePath: menuActivePath });
+        // R-01: menu embutido no shell — override `default` do template, se
+        // declarado (mesmo desenho em todos os escopos, híbridos incluídos).
+        const menuHtml = shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
         // Posições de cabeçalho: as declaradas pelo template (limitadas ao
         // manifesto pelo template-runtime), como o escopo footer faz com as
         // de rodapé. O slot de menu/mod_menu continua vindo do mod_menu
@@ -381,15 +418,21 @@ export function createApplication({
         // Chaves de extensão efetivamente renderizadas (entry.name), como o
         // escopo footer — o mapa CSS é por chave de extensão, não de posição.
         const headerModuleKeys = new Set();
+        const headerAvailable = {};
         for (const position of headerPositions) {
           const ordered = (entries[position] ?? []).sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
-          const available = [];
+          headerAvailable[position] = [];
           for (const entry of ordered) {
             if (!await extensionLoader.ensureModuleRegistered(modules, entry.name, extensions)) continue;
-            available.push(entry);
+            headerAvailable[position].push(entry);
             headerModuleKeys.add(entry.name);
           }
-          headerModules[position] = modules.renderPosition(position, available, moduleContext);
+        }
+        // R-01: índice de layouts reconstruído APÓS o registro das extensões
+        // atribuídas (instâncias instaladas elegíveis na primeira navegação).
+        const headerLayoutIndex = moduleLayoutScope(selectedTemplate);
+        for (const position of headerPositions) {
+          headerModules[position] = modules.renderPosition(position, headerAvailable[position], moduleContext, headerLayoutIndex ? { index: headerLayoutIndex } : undefined);
         }
         externalStyles.apply([...headerModuleKeys], extensions);
         // activeItem/breadcrumbs: nó mais profundo marcado como corrente pela
@@ -401,7 +444,8 @@ export function createApplication({
         const activeItem = activeNode ? { title: activeNode.item.title, path: activeNode.item.path } : undefined;
         const breadcrumbItems = [{ label: 'Início', href: routeLink('/') },
           ...trail.slice(0, -1).map((node) => ({ label: node.item.title, href: /^https?:\/\//i.test(node.item.path) ? node.item.path : routeLink(node.item.path) }))];
-        const breadcrumbsHtml = modules.render('breadcrumbs', {
+        // R-01: breadcrumbs embutidos no shell — override `default` do template.
+        const breadcrumbsHtml = shellModuleDraw(selectedTemplate, 'breadcrumbs', (context) => modules.render('breadcrumbs', context))({
           items: activeItem ? [...breadcrumbItems, { label: activeItem.title }] : breadcrumbItems
         });
         activeRenderer = selectedTemplate.render;
@@ -442,6 +486,30 @@ export function createApplication({
       });
       if (navigationId !== latestNavigation) return;
       const link = (path, params) => router.link(path, params);
+      /*
+       * R-01 (PLANO-R-01 §2.2/§2.3/§2.4): desenho das views com layouts do
+       * template ativo. A escolha vem EXCLUSIVAMENTE do ITEM DE MENU
+       * correspondente à página — nunca de parâmetro arbitrário da URL de
+       * navegação (location.params é ignorado). Para category, a escolha sai
+       * do mesmo item que já configura a página (critério 0.17.39); para as
+       * demais rotas com view, do único item ativo resolvido pelo critério já
+       * usado pelo site (resolveActiveMenuItemId — itens duplicados não
+       * elegem arbitrariamente). Alternativa inválida/ausente recua no
+       * `default` do template e depois no desenho original do núcleo; função
+       * que lança ou devolve não-string cai no original NAQUELA chamada,
+       * sem dados de conteúdo no aviso (contrato template-layouts.js).
+       */
+      const viewRenderer = (routeName, requested, original) => resolveLayoutRenderer({
+        index: selectedTemplate?.layoutIndex, target: VIEW_LAYOUT_TARGET_BY_ROUTE[routeName], requested, original
+      });
+      const menuItemViewLayout = (menuType) => {
+        const activeId = resolveActiveMenuItemId(menus, menuActivePath);
+        if (activeId === undefined) return '';
+        const item = Array.isArray(menus) ? menus.find((row) => row && row.id === activeId) : null;
+        if (!item || !isMenuItemPublishedForRuntime(item)) return '';
+        const parsed = parseMenuPath(item.path);
+        return parsed?.type === menuType && typeof parsed.viewLayout === 'string' ? parsed.viewLayout : '';
+      };
       // Main's orderBy/dir aliases share the guarded service resolver. Pagination
       // writes canonical sort/dir values, never forwards arbitrary route params.
       const sortOptions = Object.fromEntries(['sort', 'dir', 'orderBy'].filter((key) => Object.hasOwn(location.params, key)).map((key) => [key, location.params[key]]));
@@ -457,6 +525,7 @@ export function createApplication({
         if (article) {
           pendingArticle = article;
           similarArticles = await content.similarArticles(location.params.alias, { limit: 5 });
+          articleDraw = viewRenderer('article', menuItemViewLayout('article'), renderArticle);
         } else body = '<section class="error-state" role="alert"><h1>404</h1><p>Artigo não encontrado.</p></section>';
         crumbs.push({ label: article?.title ?? '404' });
       } else if (location.route?.name === 'category') {
@@ -483,7 +552,8 @@ export function createApplication({
             samePath: menuPathKey(item.path) === menuPathKey(location.path),
             articleList: parsed.articleList ?? '',
             filterField: parsed.filterField ?? '',
-            articleOrder: parsed.articleOrder ?? ''
+            articleOrder: parsed.articleOrder ?? '',
+            viewLayout: parsed.viewLayout ?? ''
           });
         }
         // Vale o item de path igual ao caminho atual (menuPathKey compara só a
@@ -492,6 +562,7 @@ export function createApplication({
         const configEntry = categoryMenuItems
           .sort((left, right) => Number(right.samePath) - Number(left.samePath) || orderRank(left) - orderRank(right) || idRank(left) - idRank(right))[0];
         const articleList = configEntry?.articleList ?? '';
+        const viewLayout = configEntry?.viewLayout ?? '';
         const showFilter = (configEntry?.filterField ?? '') === 'show';
         const filter = showFilter ? String(location.params.filter ?? '') : '';
         // Ordinal de execução: com sort/dir/orderBy na URL vale a URL; sem
@@ -513,7 +584,8 @@ export function createApplication({
         body = '<section class="error-state" role="alert"><h1>404</h1><p>Categoria não encontrada.</p></section>';
         if (vm) {
           const children = await content.subcategories(vm.category);
-          renderDeferred = async (prepare) => renderCategory(await prepare(vm), {
+          const draw = viewRenderer('category', viewLayout, renderCategory);
+          renderDeferred = async (prepare) => draw(await prepare(vm), {
             articleList, settings: blog, route: location.path, sort, direction, filter, showFilter,
             children, categoryLink: (alias) => link(`/category/${encodeURIComponent(alias)}`),
             link: (page) => router.link(location.path, { ...(articleList === 'table' ? listParams : blogParams), page }),
@@ -526,10 +598,12 @@ export function createApplication({
           ? categoryPath.map((category) => ({ label: category.title, href: link(`/category/${encodeURIComponent(category.alias)}`) }))
           : [{ label: '404' }]));
       } else if (location.route?.name === 'categories') {
-        body = renderCategories(await content.categoriesTree(), { categoryLink: (alias) => link(`/category/${encodeURIComponent(alias)}`) });
+        const draw = viewRenderer('categories', '', renderCategories);
+        body = draw(await content.categoriesTree(), { categoryLink: (alias) => link(`/category/${encodeURIComponent(alias)}`) });
         crumbs.push({ label: 'Categorias' });
       } else if (location.route?.name === 'tags') {
-        body = renderTagList(await content.tags(), { tagLink: (name) => link(`/tag/${encodeURIComponent(name)}`) });
+        const draw = viewRenderer('tags', menuItemViewLayout('tags'), renderTagList);
+        body = draw(await content.tags(), { tagLink: (name) => link(`/tag/${encodeURIComponent(name)}`) });
         crumbs.push({ label: 'Tags' });
       } else if (location.route?.name === 'tag') {
         const blog = blogSettings(componentParams?.content, siteConfig.pageSize);
@@ -537,7 +611,8 @@ export function createApplication({
         const vm = await content.tag(location.params.alias, { ...sortOptions, page: location.params.page, pageSize: normalizePageSize(pageSize, blog.pageSize) });
         body = '<section class="error-state" role="alert"><h1>404</h1><p>Tag não encontrada.</p></section>';
         if (vm) {
-          renderDeferred = async (prepare) => renderTag(await prepare(vm), {
+          const draw = viewRenderer('tag', menuItemViewLayout('tag'), renderTag);
+          renderDeferred = async (prepare) => draw(await prepare(vm), {
             settings: blog, link: (page) => router.link(location.path, { ...sortParams, page, pageSize }),
             articleLink: (alias) => link(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
             componentParams: componentParams?.content
@@ -548,7 +623,8 @@ export function createApplication({
         const query = await plugins.prepareSearchQuery(location.params.q ?? '', {});
         const searchOptions = content.queryOptions({ ...sortOptions, pageSize: location.params.pageSize, searchMode: location.params.searchMode ?? location.params.searchPhrases ?? location.params.searchphrase }, 'search');
         const found = await content.search(query, { page: location.params.page, ...searchOptions });
-        renderDeferred = async (prepare) => renderSearch(found.query, await prepare(found), {
+        const draw = viewRenderer('search', menuItemViewLayout('search'), renderSearch);
+        renderDeferred = async (prepare) => draw(found.query, await prepare(found), {
           link: (page) => link(location.path, { ...sortParams, q: found.query, page, ...(queryInteger(location.params.pageSize) ? { pageSize: searchOptions.pageSize } : {}), ...(location.params.searchMode !== undefined || location.params.searchPhrases !== undefined || location.params.searchphrase !== undefined ? { searchMode: searchOptions.searchMode } : {}) }),
           articleLink: (alias) => link(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
           componentParams
@@ -559,7 +635,8 @@ export function createApplication({
         const pageSize = queryInteger(location.params.pageSize);
         const archived = await content.archive({ ...sortOptions, year, month, page, pageSize });
         const months = await content.archiveMonths({ limit: 50 });
-        renderDeferred = async (prepare) => renderArchive(await prepare(archived), {
+        const draw = viewRenderer('archive', menuItemViewLayout('archive'), renderArchive);
+        renderDeferred = async (prepare) => draw(await prepare(archived), {
           year, month, months, link: (nextPage) => link(location.path, { ...sortParams, year, month, page: nextPage, pageSize }),
           articleLink: (alias) => link(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
           componentParams: componentParams?.content
@@ -572,7 +649,8 @@ export function createApplication({
         const blog = blogSettings(componentParams?.content, siteConfig.pageSize);
         const pageSize = queryInteger(location.params.pageSize);
         const result = await content.home({ ...sortOptions, page: location.params.page, pageSize: normalizePageSize(pageSize, blog.pageSize) });
-        renderDeferred = async (prepare) => renderFeatured(await prepare(result), {
+        const draw = viewRenderer('home', menuItemViewLayout('home'), renderFeatured);
+        renderDeferred = async (prepare) => draw(await prepare(result), {
           siteName: siteConfig.siteName, siteDescription: siteConfig.siteDescription, settings: blog,
           link: (page) => link('/', { ...sortParams, page, pageSize }),
           articleLink: (alias) => link(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
@@ -600,6 +678,10 @@ export function createApplication({
           .map(async (name) => [name, await extensionLoader.ensureModuleRegistered(modules, name, extensions)])
       ));
       activeExtensions = extensions;
+      // R-01: índice de layouts por instância reconstruído APÓS as extensões
+      // atribuídas estarem registradas (o resolvedor do registry usa este
+      // índice; alvos de view seguem no layoutIndex do template-runtime).
+      const layoutIndex = moduleLayoutScope(selectedTemplate);
       const moduleContext = {
         menus, activePath: menuActivePath,
         // Extensão exibe valor de parâmetro `editor` SOMENTE por
@@ -651,12 +733,12 @@ export function createApplication({
             const cols = entry.layoutRowCells ?? [];
             context = { ...context, layoutRowCells: Object.fromEntries(cols.filter(Boolean).map((name) => [name, renderedModules[name] ?? ''])), layoutRowColumns: cols };
           }
-          fragments.push(modules.renderPosition(position, [entry], context));
+          fragments.push(modules.renderPosition(position, [entry], context, layoutIndex ? { index: layoutIndex } : undefined));
         }
         renderedModules[position] = fragments.join('');
       }
       // Depois dos módulos: {loadposition} reutiliza as posições já renderizadas.
-      if (pendingArticle) body = await renderArticleBody(pendingArticle, location, moduleContext, renderedModules);
+      if (pendingArticle) body = await renderArticleBody(pendingArticle, location, moduleContext, renderedModules, articleDraw);
       if (renderDeferred) body = await renderDeferred((result) => prepareCards(result, moduleContext, renderedModules));
     } catch (error) {
       activeModuleKeys.clear();
@@ -666,7 +748,9 @@ export function createApplication({
     }
     if (navigationId !== latestNavigation) return;
     if (headerScope) {
-      const menuHtml = modules.render('menu', { menus, link: (path) => routeLink(path), activePath: menuActivePath });
+      // R-01: fallback do escopo header (template sem supportsHeader) também
+      // usa o override `default` do menu quando o template declarar.
+      const menuHtml = shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
       documentRef.body.innerHTML = `<header class="minijoomla-header" data-template-scope="header"><a href="${internalHomeUrl ? `${escapeHtml(internalHomeUrl)}#/` : '#/'}">${escapeHtml(siteConfig.siteName || 'MINIJOOMLA')}</a>${menuHtml}</header>`;
       cleanupShell = bindMenuTree(documentRef.body);
       return;
@@ -682,8 +766,10 @@ export function createApplication({
       documentRef.title = title === 'Início' ? siteConfig.siteName : `${title} | ${siteConfig.siteName}`;
       documentRef.body.innerHTML = renderPage({
         config: siteConfig,
-        menus: modules.render('menu', { menus, link: (path) => router.link(path), activePath: menuActivePath }),
-        breadcrumbs: componentVisible ? modules.render('breadcrumbs', { items: crumbs }) : '',
+        // R-01: menu/breadcrumbs embutidos no shell — override `default` do
+        // template quando declarado (fallback intacto para builtins).
+        menus: shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => router.link(path), activePath: menuActivePath }),
+        breadcrumbs: componentVisible ? shellModuleDraw(selectedTemplate, 'breadcrumbs', (context) => modules.render('breadcrumbs', context))({ items: crumbs }) : '',
         content: body, modules: renderedModules, busy: false, componentVisible
       });
       const cleanupTemplate = selectedTemplate?.bind?.(documentRef.body) ?? (() => {});

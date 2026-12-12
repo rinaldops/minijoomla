@@ -183,7 +183,7 @@ export const MiniJoomlaModuleInstances = defineListSchema({
   internalName: 'MiniJoomlaModuleInstances',
   displayName: 'MiniJoomlaModuleInstances',
   template: 100,
-  schemaVersion: 2,
+  schemaVersion: 3,
   fields: [
     { internalName: 'Title', displayName: 'Title', type: 'Text', required: true },
     { internalName: 'ExtensionKey', displayName: 'ExtensionKey', type: 'Text', required: true },
@@ -200,7 +200,17 @@ export const MiniJoomlaModuleInstances = defineListSchema({
     { internalName: 'Trashed', displayName: 'Trashed', type: 'Boolean', defaultValue: false },
     { internalName: 'Assignment', displayName: 'Assignment', type: 'Choice', choices: ['all', 'none', 'only', 'except'], defaultValue: 'all' },
     { internalName: 'AssignmentJson', displayName: 'AssignmentJson', type: 'MultilineText' },
-    { internalName: 'Note', displayName: 'Note', type: 'Text' }
+    { internalName: 'Note', displayName: 'Note', type: 'Text' },
+    /* Aditivo R-01 (PLANO-R-01 "Aditivo proposto — armazenamento seguro do
+     * layout de módulo", aprovado em 11/12/2026): coluna `ModuleLayout`,
+     * texto opcional, sem índice nem valor padrão. A escolha de layout por
+     * instância deixa de trafegar em `settingsJson` (onde módulos existentes
+     * podem usar o nome `moduleLayout` como parâmetro próprio) e passa a ser
+     * campo dedicado. Nenhum registro existente é migrado; a coluna ausente
+     * em uma lista mantém a escolha INDISPONÍVEL em leitura e nenhum
+     * POST/MERGE de item envia o campo até a coluna ser confirmada
+     * compatível (ver spmiddle-repositories.js / sharepoint-installation.js). */
+    { internalName: 'ModuleLayout', displayName: 'ModuleLayout', type: 'Text' }
   ]
 });
 

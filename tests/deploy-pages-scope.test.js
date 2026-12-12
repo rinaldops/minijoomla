@@ -19,6 +19,10 @@ const VERSION = '0.17.14';
  * have evaluated in a real browser and answers with deterministic values.
  * Nothing here contacts SharePoint, so the test asserts on the real execution
  * path (which pages the script addresses) without any network access.
+ * `moduleLayout` models the R-01 strict column gate: 'compatible' (default,
+ * read-only probe only), 'absent' (gate creates via POST /fields), or an
+ * incompatible shape ('required', 'number', 'default', 'indexed'), plus
+ * 'list-missing' to refuse without creating the list.
  */
 /**
  * Real staged file count, read from the release the script itself built in
@@ -33,10 +37,23 @@ function countStagedFiles() {
   return existsSync(stage) ? walk(stage) : 0;
 }
 
-function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage = false } = {}) {
+export function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage = false, moduleLayout = 'compatible' } = {}) {
   const seen = [];
+  const restSeen = [];
   let canvasReads = 0;
   let pageReads = 0;
+  // Estado real da coluna ModuleLayout para o gate estrito R-01: a criação
+  // (POST /fields) muda o estado para a coluna compatível criada.
+  const moduleLayoutStates = {
+    compatible: { InternalName: 'ModuleLayout', Title: 'ModuleLayout', TypeAsString: 'Text', Required: false, Indexed: false, EnforceUniqueValues: false, DefaultValue: null },
+    required: { InternalName: 'ModuleLayout', Title: 'ModuleLayout', TypeAsString: 'Text', Required: true, Indexed: false, EnforceUniqueValues: false, DefaultValue: null },
+    number: { InternalName: 'ModuleLayout', Title: 'ModuleLayout', TypeAsString: 'Number', Required: false, Indexed: false, EnforceUniqueValues: false, DefaultValue: null },
+    default: { InternalName: 'ModuleLayout', Title: 'ModuleLayout', TypeAsString: 'Text', Required: false, Indexed: false, EnforceUniqueValues: false, DefaultValue: 'grade' },
+    indexed: { InternalName: 'ModuleLayout', Title: 'ModuleLayout', TypeAsString: 'Text', Required: false, Indexed: true, EnforceUniqueValues: false, DefaultValue: null }
+  };
+  const answerRest = (data, status = 200) => data === null
+    ? { status, headers: {}, text: '' }
+    : { status, headers: {}, text: JSON.stringify(data) };
   const server = createServer((request, response) => {
     let body = '';
     request.on('data', (chunk) => { body += chunk; });
@@ -50,6 +67,7 @@ function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage = false
       };
       if (method !== 'browser.evaluate') return answer({});
       seen.push(expression);
+      if (expression.includes('const r=await fetch(')) restSeen.push(expression);
       // O preflight executa no navegador real: a expressão conta os controles
       // do canvas e lança a recusa híbrida. A ponte simulada reproduz o
       // veredito do navegador para a página-alvo do cenário híbrido.
@@ -72,6 +90,45 @@ function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage = false
       if (expression.includes('const controls') && expression.includes('const mse')) return answer({ value: { hybrid: false, controls: 1, mse: 1 } });
       // Release-existence probe: the script unwraps .value from this result.
       if (expression.includes(')/Exists')) return answer({ value: releaseExists });
+      // Request digest (bridgeFetch POST precisa antes de qualquer escrita REST).
+      // A ponte browser() também menciona contextinfo no prelude: casar SOMENTE
+      // a forma de expressão do bridgeFetch (const r=await fetch(...)).
+      if (expression.includes('const r=await fetch(') && expression.includes('/_api/contextinfo')) return answer(answerRest({ FormDigestValue: 'memory-only', FormDigestTimeoutSeconds: 1800 }));
+      // --- R-01 gate: probe estrito da coluna ModuleLayout (bridgeFetch REST) ---
+      // Expressões bridgeFetch devolvem o pseudo-Response DIRETO como result.data
+      // (sem envelope {value:...} como browser()); ver sharepoint-package-transport.mjs.
+      if (expression.includes(`lists/getbytitle('MiniJoomlaModuleInstances')?$select=Id,Title,ListItemEntityTypeFullName`)) {
+        if (moduleLayout === 'list-missing') return answer(answerRest(null, 404));
+        return answer(answerRest({ Id: '00000000-0000-4000-8000-000000000016', Title: 'MiniJoomlaModuleInstances', ListItemEntityTypeFullName: 'SP.Data.MiniJoomlaModuleInstancesListItem' }));
+      }
+      if (expression.includes(`lists/getbytitle('MiniJoomlaModuleInstances')?$select=Id,Title`)) {
+        if (moduleLayout === 'list-missing') return answer(answerRest(null, 404));
+        return answer(answerRest({ Id: '00000000-0000-4000-8000-000000000016', Title: 'MiniJoomlaModuleInstances' }));
+      }
+      if (expression.includes(`fields/getbyinternalnameortitle('ModuleLayout')`)) {
+        if (moduleLayout === 'absent') return answer(answerRest(null, 404));
+        const state = moduleLayoutStates[moduleLayout];
+        if (!state) return answer(answerRest(null, 404));
+        return answer(answerRest(state));
+      }
+      // Manager inspect: fields collection (apenas quando o gate precisa criar).
+      if (expression.includes(`MiniJoomlaModuleInstances')/fields?$select=InternalName`)) {
+        const listing = moduleLayout === 'absent' ? [] : [moduleLayoutStates.compatible];
+        return answer(answerRest({ value: listing }));
+      }
+      if (expression.includes(`MiniJoomlaModuleInstances')/indexes`)) return answer(answerRest(null, 404));
+      // Manager apply: POST da coluna — criação REST do campo (R-01). A forma
+      // do bridgeFetch é {method:"POST",...}: a CHAVE sai sem aspas.
+      if (expression.includes(`MiniJoomlaModuleInstances')/fields"`) && expression.includes('method:"POST"') && expression.includes('ModuleLayout')) {
+        if (['required', 'number', 'default', 'indexed', 'list-missing', 'compatible'].includes(moduleLayout)) {
+          // Sem estado ausente não há criação: o deploy nem chega aqui
+          // (a sonda estrita identifica a coluna antes). Recusa de segurança.
+          return answer({ failure: 'POST /fields inesperado para um estado não ausente' });
+        }
+        const created = { ...moduleLayoutStates.compatible };
+        moduleLayout = 'compatible'; // readback seguinte confirma a criação
+        return answer(answerRest(created, 201));
+      }
       // Page read for the rollback file: the returned value identifies which
       // page asked for it, so the written rollback names the page.
       if (expression.includes('return current.body.CanvasContent1')) {
@@ -107,13 +164,15 @@ function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage = false
     server.listen(0, '127.0.0.1', () => ready({
       port: server.address().port,
       seen,
+      restSeen,
+      moduleLayoutState: () => moduleLayout,
       close: () => new Promise((done) => server.close(done)),
     }));
   });
 }
 
-async function runDeploy(args, { releaseExists = true, clean = true, hybridPage = false } = {}) {
-  const bridge = await startBridge({ releaseExists, hybridPage });
+export async function runDeploy(args, { releaseExists = true, clean = true, hybridPage = false, moduleLayout = 'compatible' } = {}) {
+  const bridge = await startBridge({ releaseExists, hybridPage, moduleLayout });
   // The suite also runs from a staged contributor copy, where tmp/ may not exist.
   mkdirSync(TMP, { recursive: true });
   const base = mkdtempSync(join(TMP, 'deploy-pages-scope-'));
@@ -190,18 +249,21 @@ export async function runDeployPagesScopeTests() {
   cases.push('admin-only-nao-toca-a-pagina-publica');
 
   /*
-   * --skip-provision nao pode escrever ESQUEMA. `provision()` regrava sem
-   * condicao os Choices de todos os campos Choice de todas as listas
+   * --skip-provision nao pode escrever ESQUEMA das outras listas. `provision()`
+   * regrava sem condicao os Choices de todos os campos Choice de todas as listas
    * MiniJoomla com etag '*', porque o `inspect()` so cria campos ausentes e
-   * as opcoes novas de um Choice existente exigem MERGE. A 0.17.15 nao muda
-   * esquema de lista, entao nem o preparo nem a ativacao podem tocar em
-   * `/fields`: e uma escrita destrutiva de configuracao, independente das
-   * paginas.
+   * as opcoes novas de um Choice existente exigem MERGE. Sem o provisionamento
+   * completo, NENHUMA escrita a /fields e permitida — exceto a coluna
+   * ModuleLayout (R-01 aditivo: provisionada e relida em TODA execucao,
+   * inclusive com --skip-provision; ver PLANO-R-01 "Aditivo").
    */
-  const fieldWrites = (seen) => seen.filter((expression) => expression.includes('/fields'));
-  assert.deepEqual(fieldWrites(adminOnly.seen), [],
-    '--skip-provision nao pode enderecar /fields: nenhuma escrita de esquema');
-  cases.push('skip-provision-nao-escreve-esquema');
+  const schemaWrites = (seen) => seen.filter((expression) => expression.includes('/fields') && expression.includes('method:"POST"') && !expression.includes('ModuleLayout'));
+  const moduleLayoutProbe = (seen) => seen.filter((expression) => expression.includes("getbyinternalnameortitle('ModuleLayout')"));
+  assert.deepEqual(schemaWrites(adminOnly.seen), [],
+    '--skip-provision nao pode escrever esquema fora da coluna ModuleLayout (R-01)');
+  assert.ok(moduleLayoutProbe(adminOnly.seen).length > 0,
+    'todo deploy EXECUTA o readback estrito da coluna ModuleLayout, mesmo com --skip-provision');
+  cases.push('skip-provision-nao-escreve-esquema-fora-do-modulolayout');
 
   // 2. --pages Administrator.aspx is the explicit long form: same restriction.
   const explicit = await runDeploy(['--pages', ADMIN_PAGE, '--skip-provision', '--activate-existing']);
@@ -286,10 +348,10 @@ export async function runDeployPagesScopeTests() {
     '--prepare-only nao pode publicar pagina alguma');
   assert.equal(sequence.activate.status, 0,
     `--activate-existing (passo 2) deve concluir apos o passo 1: ${sequence.activate.stderr}`);
-  assert.deepEqual(fieldWrites(sequence.prepare.seen), [],
-    'o preparo com --skip-provision nao pode escrever esquema');
-  assert.deepEqual(fieldWrites(sequence.activate.seen), [],
-    'a ativacao com --skip-provision nao pode escrever esquema');
+  assert.deepEqual(schemaWrites(sequence.prepare.seen), [],
+    'o preparo com --skip-provision nao pode escrever esquema fora da coluna ModuleLayout (R-01)');
+  assert.deepEqual(schemaWrites(sequence.activate.seen), [],
+    'a ativacao com --skip-provision nao pode escrever esquema fora da coluna ModuleLayout (R-01)');
   assert.deepEqual(sequence.activate.written, [`rollback-${ADMIN_PAGE}.html`],
     'o passo de ativacao deve gerar rollback somente de Administrator.aspx');
   assert.deepEqual(pagesMentioned(sequence.activate.seen), [ADMIN_PAGE],

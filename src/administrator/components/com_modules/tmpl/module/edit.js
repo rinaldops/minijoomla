@@ -15,7 +15,39 @@ import {
 
 const esc = (value) => escapeHtml(String(value ?? ''));
 
-export function renderModuleForm({ isNew, typeKey, type, catalog, values, positions, menu, categories, settings, paramValues, state, tokens, initialDates, legacyScope, legacyPlan, link }) {
+/*
+ * R-01 aditivo (PLANO-R-01 "Aditivo — armazenamento seguro do layout de
+ * módulo", aprovado em 11/12/2026): linha **Layout** da aba Módulo. O estado
+ * vem pronto de `moduleLayoutFieldState` (extension-pages.js):
+ *
+ *  - Capacidade FAIL-CLOSED ESTRILO (`canWrite` false sem a prova explícita
+ *    `layoutColumnConfirmed` — readback de nome/tipo/não obrigatoriedade da
+ *    coluna ModuleLayout feito pela composição): seletor DESABILITADO com
+ *    aviso fixo; o submit NÃO envia o campo e todas as demais alterações
+ *    salvam normalmente, com ou sem a coluna (presença da propriedade na
+ *    linha NÃO é prova de tipo/Required).
+ *  - Com a prova: seletor habilitado com "Padrão do template", as
+ *    alternativas do catálogo do template ativo para `module:<chave>` e a
+ *    escolha órfã ATUAL da COLUNA como opção VISÍVEL "(atual — fora do
+ *    catálogo)" (troca de template/catálogo removido nunca descarta o
+ *    valor); escolher o padrão limpa ('' grava explicitamente). Rótulos do
+ *    catálogo são ESCAPADOS (nunca HTML do pacote).
+ *  - `settings.moduleLayout` (parâmetro próprio, declarado ou legado): o
+ *    seletor NÃO lê, NÃO exibe e NÃO altera esse valor — ele permanece em
+ *    Configurações byte a byte, entregue à extensão, sem qualquer nota ou
+ *    interpretação aqui (auditoria R-01).
+ */
+function moduleLayoutField(layoutState) {
+  if (!layoutState) return '';
+  const catalogOptions = [['', 'Padrão do template'], ...layoutState.entries.map((entry) => [entry.name, entry.label])];
+  if (layoutState.orphan) catalogOptions.push([layoutState.currentValue, `${layoutState.currentValue} (atual — fora do catálogo)`]);
+  if (!layoutState.canWrite) {
+    return `<div class="admin-field" data-ext-module-layout><label>Layout</label><select id="admin-module-layout" disabled data-ext-module-layout-select>${options(catalogOptions, '')}</select><p class="admin-help" role="note" data-ext-module-layout-note>A escolha por instância requer a coluna ModuleLayout confirmada neste site (nome, tipo e não obrigatoriedade verificados); nada é gravado ao salvar e as demais alterações permanecem normais.</p></div>`;
+  }
+  return `<div class="admin-field" data-ext-module-layout><label for="admin-module-layout">Layout</label><select id="admin-module-layout" name="moduleLayout" data-ext-module-layout-select>${options(catalogOptions, layoutState.currentValue)}</select></div>`;
+}
+
+export function renderModuleForm({ isNew, typeKey, type, catalog, values, positions, menu, categories, settings, paramValues, state, tokens, initialDates, legacyScope, legacyPlan, layoutState = null, link }) {
   const typeOptions = [['', '— selecione —'], ...catalog.map((entry) => [entry.key, entry.builtin ? `${entry.key} (nativo)` : `${entry.title} (${entry.key})${entry.enabled === false ? ' — desabilitado' : ''}`])];
   const typeField = isNew
     ? `<div class="admin-field"><label for="admin-module-type">Tipo de módulo *</label><select id="admin-module-type" name="extensionKey" required data-ext-type-select>${typeOptions.map(([value, label]) => `<option value="${esc(value)}"${value === typeKey && value ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></div>`
@@ -46,7 +78,11 @@ export function renderModuleForm({ isNew, typeKey, type, catalog, values, positi
     if (!known.includes(values.position)) otherPositions.push([values.position, `${values.position} (atual — fora do catálogo)`]);
   }
   const positionSelect = `<div class="admin-field"><label for="admin-module-position">Posição</label><select id="admin-module-position" name="position" required><optgroup label="Template ativo (${esc(positions.template)})">${options(templatePositions, values.position)}</optgroup>${otherPositions.length ? `<optgroup label="Outras posições">${options(otherPositions, values.position)}</optgroup>` : ''}${columnsGroup}</select></div>`;
-  const moduleTab = `${typeField}<div class="admin-field"><label for="admin-module-title">Título *</label><input type="text" id="admin-module-title" name="title" required value="${esc(values.title)}"></div>
+  // R-01: a linha Layout da instância aparece DEPOIS do tipo (a escolha é por
+  // tipo) e só para tipos de módulo comuns — a Linha de colunas é alvo
+  // recusado no contrato (module:layout-row, §2.2) e não ganha seletor.
+  const layoutRow = (!editingLayoutRow && typeKey) ? moduleLayoutField(layoutState) : '';
+  const moduleTab = `${typeField}${layoutRow}<div class="admin-field"><label for="admin-module-title">Título *</label><input type="text" id="admin-module-title" name="title" required value="${esc(values.title)}"></div>
 <div class="admin-field admin-field-checkbox"><input type="checkbox" id="admin-module-showTitle" name="showTitle"${values.showTitle !== false ? ' checked' : ''}><label for="admin-module-showTitle">Mostrar título</label></div>
 ${positionSelect}<div class="admin-field"><label for="admin-module-ordering">Ordem</label><input type="number" id="admin-module-ordering" name="ordering" step="1" value="${esc(values.ordering ?? 0)}"></div>
 <div class="admin-field"><label for="admin-module-state">Estado</label><select id="admin-module-state" name="state">${options(Object.entries(STATE_LABELS), state)}</select></div>

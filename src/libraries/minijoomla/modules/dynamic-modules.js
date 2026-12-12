@@ -378,9 +378,22 @@ export function resolveModuleEntries(moduleInstances, scope = {}, now = new Date
     const position = knownForThisRender.has(row.position) || columnOwner.has(row.position) ? row.position : 'sidebar';
     const { showTitle } = row;
     const { moduleClass, headerTag, headerClass, moduleBoxStyle, settings } = chromeAndSettings(row.settingsJson);
+    /*
+     * R-01 (PLANO-R-01 §2.3, decisão da revisão — campo independente): a
+     * escolha de layout por instância vem do CAMPO `moduleLayout` da linha de
+     * MiniJoomlaModuleInstances (camelCase do SharePoint `ModuleLayout`),
+     * NUNCA de settingsJson — parâmetros de extensão, inclusive um valor
+     * legado `moduleLayout` dentro de settings, pertencem à extensão e
+     * seguem INTEGRAIS para o desenho. A coluna ausente em sites 0.21 não
+     * provisionados devolve undefined = sem escolha (default do template).
+     * Só string é propagada; lixo (número/objeto) é ignorado sem aviso de
+     * conteúdo — a validação de nome/catálogo continua no resolvedor.
+     */
+    const moduleLayout = typeof row.moduleLayout === 'string' ? row.moduleLayout : undefined;
     byPosition[position].push({
       name: row.extensionKey, title: row.title, position, order: Number(row.ordering) || 0, settings,
       showTitle: showTitle === false ? false : true, moduleClass, headerTag, headerClass, ...(moduleBoxStyle ? { moduleBoxStyle } : {}),
+      ...(moduleLayout !== undefined ? { moduleLayout } : {}),
       ...(columns ? { layoutRowCells: columns } : {})
     });
   }

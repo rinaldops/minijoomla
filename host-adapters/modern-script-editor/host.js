@@ -102,7 +102,7 @@ async function mountSite(root, extensions) {
 }
 
 async function mountAdmin(root, extensions) {
-  const [{ createMiniJoomlaAdminApp }, { createAdminApplication }, { attachRichTextEditor }, { createSharePointFileClient }, { createSharePointRestClient }, { createAtomicExtensionKeyGuard }, { toSharePointFileTransport, withSharePointMediaFolder }, { configureListMemoryScope }, { createSharePointTemplateRevisionFiles }] = await Promise.all([
+  const [{ createMiniJoomlaAdminApp }, { createAdminApplication }, { attachRichTextEditor }, { createSharePointFileClient }, { createSharePointRestClient }, { createAtomicExtensionKeyGuard }, { toSharePointFileTransport, withSharePointMediaFolder }, { configureListMemoryScope }, { createSharePointTemplateRevisionFiles }, { probeModuleLayoutColumn }] = await Promise.all([
     import('../libraries/minijoomla/composition/createMiniJoomlaAdminApp.js'),
     import('../administrator/components/com_minijoomla/app.js'),
     import('../administrator/components/com_minijoomla/editor.js'),
@@ -111,7 +111,8 @@ async function mountAdmin(root, extensions) {
     import('../libraries/minijoomla/infrastructure/spmiddle-extension-guard.js'),
     import('../libraries/minijoomla/infrastructure/sharepoint-media-folder.js'),
     import('../administrator/components/com_minijoomla/list-memory.js'),
-    import('../libraries/minijoomla/infrastructure/sharepoint-template-revision-files.js')
+    import('../libraries/minijoomla/infrastructure/sharepoint-template-revision-files.js'),
+    import('../libraries/minijoomla/infrastructure/sharepoint-installation.js')
   ]);
   // Escopo da memória de filtros: o site é obrigatório (todos os sites do
   // tenant dividem a mesma origem do sessionStorage) e o usuário entra por
@@ -152,6 +153,19 @@ async function mountAdmin(root, extensions) {
     transport: createSharePointRestClient({ webUrl: CONFIG.webUrl || '/' }), webUrl: CONFIG.webUrl, libraryPath: CONFIG.libraryPath, key,
     mutationTransportFactory: guard => createSharePointRestClient({ webUrl: CONFIG.webUrl || '/', fetchImpl: (url, init) => { guard(); return fetch(url, init); } })
   });
+  // A escolha de módulo só pode ser persistida depois de um readback estrito
+  // da coluna. Erros e incompatibilidades mantêm o painel funcional, mas sem
+  // essa capacidade; nunca inferimos o schema pela forma de uma linha.
+  let moduleLayoutColumn;
+  try {
+    const probe = await probeModuleLayoutColumn({
+      transport: createSharePointRestClient({ webUrl: CONFIG.webUrl || '/' }),
+      webUrl: CONFIG.webUrl || '/'
+    });
+    if (probe.reason === 'compatible') moduleLayoutColumn = true;
+  } catch {
+    try { console.warn('MINIJOOMLA: schema da coluna ModuleLayout não pôde ser confirmado; seletor de layout de módulo desabilitado.'); } catch { /* O diagnóstico não deve interromper a montagem. */ }
+  }
   const app = createMiniJoomlaAdminApp({
     webUrl: CONFIG.webUrl,
     transportFactory: ({ webUrl }) => createSharePointRestClient({ webUrl: webUrl || '/' }),
@@ -168,6 +182,7 @@ async function mountAdmin(root, extensions) {
     assertAtomicExtensionKey: createAtomicExtensionKeyGuard({ transport: createSharePointRestClient({ webUrl: CONFIG.webUrl }), webUrl: CONFIG.webUrl, listId: CONFIG.lists.extensions?.listId }),
     mediaFileClientFactory: ({webUrl}) => withSharePointMediaFolder({fileClient:fileClient({webUrl}),transport:createSharePointRestClient({webUrl:webUrl || '/'}),libraryPath:CONFIG.libraryPath}),
     lists: CONFIG.lists,
+    ...(moduleLayoutColumn === true ? { moduleLayoutColumn: true } : {}),
     sampleDataPackageLoader, sampleDataJournalStore,
     extensionMigrationJournalFactory: migrationJournalFactory,
     config: CONFIG.initialSite

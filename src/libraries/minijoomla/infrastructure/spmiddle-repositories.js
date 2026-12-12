@@ -122,7 +122,17 @@ const MODULE_INSTANCE_MAPPING = {
   trashed: 'Trashed',
   assignment: 'Assignment',
   assignmentJson: 'AssignmentJson',
-  note: 'Note'
+  note: 'Note',
+  /* Aditivo R-01: escolha de layout da instância em coluna dedicada
+   * (PLANO-R-01 §"Aditivo"). O campo é OPCIONAL na lista, mas só pode ser
+   * gravado quando a composição apresentar a PROVA EXPLÍCITA de readback
+   * compatível (opção `moduleLayoutColumn` de
+   * createMiniJoomlaSPMiddleRepositories, confirmada por
+   * probeModuleLayoutColumn de sharepoint-installation.js); sem a prova, o
+   * wrapper moduleLayoutWriteGuard descarta `moduleLayout` de qualquer
+   * POST/MERGE — a escolha fica indisponível em vez de falhar alto
+   * ("The property 'ModuleLayout' does not exist"). */
+  moduleLayout: 'ModuleLayout'
 };
 
 const SITE_CONFIG_MAPPING = {
@@ -158,6 +168,37 @@ const MAPPINGS = Object.freeze({
   moduleInstances: MODULE_INSTANCE_MAPPING,
   siteConfig: SITE_CONFIG_MAPPING
 });
+
+/*
+ * Aditivo R-01 (PLANO-R-01 §"Aditivo — armazenamento seguro do layout de
+ * módulo"): FAIL-CLOSED de ESCRITA da coluna `ModuleLayout`. A coluna é
+ * OPCIONAL na lista (provisionada de forma aditiva pelo deploy); enquanto a
+ * composição não apresentar a PROVA EXPLÍCITA de readback compatível
+ * (opção `moduleLayoutColumn: true`, que deve ser confirmada por leitura
+ * estrita do nome interno/tipo/não obrigatoriedade — ver
+ * probeModuleLayoutColumn em sharepoint-installation.js), qualquer
+ * `moduleLayout` em create/update é DESCARTADO do corpo enviado ao
+ * SharePoint ANTES do POST/MERGE. Assim um site SEM a coluna (0.21.0 não
+ * provisionada) nunca falha alto com "The property 'ModuleLayout' does not
+ * exist": as DEMAIS edições salvam normalmente e a escolha simplesmente não
+ * persiste ("publicação sem coluna não deve permitir persistir"). A LEITURA
+ * (mapItem) NÃO é tocada: valor pré-existente/órfão permanece visível e
+ * preservado; o drop é só de escrita, nunca destrutivo.
+ */
+function moduleLayoutWriteGuard(mapper) {
+  const stripModuleLayout = (input) => {
+    if (!input || typeof input !== 'object' || Array.isArray(input) || !Object.hasOwn(input, 'moduleLayout')) return input;
+    const patch = { ...input };
+    delete patch.moduleLayout;
+    return patch;
+  };
+  return Object.freeze({
+    ...mapper,
+    mapCreate: (input) => mapper.mapCreate(stripModuleLayout(input)),
+    mapUpdate: (input) => mapper.mapUpdate(stripModuleLayout(input)),
+    mapInput: (input, options = {}) => mapper.mapInput(stripModuleLayout(input), options)
+  });
+}
 
 function storedGroup(value, field) {
   if (value === undefined || value === null || value === '') return '';
@@ -231,16 +272,34 @@ function extensionStorageMapper(mapper) {
  * resultado (o chamador decide se isso é aceitável — por exemplo, o adapter
  * trata `tagRepository`/`menuRepository` ausentes como opcionais).
  */
-export function createMiniJoomlaSPMiddleRepositories(dataSources, { mutationTransportFactory } = {}) {
+export function createMiniJoomlaSPMiddleRepositories(dataSources, { mutationTransportFactory, moduleLayoutColumn } = {}) {
   if (!dataSources || typeof dataSources.getListClient !== 'function') {
     throw new TypeError('dataSources deve ser o resultado de createMiniJoomlaDataSources.');
+  }
+  /*
+   * R-01 aditivo: `moduleLayoutColumn` é a PROVA EXPLÍCITA de readback
+   * compatível da coluna ModuleLayout (nome interno, tipo Text, não
+   * obrigatória, sem índice nem valor padrão — ver
+   * probeModuleLayoutColumn em sharepoint-installation.js). Só a
+   * composição que LEU e CONFIRMOU a coluna deve passar `true`; o default
+   * (omisso) é FAIL-CLOSED: o wrapper moduleLayoutWriteGuard descarta o
+   * campo de toda escrita, preservando as demais edições em sites sem a
+   * coluna (0.21.0). Nunca é deduzido da presença da propriedade em uma
+   * linha lida (isso não prova tipo/Required).
+   */
+  if (moduleLayoutColumn !== undefined && typeof moduleLayoutColumn !== 'boolean') {
+    throw new TypeError('moduleLayoutColumn deve ser um boolean (prova explícita de readback da coluna ModuleLayout).');
   }
   const repositories = {};
   for (const domain of dataSources.domains) {
     const client = dataSources.getListClient(domain);
     if (!client) continue;
     const baseMapper = createMapper({ mapping: MAPPINGS[domain] });
-    const mapper = domain === 'extensions' ? extensionStorageMapper(baseMapper) : baseMapper;
+    const mapper = domain === 'extensions'
+      ? extensionStorageMapper(baseMapper)
+      : domain === 'moduleInstances' && moduleLayoutColumn !== true
+        ? moduleLayoutWriteGuard(baseMapper)
+        : baseMapper;
     const repository = createRepository({ source: domain, schema: MINIJOOMLA_SCHEMAS[domain], mapper, client });
     repositories[domain] = ['extensions', 'moduleInstances'].includes(domain) ? Object.freeze({
       ...repository,

@@ -74,7 +74,18 @@ export function createSchemaMemoryTransport({ webUrl = WEB_URL, title = LIST_TIT
       state.requests.push({ path, method, body: clone(body), etag: options.etag });
 
       if (method === 'GET' && (path === listRoot || path.startsWith(`${listRoot}?`))) return response(state.list);
-      if (method === 'GET' && path.startsWith(fieldsPath)) return response({ value: state.fields });
+      if (method === 'GET' && path.startsWith(fieldsPath)) {
+        // Sondagem de UM campo por nome interno (probe real do REST;
+        // getbyinternalnameortitle também resolve por Título, então a
+        // resposta é um ÚNICO campo — 404 quando ausente).
+        const single = path.match(/\/fields\/getbyinternalnameortitle\('([^']+)'\)(?:\?|$)/);
+        if (single) {
+          const found = state.fields.find((field) => field.InternalName === single[1]);
+          if (!found) throw notFound(`field '${single[1]}' not found`);
+          return response(found);
+        }
+        return response({ value: state.fields });
+      }
       if (method === 'GET' && path === `${listRoot}/indexes`) return response({ value: [] });
 
       if (method === 'POST' && path === fieldsPath) {
@@ -91,7 +102,10 @@ export function createSchemaMemoryTransport({ webUrl = WEB_URL, title = LIST_TIT
           throw error;
         }
         const typeNames = { 2: 'Text', 3: 'Note', 4: 'DateTime', 6: 'Choice', 8: 'Boolean', 9: 'Number' };
-        const field = { InternalName: body.InternalName, StaticName: body.InternalName, Title: body.Title, TypeAsString: typeNames[body.FieldTypeKind] ?? body.FieldTypeKind, Required: body.Required === true };
+        // Fiel ao REST: o GET de um campo sempre devolve Indexed/
+        // EnforceUniqueValues/DefaultValue, mesmo que o POST não os envie —
+        // o readback estrito do deploy depende desse shape (probe R-01).
+        const field = { InternalName: body.InternalName, StaticName: body.InternalName, Title: body.Title, TypeAsString: typeNames[body.FieldTypeKind] ?? body.FieldTypeKind, Required: body.Required === true, Indexed: body.Indexed === true, EnforceUniqueValues: body.EnforceUniqueValues === true, DefaultValue: body.DefaultValue ?? null };
         if (isChoice) field.Choices = body.Choices.results ?? body.Choices;
         state.fields.push(field);
         return response(field, 201);
@@ -176,7 +190,7 @@ export async function runSchemaMigrationTests() {
   const inspected = await manager.inspect();
   assert.equal(inspected.missing, undefined); // a lista já existe (missing só aparece quando a lista inteira falta)
   const missingNames = inspected.actions.filter((action) => action.kind === 'field').map((action) => action.target);
-  assert.deepEqual(new Set(missingNames), new Set(['ShowTitle', 'PublishUp', 'PublishDown', 'Trashed', 'Assignment', 'AssignmentJson', 'Note']));
+  assert.deepEqual(new Set(missingNames), new Set(['ShowTitle', 'PublishUp', 'PublishDown', 'Trashed', 'Assignment', 'AssignmentJson', 'Note', 'ModuleLayout']));
   assert.equal(v1Transport.state.fields.length, V1_FIELDS.length); // inspect não escreveu nada
 
   await assert.rejects(() => manager.apply(), /confirm/i); // sem confirmação explícita, nunca escreve
@@ -197,7 +211,7 @@ export async function runSchemaMigrationTests() {
   assert.equal(verified.actions.length, 0, 'depois do apply, todos os nomes declarados devem estar presentes');
   assert.equal(verified.compatible, true);
 
-  console.log('ok - schema migration: inspect/apply/verify (SPMIDDLE real) provisiona 7 campos v2 ausentes incluindo SP.FieldChoice/Assignment, exige confirmação e verifica presença dos nomes');
+  console.log('ok - schema migration: inspect/apply/verify (SPMIDDLE real) provisiona 8 campos v2+v3 ausentes incluindo SP.FieldChoice/Assignment, exige confirmação e verifica presença dos nomes');
 
   // 4. Depois do provisionamento, a MESMA gravação do passo 2 (antes
   // rejeitada) funciona — leitura/gravação parcial dos campos novos, sem
@@ -230,7 +244,7 @@ export async function runSchemaMigrationTests() {
   const writesBeforeRepeat = v1Transport.state.requests.filter((request) => request.method !== 'GET').length;
   const secondApply = await manager.apply({ confirm: true });
   assert.equal(secondApply.plan.actions.length, 0);
-  assert.equal(v1Transport.state.fields.length, V1_FIELDS.length + 7);
+  assert.equal(v1Transport.state.fields.length, V1_FIELDS.length + 8);
   assert.equal(v1Transport.state.requests.filter((request) => request.method !== 'GET').length, writesBeforeRepeat);
 
   console.log('ok - schema migration: ETag obsoleto continua rejeitado após a migração (sem rollback mascarado), e repetir apply é idempotente (nenhum campo duplicado)');
@@ -245,7 +259,7 @@ export async function runSchemaMigrationTests() {
   await v1Repository.delete(restored.id, { etag: restored.etag });
   assert.equal(v1Transport.state.items.size, 1);
   assert.equal((await v1Repository.findById(legacyCreated.id)).scopeRoute, 'home');
-  assert.equal(v1Transport.state.fields.length, V1_FIELDS.length + 7, 'undo de dados não remove campos');
+  assert.equal(v1Transport.state.fields.length, V1_FIELDS.length + 8, 'undo de dados não remove campos');
   console.log('ok - schema migration: snapshot de dados restaurado com ETag relido, criação sintética removida e campos preservados; não é rollback de schema');
 
   // 7. apply não é transação: falha de um campo deixa os outros aplicados.
@@ -259,7 +273,7 @@ export async function runSchemaMigrationTests() {
   const failedApply = await partialManager.apply({ confirm: true });
   assert.equal(failedApply.status, 'failed');
   assert.deepEqual(failedApply.results.filter((result) => result.status === 'failed').map((result) => result.action.target), ['Assignment']);
-  assert.equal(failedApply.results.filter((result) => result.status === 'applied').length, 6);
+  assert.equal(failedApply.results.filter((result) => result.status === 'applied').length, 7);
   const partialVerify = await partialManager.verify();
   assert.equal(partialVerify.compatible, false);
   assert.deepEqual(partialVerify.actions.map((action) => action.target), ['Assignment']);

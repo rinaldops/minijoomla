@@ -77,8 +77,8 @@ export function createExtensionAdministration({ repositories, extensions, module
       if (descriptor && !Object.hasOwn(descriptor, 'value')) throw new ValidationError('positionsJson deve ser uma propriedade de dados.');
       const value = descriptor?.value;
       const positions = value === undefined || value === null || value === '' ? [] : JSON.parse(templatePositions(value));
-      const { definitions } = readTemplateMetadata(row);
-      return { key: row.key, title: row.title || row.key, builtin: false, enabled: row.enabled !== false, positions: positions.filter((position) => position !== 'component'), definitions, id: row.id };
+      const { definitions, layouts } = readTemplateMetadata(row);
+      return { key: row.key, title: row.title || row.key, builtin: false, enabled: row.enabled !== false, positions: positions.filter((position) => position !== 'component'), definitions, layouts, id: row.id };
     });
     return [...builtins, ...registered];
   }
@@ -377,8 +377,16 @@ export function createExtensionAdministration({ repositories, extensions, module
       const manifest = parseExtensionManifest(input);
       if (manifest.type === 'Template') {
         if (!templates.available) throw new ValidationError('Catálogo de templates não configurado nesta composição.');
-        return templates.create({ title: manifest.title, key: manifest.key, version: manifest.version, entryPointUrl: manifest.entryPointUrl, styles: manifest.styles, paramDefinitions: manifest.paramDefinitions, positionsJson: manifest.positionsJson, discoveredFrom: 'manifesto', enabled: false });
+        // R-01 §2.1: `layoutCatalog` (dados puros do manifesto, nunca resultado
+        // de executar o entrypoint) é gravado no envelope junto com o registro.
+        return templates.create({ title: manifest.title, key: manifest.key, version: manifest.version, entryPointUrl: manifest.entryPointUrl, styles: manifest.styles, paramDefinitions: manifest.paramDefinitions, layoutCatalog: manifest.layoutCatalog, positionsJson: manifest.positionsJson, discoveredFrom: 'manifesto', enabled: false });
       }
+      // R-01 aditivo ("Aditivo — armazenamento seguro do layout de módulo",
+      // aprovado em 11/12/2026): a escolha por instância vive na COLUNA
+      // INDEPENDENTE ModuleLayout da lista de instâncias; um parâmetro
+      // `moduleLayout` DECLARADO pelo módulo é parâmetro próprio da extensão
+      // e NÃO recusa mais a instalação (a verificação de reserva anterior
+      // foi REMOVIDA por estar obsoleta neste contrato).
       return extensions.create({
         title: manifest.title, key: manifest.key, type: manifest.type, entryPointUrl: manifest.entryPointUrl, discoveredFrom: 'manifesto',
         enabled: false, folder: manifest.group ?? '', manifestJson: manifestRecordJson(manifest)

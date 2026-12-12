@@ -35,7 +35,7 @@ import { escapeHtml } from '../../../libraries/minijoomla/security/sanitize.js';
 import { ADMIN_DOMAINS, SITE_CONFIG_FIELDS, ARTICLE_EDITOR_LAYOUT, ARTICLE_OPTION_FIELDS, ARTICLE_IMAGE_FIELDS, ARTICLE_LINK_FIELDS } from './field-schemas.js';
 import { toArticleFormValues, prepareArticleFormValues } from '../com_content/src/Model/article.js';
 import { createContentPages } from './content-pages.js';
-import { MENU_TYPES, buildMenuPath, toMenuFormValues, menuTypeOptions, prepareMenuFormValues, articleOrderOptions, articleListOptions, filterFieldOptions } from '../com_menus/src/Model/menu-item.js';
+import { MENU_TYPES, buildMenuPath, toMenuFormValues, menuTypeOptions, prepareMenuFormValues, articleOrderOptions, articleListOptions, filterFieldOptions, menuLayoutOptions, isMenuTypeWithLayout } from '../com_menus/src/Model/menu-item.js';
 import { MEDIA_MIME_TYPES, MEDIA_MAX_BYTES } from '../../../libraries/minijoomla/application/media-upload-service.js';
 import { analyzeArticleAccessibility } from './article-accessibility.js';
 import { renderConfigPage } from '../com_config/tmpl/application/default.js';
@@ -653,17 +653,33 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
         if (['extensions', 'templates'].includes(domain)) return { html: renderNotFoundPage(link) };
         const relationOptions = await resolveRelationOptions(config.fields, adminService, undefined);
         const newFormValues = domain === 'menu' ? toMenuFormValues({}) : domain === 'articles' ? toArticleFormValues({}) : domain === 'moduleInstances' ? { enabled: true, ordering: 0, scopeKind: 'All', position: 'sidebar-right' } : {};
-        if (domain === 'menu') { relationOptions.menuType = menuTypeOptions(newFormValues); relationOptions.articleOrder = articleOrderOptions(); relationOptions.articleList = articleListOptions(); relationOptions.filterField = filterFieldOptions(); }
+        if (domain === 'menu') { relationOptions.menuType = menuTypeOptions(newFormValues); relationOptions.articleOrder = articleOrderOptions(); relationOptions.articleList = articleListOptions(); relationOptions.filterField = filterFieldOptions(); relationOptions.viewLayout = await menuLayoutChoices(newFormValues); }
         return { html: renderDomainFormPage(domain, newFormValues, { isNew: true, link, relationOptions, imageUpload: Boolean(mediaService?.uploadImage), returnParams }) };
       }
       const record = await adminService[domain].get(Number(idSegment));
       if (!record) return { html: renderNotFoundPage(link) };
       const formValues = domain === 'menu' ? toMenuFormValues(record) : domain === 'moduleInstances' ? toModuleInstanceFormValues(record) : domain === 'templates' ? toTemplateFormValues(record) : domain === 'articles' ? toArticleFormValues(record) : record;
       const relationOptions = await resolveRelationOptions(config.fields, adminService, record?.id, formValues);
-      if (domain === 'menu') { relationOptions.menuType = menuTypeOptions(formValues); relationOptions.articleOrder = articleOrderOptions(); relationOptions.articleList = articleListOptions(); relationOptions.filterField = filterFieldOptions(); }
+      if (domain === 'menu') { relationOptions.menuType = menuTypeOptions(formValues); relationOptions.articleOrder = articleOrderOptions(); relationOptions.articleList = articleListOptions(); relationOptions.filterField = filterFieldOptions(); relationOptions.viewLayout = await menuLayoutChoices(formValues); }
       return { html: renderDomainFormPage(domain, formValues ?? {}, { isNew: false, link, relationOptions, imageUpload: Boolean(mediaService?.uploadImage), returnParams }), etag: record?.etag, record };
     }
     return { html: renderNotFoundPage(link) };
+  }
+
+  /*
+   * R-01 (PLANO-R-01 §2.3): opções do seletor Layout do item de menu, do
+   * catálogo declarativo do template ATIVO (`templateStyles.list().catalog`,
+   * que carrega `layouts` por template), filtradas pelo alvo do tipo do
+   * formulário. Template catálogo indisponível (composição sem lista de
+   * templates) não derruba a tela: só a opção padrão, sem alternativas.
+   * `formValues.viewLayout` (do path canônico do registro) preserva a escolha
+   * órfã como opção visível "(atual — fora do catálogo)".
+   */
+  async function menuLayoutChoices(formValues) {
+    try {
+      const { catalog, templateKey } = await adminService.templateStyles.list();
+      return menuLayoutOptions({ menuType: formValues.menuType, viewLayout: formValues.viewLayout ?? '', templates: catalog, activeKey: templateKey });
+    } catch { return menuLayoutOptions({ menuType: formValues.menuType, viewLayout: formValues.viewLayout ?? '' }); }
   }
 
   /*
@@ -709,11 +725,49 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
         if (listWrapper) listWrapper.hidden = type?.key !== 'category';
         const filterWrapper = field('filterField')?.closest?.('.admin-field');
         if (filterWrapper) filterWrapper.hidden = type?.key !== 'category';
+        /*
+         * R-01 (PLANO-R-01 §2.3): "Layout" existe só para tipos com view
+         * (`isMenuTypeWithLayout`); o preview do caminho carrega a escolha
+         * corrente do seletor (viewLayout=<nome>) junto dos demais parâmetros.
+         */
+        const layoutWrapper = field('viewLayout')?.closest?.('.admin-field');
+        if (layoutWrapper) layoutWrapper.hidden = !isMenuTypeWithLayout(typeSelect.value);
         const pathInput = field('path');
-        if (pathInput) pathInput.value = typeSelect.value === 'custom' ? record.path ?? '' : buildMenuPath({ type: typeSelect.value, category: field('targetCategory')?.value, article: field('targetArticle')?.value, tag: field('targetTag')?.value, url: field('targetUrl')?.value, articleOrder: field('articleOrder')?.value, articleList: field('articleList')?.value, filterField: field('filterField')?.value }) ?? '';
+        if (pathInput) pathInput.value = typeSelect.value === 'custom' ? record.path ?? '' : buildMenuPath({ type: typeSelect.value, category: field('targetCategory')?.value, article: field('targetArticle')?.value, tag: field('targetTag')?.value, url: field('targetUrl')?.value, articleOrder: field('articleOrder')?.value, articleList: field('articleList')?.value, filterField: field('filterField')?.value, viewLayout: field('viewLayout')?.value ?? '' }) ?? '';
+      };
+      /*
+       * R-01: trocar o tipo troca o ALVO do layout (a escolha pertence ao
+       * alvo): o seletor é reabastecido com as opções do catálogo do template
+       * ativo para o novo tipo, SEM carregar a escolha do alvo anterior
+       * (começa no "Padrão do template"). Assíncrono e local ao formulário:
+       * uma busca lenta nunca bloqueia os demais campos; quando a resposta
+       * chega fora da tela atual (navegação), ela é descartada.
+       */
+      const refreshLayoutChoices = async () => {
+        const select = field('viewLayout');
+        if (!select || select.hidden) return;
+        const menuType = typeSelect.value;
+        const current = select.value ?? '';
+        const options = await menuLayoutChoices({ menuType, viewLayout: '' });
+        if (!isCurrent() || field('viewLayout') !== select || typeSelect.value !== menuType) return;
+        select.innerHTML = '';
+        for (const option of options) {
+          const element = documentRef.createElement?.('option');
+          if (!element) return;
+          element.setAttribute?.('value', String(option.value));
+          element.textContent = option.label;
+          select.appendChild?.(element);
+        }
+        // A escolha do alvo anterior não é carregada; o valor volta ao padrão
+        // salvo quando ainda constar das opções novas (mesmo nome em dois alvos).
+        const values = options.map((option) => String(option.value));
+        select.value = values.includes(current) ? current : '';
       };
       if (typeSelect) {
-        for (const name of ['menuType', 'articleOrder', 'articleList', 'filterField', ...Object.values(targets)]) { field(name)?.addEventListener?.('change', sync); field(name)?.addEventListener?.('input', sync); }
+        for (const name of ['viewLayout', 'articleOrder', 'articleList', 'filterField', ...Object.values(targets)]) { field(name)?.addEventListener?.('change', sync); field(name)?.addEventListener?.('input', sync); }
+        // Trocar o tipo sincroniza os campos visíveis E reabastece o seletor Layout
+        // do alvo novo (fetch assíncrono das opções do template ativo).
+        typeSelect.addEventListener?.('change', () => { sync(); refreshLayoutChoices(); });
         sync();
       }
     }

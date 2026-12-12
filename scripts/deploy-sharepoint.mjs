@@ -36,6 +36,14 @@
  * host/spmiddle-layout/{layout.js,layout.css,spmiddle-mse-host.js} do
  * SPMIDDLE byte-for-byte para a release — essa flag não reimplementa nem
  * modifica o algoritmo de layout em nenhum lugar.
+ * R-01 aditivo: TODA execução provisiona (se ausente) e RELÊ com checagem
+ * ESTRITA a coluna `ModuleLayout` de MiniJoomlaModuleInstances — mesmo com
+ * --skip-provision (PLANO-R-01 "Aditivo — armazenamento seguro do layout de
+ * módulo"): a flag não substitui a criação necessária; as OUTRAS listas
+ * preservam a semântica de --skip-provision (nenhum outro /fields é tocado).
+ * Sem evidência compatível (coluna ausente após falha, ou preexistente
+ * incompatível: tipo errado/Required/índice/valor padrão), a ATIVAÇÃO é
+ * recusada antes de qualquer escrita de página e antes do upload da release.
  * Convenção (desde 0.17.1): --version aqui deve ser o mesmo valor gravado em
  * package.json "version" neste commit, mantendo uma única fonte de verdade
  * para "qual é a versão do MINIJOOMLA". Atualize package.json manualmente
@@ -49,6 +57,7 @@ import { fileURLToPath } from 'node:url';
 import { createSharePointRestClient } from '../../SPMIDDLE/packages/sharepoint-rest-browser/src/index.js';
 import { createProvisioningManager } from '../../SPMIDDLE/packages/sharepoint-provisioning/src/index.js';
 import { MINIJOOMLA_SCHEMAS } from '../src/libraries/minijoomla/infrastructure/spmiddle-schemas.js';
+import { probeModuleLayoutColumn, MODULE_LAYOUT_COLUMN } from '../src/libraries/minijoomla/infrastructure/sharepoint-installation.js';
 import { mergeExtensionsConfigs } from '../src/libraries/minijoomla/application/joomla-host-config.js';
 import { createJoomlaDiscoveryService } from '../src/libraries/minijoomla/application/joomla-discovery.js';
 import { packageAsset } from '../src/libraries/minijoomla/application/package-path.js';
@@ -140,6 +149,78 @@ async function provision() {
     if (pending.length) throw new Error(`${schema.internalName}: ${pending.length} ações pendentes após provisionar.`);
     console.log(`lista ok: ${schema.internalName} (${actions.length} ações)`);
   }
+}
+
+/*
+ * Aditivo R-01 (PLANO-R-01 "Aditivo — armazenamento seguro do layout de
+ * módulo", aprovado em 11/12/2026): provisionamento ADITIVO e IDEMPOTENTE da
+ * coluna `ModuleLayout` (texto opcional, sem índice nem valor padrão) na
+ * lista `MiniJoomlaModuleInstances`, + READBACK ESTRITO. Diferente das
+ * outras listas (semântica preservada: --skip-provision não toca em nada
+ * de esquema), ESTA coluna é provisionada e relida EM TODA execução, mesmo
+ * com --skip-provision: o painel R-01 depende dela e a flag não pode ser
+ * usada como substituto da criação necessária ("Não usar --skip-provision
+ * como substituto da criação necessária").
+ *
+ * Sequência (PLANO-R-01: "Antes da publicação, inspeção somente leitura do
+ * nome interno, tipo e obrigatoriedade. Se ausente, provisionar pelo
+ * mecanismo existente e reler para confirmar tipo e propriedades; se já
+ * existir incompatível, interromper sem alterá-la"):
+ *
+ *   1. probeModuleLayoutColumn (somente leitura, ESTRITO: InternalName/
+ *      TypeAsString/Required/Indexed/EnforceUniqueValues/DefaultValue) —
+ *      o provisionador atual do SPMIDDLE verifica PRESENÇA, não tipo;
+ *   2. coluna ausente → criação PELO MECANISMO SUPORTADO
+ *      (createProvisioningManager do SPMIDDLE sobre um schema derivado
+ *      SOMENTE da coluna; a LISTA em si nunca é criada aqui — sem lista há
+ *      recusa, não adoção);
+ *   3. RELEITURA estrita em todos os desfechos — criação concorrente
+ *      benigna (alguém criou a coluna certa entre inspeção e POST:
+ *      conflito/400) é ACEITA pela releitura; criação com falha parcial
+ *      (503) ou permissão negada (403) é RECUSA com estado reinspecionado:
+ *      a operação é aditiva e repete sem duplicar;
+ *   4. coluna PREEXISTENTE incompatível (tipo errado, Required=true,
+ *      índice/valor padrão) → INTERROMPE sem alterá-la — nenhum MERGE de
+ *      correção, nenhum dado apagado;
+ *   5. sem EVIDÊNCIA compatível no final → nenhuma escrita de página: a
+ *      ativação é RECUSADA (nenhum rollback gerado, nenhum canvas tocado).
+ */
+async function provisionModuleLayoutColumn() {
+  const transport = createSharePointRestClient({ webUrl: web, fetchImpl: bridgeFetch });
+  const refused = (detail) => new Error(`Ativacao recusada: coluna ModuleLayout de MiniJoomlaModuleInstances sem evidencia compativel. ${detail} Nenhuma pagina foi alterada; repita o deploy apos tratar o estado real da lista (operacao aditiva, nenhum dado existente foi apagado ou alterado).`);
+  const before = await probeModuleLayoutColumn({ transport, webUrl: web });
+  if (before.reason === 'list-missing') throw refused(`A lista ${MODULE_LAYOUT_COLUMN.listTitle} nao existe neste site.`);
+  if (before.reason === 'incompatible') throw refused(`Coluna preexistente incompativel (${before.issues.join(', ')}); o deploy nao a altera.`);
+  if (before.reason === 'compatible') {
+    console.log(`coluna ModuleLayout ok (readback estrito: tipo ${before.evidence.typeAsString}, Required=${before.evidence.required})`);
+    return before;
+  }
+  // field-missing: criação PELO MECANISMO SUPORTADO (SPMIDDLE), restrita
+  // exatamente à coluna — schema derivado, nunca a lista inteira.
+  const instances = MINIJOOMLA_SCHEMAS.moduleInstances;
+  const singleFieldSchema = { ...instances, fields: instances.fields.filter((field) => field.internalName === MODULE_LAYOUT_COLUMN.internalName), indexes: [] };
+  const manager = createProvisioningManager({ schema: singleFieldSchema, transport });
+  const inspected = await manager.inspect();
+  if (inspected.missing) throw refused(`A lista ${MODULE_LAYOUT_COLUMN.listTitle} desapareceu durante a inspecao.`);
+  const planned = inspected.actions.filter((action) => action.kind === 'field' && action.target === MODULE_LAYOUT_COLUMN.internalName);
+  const applied = planned.length
+    ? await manager.apply({ confirm: true })
+    : { results: [] };
+  // RELEITURA estrita em todos os desfechos (inclusive criação concorrente
+  // entre a sonda e o planejamento): a leitura final é a única evidência,
+  // nunca o status da apply. Compatível → prossegue; qualquer outra
+  // condição → recusa com estado reinspecionado ("repetir somente após
+  // inspeção do estado").
+  const after = await probeModuleLayoutColumn({ transport, webUrl: web });
+  if (after.reason === 'compatible') {
+    const failures = applied.results.filter((result) => result.status === 'failed');
+    const outcome = planned.length && failures.length ? 'criação concorrente confirmada pela releitura' : 'criada e confirmada';
+    console.log(`coluna ModuleLayout ${outcome} (readback estrito: tipo ${after.evidence.typeAsString}, Required=${after.evidence.required})`);
+    return after;
+  }
+  const failures = applied.results.filter((result) => result.status === 'failed');
+  const cause = failures.length ? `Falha na criacao (${failures.map((result) => `${result.action.target}: ${result.error?.status ?? result.error?.message}`).join('; ')}).` : '';
+  throw refused(`${cause} Releitura: ${after.reason}${after.issues ? ` (${after.issues.join(', ')})` : ''}.`);
 }
 
 // Published packages must already exist and match the pinned bytes before any write.
@@ -369,6 +450,12 @@ const releaseExists = await browser(`return (await call('web/GetFolderByServerRe
 if (releaseExists && !flag('activate-existing')) throw new Error(`Release ${version} já existe; publique uma versão nova ou use --activate-existing para apenas ativar a release já enviada.`);
 await verifyExtensionPackages();
 if (!flag('skip-provision')) await provision();
+// R-01 aditivo: A coluna ModuleLayout é provisionada e RELIDA EM TODA
+// execução, incluindo --skip-provision (aditiva e restrita a ela; as outras
+// listas preservam a semântica da flag). Sem EVIDÊNCIA compatível ao final,
+// a ativação é RECUSADA: nenhuma escrita de página acontece. O gate roda
+// antes do stage/upload — a release imutável nem começa a ser enviada.
+await provisionModuleLayoutColumn();
 const lists = await listMap();
 if (extensionConfig.joomlaDiscoveryRoots?.length && !await createAtomicExtensionKeyGuard({ transport: createSharePointRestClient({ webUrl: web, fetchImpl: bridgeFetch }), webUrl: web, listId: lists.extensions?.listId })()) throw new Error('Ativacao XML bloqueada: Key precisa de Indexed e EnforceUniqueValues reais no catalogo. Nenhuma pagina foi alterada.');
 writeFileSync(join(output, 'lists.json'), JSON.stringify(lists, null, 2));

@@ -8,7 +8,7 @@ import { createProvisioningManager } from '../../SPMIDDLE/packages/sharepoint-pr
 import { createMiniJoomlaSharePointApp } from '../src/libraries/minijoomla/composition/createMiniJoomlaSharePointApp.js';
 import { createAdminService } from '../src/libraries/minijoomla/application/admin-service.js';
 import { MINIJOOMLA_SCHEMAS } from '../src/libraries/minijoomla/infrastructure/spmiddle-schemas.js';
-import { MINIJOOMLA_FIELD_MAPPINGS } from '../src/libraries/minijoomla/infrastructure/spmiddle-repositories.js';
+import { MINIJOOMLA_FIELD_MAPPINGS, createMiniJoomlaSPMiddleRepositories } from '../src/libraries/minijoomla/infrastructure/spmiddle-repositories.js';
 import { ValidationError } from '../src/libraries/minijoomla/core/contracts.js';
 import { createSchemaMemoryTransport } from './schema-migration.test.js';
 
@@ -43,9 +43,9 @@ const FIXTURES = {
     added: 'Ordering Folder ParamsJson ManifestJson', clear: 'paramsJson'
   },
   moduleInstances: {
-    input: { title: 'Módulo local', extensionKey: 'articles-latest', position: 'sidebar', ordering: 0, settingsJson: '{"limit":3}', enabled: true, scopeKind: 'All', scopeRoute: '', scopeCategoryAlias: '', showTitle: false, publishUp: '2026-01-01T00:00:00.000Z', publishDown: '2027-01-01T00:00:00.000Z', trashed: true, assignment: 'only', assignmentJson: '["route:home"]', note: 'Nota local' },
-    names: 'Title ExtensionKey Position Ordering SettingsJson Enabled ScopeKind ScopeRoute ScopeCategoryAlias ShowTitle PublishUp PublishDown Trashed Assignment AssignmentJson Note',
-    added: 'ShowTitle PublishUp PublishDown Trashed Assignment AssignmentJson Note', clear: 'publishDown'
+    input: { title: 'Módulo local', extensionKey: 'articles-latest', position: 'sidebar', ordering: 0, settingsJson: '{"limit":3}', enabled: true, scopeKind: 'All', scopeRoute: '', scopeCategoryAlias: '', showTitle: false, publishUp: '2026-01-01T00:00:00.000Z', publishDown: '2027-01-01T00:00:00.000Z', trashed: true, assignment: 'only', assignmentJson: '["route:home"]', note: 'Nota local', moduleLayout: 'compacto' },
+    names: 'Title ExtensionKey Position Ordering SettingsJson Enabled ScopeKind ScopeRoute ScopeCategoryAlias ShowTitle PublishUp PublishDown Trashed Assignment AssignmentJson Note ModuleLayout',
+    added: 'ShowTitle PublishUp PublishDown Trashed Assignment AssignmentJson Note ModuleLayout', clear: 'publishDown'
   },
   siteConfig: {
     input: { title: 'MiniJoomlaSiteConfig', siteName: 'Site local', templateKey: 'cassiopeia', siteDescription: 'Descrição local', language: 'pt-BR', timezone: 'America/Sao_Paulo', basePath: '', pageSize: 7, customHtmlTitle: 'Aviso', customHtmlBody: '<p>Local</p>', offline: true, offlineMessage: 'Indisponível', metaDescription: 'Descrição', metaKeywords: 'local', robots: 'noindex, nofollow', sitenamePagetitles: 'after', homeView: 'featured', homeCategory: 'categoria-local', templateStylesJson: '[{"id":"local-style","template":"local-template","title":"Local","home":true,"params":{}}]', componentParamsJson: '{"com_content":{"show_author":false}}' },
@@ -89,7 +89,15 @@ function buildFixture({ legacy = false } = {}) {
   };
   const lists = Object.fromEntries(Object.keys(FIXTURES).map((domain) => [domain, { listPath: `lists/getbytitle('${MINIJOOMLA_SCHEMAS[domain].displayName}')` }]));
   const app = createMiniJoomlaSharePointApp({ webUrl: WEB_URL, transportFactory: () => transport, lists, now: NOW });
-  return { app, admin: createAdminService(app.repositories), transports };
+  /*
+   * R-01 aditivo: a prova explícita `moduleLayoutColumn: true` reproduz a
+   * montagem que leu a coluna ModuleLayout (contrato fail-closed dos
+   * repositórios); o inventário atual tem a coluna, então o round-trip do
+   * admin precisa do repositório PROVADO. O repository cru do app (sem a
+   * prova) continua exercitando o default fail-closed nas validações.
+   */
+  const provenRepositories = createMiniJoomlaSPMiddleRepositories(app.dataSources, { moduleLayoutColumn: true });
+  return { app, provenRepositories, admin: createAdminService({ ...app.repositories, moduleInstances: provenRepositories.moduleInstances }), transports };
 }
 
 async function runEntityCrudContracts() {
@@ -178,10 +186,12 @@ async function runEntityCrudContracts() {
 }
 
 async function runLegacyInventoryContracts() {
-  const { app, transports } = buildFixture({ legacy: true });
+  const { app, provenRepositories, transports } = buildFixture({ legacy: true });
   for (const [domain, fixture] of Object.entries(FIXTURES)) {
     const transport = transports.get(domain);
-    const repository = app.repositories[domain];
+    // R-01 aditivo: moduleInstances grava moduleLayout SOMENTE com a prova
+    // explícita (fail-closed); os demais domínios seguem o repository cru.
+    const repository = domain === 'moduleInstances' ? provenRepositories.moduleInstances : app.repositories[domain];
     const added = new Set(fixture.added.split(' ').filter(Boolean));
     const legacyInput = Object.fromEntries(pairs(fixture).filter(({ name }) => !added.has(name)).map(({ field, value }) => [field, value]));
     const legacy = await repository.create(legacyInput);

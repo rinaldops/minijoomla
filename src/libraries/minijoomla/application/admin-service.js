@@ -33,6 +33,7 @@ import { normalizeParamDefinitions, normalizeParamValues, parseJsonObject } from
 import { createExtensionAdministration, runBatch, optionalPluginGroup, MODULE_POSITIONS } from './admin-extensions-service.js';
 import { readTemplateMetadata, packTemplateMetadata } from './template-metadata.js';
 import { readHomeShowComponent, mergeHomeShowComponent } from './home-settings.js';
+import { normalizeLayoutName } from './template-layouts.js';
 import {
   LAYOUT_ROW_KEY, layoutRowColumns, layoutRowColumnsFromJson, layoutRowSettingsProblems
 } from '../modules/layout-row.js';
@@ -337,6 +338,24 @@ function positionData(input, field) {
   return descriptor?.value;
 }
 
+/*
+ * R-01 (PLANO-R-01 §2.1): `layoutCatalog` é o catálogo declarativo de layouts
+ * `{ target, name, label }` vindos do manifesto (JSON/XML/descoberta). Dados
+ * puros — o painel nunca executa o entrypoint para montá-lo. `undefined`
+ * preserva o catálogo já presente no envelope (`existingStyles`); `[]` remove
+ * a chave do envelope (estado legado); lista substitui. A validação de forma/limites/duplicatas/64 KiB
+ * acontece dentro do packTemplateMetadata (template-metadata.js). Caminhos de
+ * update parcial sem `layoutCatalog` permanecem idênticos aos de antes.
+ * `layoutCatalog` também é aceito com o alias `layouts` (mesma forma do campo
+ * do manifesto), mas o nome canônico na fronteira do serviço é `layoutCatalog`.
+ */
+function layoutCatalogInput(input) {
+  const catalog = ownDataValue(input, 'layoutCatalog');
+  const alias = ownDataValue(input, 'layouts');
+  if (catalog !== undefined && alias !== undefined) throw new ValidationError('Use layoutCatalog ou layouts, nunca os dois.');
+  return catalog !== undefined ? catalog : alias;
+}
+
 function normalizeTemplateInput(input = {}, { partial, existingStyles }) {
   const result = {};
   if (!partial || input.title !== undefined) result.title = requireText(input.title, 'title');
@@ -346,18 +365,21 @@ function normalizeTemplateInput(input = {}, { partial, existingStyles }) {
   const styles = ownDataValue(input, 'styles');
   const paramDefinitions = ownDataValue(input, 'paramDefinitions');
   const paramDefinitionsJson = ownDataValue(input, 'paramDefinitionsJson');
+  const layoutCatalog = layoutCatalogInput(input);
   const declarations = paramDefinitions !== undefined ? paramDefinitions : paramDefinitionsJson;
-  if (paramDefinitions !== undefined || paramDefinitionsJson !== undefined) {
+  if (paramDefinitions !== undefined || paramDefinitionsJson !== undefined || layoutCatalog !== undefined) {
     const list = typeof declarations === 'string' ? parseStrictJson(declarations, 'paramDefinitions') : declarations;
-    if (!Array.isArray(list)) throw new ValidationError('paramDefinitions deve ser uma lista JSON.');
-    result.styles = packTemplateMetadata(styles, normalizeParamDefinitions(list), existingStyles ?? styles);
+    if (declarations !== undefined && !Array.isArray(list)) throw new ValidationError('paramDefinitions deve ser uma lista JSON.');
+    result.styles = packTemplateMetadata(styles, declarations === undefined ? undefined : normalizeParamDefinitions(list), existingStyles ?? styles, layoutCatalog);
   } else if (styles !== undefined) {
     const supplied = readTemplateMetadata({ styles });
     const existing = existingStyles === undefined ? supplied : readTemplateMetadata({ styles: existingStyles });
-    if (supplied.metadataPresent && existingStyles === undefined && typeof styles === 'string') result.styles = styles;
+    if (supplied.metadataPresent && existingStyles === undefined && typeof styles === 'string' && layoutCatalog === undefined) result.styles = styles;
     else result.styles = supplied.metadataPresent || existing.metadataPresent
-      ? packTemplateMetadata(styles, supplied.metadataPresent ? supplied.definitions : existing.definitions, existingStyles ?? styles)
-      : templateStyles(styles);
+      ? packTemplateMetadata(styles, supplied.metadataPresent ? supplied.definitions : existing.definitions, existingStyles ?? styles, layoutCatalog)
+      : // CSS puro legado sem envelope: o catálogo exige envelope — recusa em
+        // vez de descartar silenciosamente (mesma regra da revisão).
+        (layoutCatalog === undefined ? templateStyles(styles) : (() => { throw new ValidationError('Catálogo de layouts requer envelope de metadados; registre o template com paramDefinitions antes de declarar layouts.'); })());
   }
   const positions = positionData(input, 'positions');
   const positionsJson = positionData(input, 'positionsJson');
@@ -425,6 +447,30 @@ function normalizeModuleInstanceInput(input = {}, { partial }) {
   if (input.assignmentTokens !== undefined) result.assignmentJson = JSON.stringify(normalizeAssignmentTokens(input.assignmentTokens));
   else if (input.assignmentJson !== undefined) result.assignmentJson = JSON.stringify(normalizeAssignmentTokens(input.assignmentJson));
   if (input.note !== undefined) result.note = optionalText(input.note).slice(0, 255);
+  /*
+   * R-01 aditivo (PLANO-R-01 "Aditivo — armazenamento seguro do layout de
+   * módulo", aprovado em 11/12/2026): a escolha de layout por instância vive
+   * na COLUNA INDEPENDENTE `ModuleLayout` (mapeada para row.moduleLayout),
+   * NUNCA em settingsJson — um parâmetro `moduleLayout` dentro das
+   * Configurações pertence à extensão e permanece íntegro (ver
+   * requireModuleConfiguration: só `settings` são validadas contra as
+   * definições; esta coluna não entra lá). `undefined` preserva o valor
+   * gravado (órfão incluso, para template trocado/catálogo removido);
+   * `''` remove a escolha (volta ao padrão); valor novo exige nome canônico
+   * `^[a-z][a-z0-9-]{0,39}$` — a EXISTÊNCIA no catálogo do alvo é garantida
+   * pelo seletor do painel (que só oferece catálogo + órfão atual); o
+   * serviço valida apenas a FORMA (gravação estrita, leitura tolerante).
+   * A coluna inexistente na lista não chega aqui: o painel só envia o
+   * campo após evidência de capacidade (fail-closed, ver com_modules), e
+   * composições legadas continuam gravando os demais campos normalmente.
+   */
+  const moduleLayout = ownDataValue(input, 'moduleLayout');
+  if (moduleLayout !== undefined) {
+    if (moduleLayout === null) throw new ValidationError('moduleLayout deve ser um nome de layout ou vazio, nunca null.');
+    if (typeof moduleLayout !== 'string') throw new ValidationError('moduleLayout deve ser um texto com o nome do layout.');
+    if (moduleLayout !== '' && normalizeLayoutName(moduleLayout) !== moduleLayout.trim()) throw new ValidationError('Layout da instância inválido.');
+    result.moduleLayout = moduleLayout.trim();
+  }
   return result;
 }
 
@@ -704,9 +750,31 @@ async function snapshots(crud, rows) {
   return result;
 }
 
-export function createAdminService(repositories, { pluginManager, initialSiteConfig } = {}) {
+export function createAdminService(repositories, { pluginManager, initialSiteConfig, moduleLayoutColumn } = {}) {
   if (pluginManager && (typeof pluginManager.beforeSave !== 'function' || typeof pluginManager.afterSave !== 'function')) {
     throw new TypeError('pluginManager deve expor beforeSave e afterSave.');
+  }
+  /*
+   * R-01 aditivo (PLANO-R-01 "Aditivo — armazenamento seguro do layout de
+   * módulo"): `moduleLayoutColumn === true` é a PROVA EXPLÍCITA de readback
+   * compatível da coluna ModuleLayout (nome interno, tipo texto, não
+   * obrigatória), confirmada pela MONTAGEM após inspeção/readback — nunca
+   * deduzida de leituras de linhas (presença da propriedade não prova tipo/
+   * Required). Contrato da frente schema/provisionamento para a composição;
+   * sem a prova, o seletor do painel permanece desabilitado e nenhum envio
+   * de formulário transporta o campo (fail-closed), sem afetar outros dados
+   * — `moduleInstances.layoutColumn` apenas EXPÕE a prova ao painel.
+   *
+   * Simetria com `createMiniJoomlaSPMiddleRepositories` (mesma frente
+   * schema): a opção é exatamente um BOOLEAN — `true` apresenta a prova;
+   * `false` e a omissão são o MESMO estado fail-closed (a composição pode
+   * encadear `moduleLayoutColumn: probe.reason === 'compatible'` sem erro,
+   * desabilitando o seletor quando a coluna não é comprovada). Valores
+   * não-booleanos continuam recusados: a prova nunca é "meio verdadeira".
+   */
+  const layoutColumnProven = moduleLayoutColumn === true;
+  if (moduleLayoutColumn !== undefined && typeof moduleLayoutColumn !== 'boolean') {
+    throw new ValidationError('moduleLayoutColumn deve ser um boolean: true apresenta a prova explícita de readback compatível; false/omissão é o estado fail-closed.');
   }
   // Pure host metadata: never a row, never an ETag, never a write on mount.
   const initialDefaults = initialSiteConfig === undefined ? undefined : Object.freeze(initialSiteFields(normalizeSiteConfigInput(
@@ -1393,6 +1461,8 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
   };
   const moduleInstances = {
     ...moduleCrud,
+    /** R-01 aditivo: prova explícita de readback compatível da coluna ModuleLayout (fail-closed no painel). */
+    ...(layoutColumnProven ? { layoutColumn: true } : {}),
     async create(input) {
       const snapshot = await requireModuleConfiguration(input);
       const normalized = normalizeModuleInstanceInput({ enabled: true, ordering: 0, scopeKind: 'All', ...input }, { partial: false });

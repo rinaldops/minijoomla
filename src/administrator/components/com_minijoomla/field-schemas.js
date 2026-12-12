@@ -188,6 +188,11 @@ export const MENU_FIELDS = [
   { name: 'articleOrder', label: 'Ordem dos artigos', type: 'select', emptyOptionLabel: 'Padrão do site (Opções dos componentes)' },
   { name: 'articleList', label: 'Lista de artigos', type: 'select', emptyOptionLabel: 'Nenhum (padrão)' },
   { name: 'filterField', label: 'Campo de filtro', type: 'select', emptyOptionLabel: 'Ocultar (padrão)' },
+  // R-01 (PLANO-R-01 §2.3): seletor Layout por item de menu. As opções vêm do
+  // catálogo declarativo do template ativo (`relationOptions.viewLayout`,
+  // montado em app.js com menuLayoutOptions), filtradas pelo alvo do tipo
+  // escolhido; tipos sem view (url/custom) escondem o campo (bind em app.js).
+  { name: 'viewLayout', label: 'Layout', type: 'select' },
   { name: 'targetArticle', label: 'Artigo', type: 'select', relation: 'articles', valueField: 'alias', labelField: 'title', emptyOptionLabel: '— selecione —' },
   { name: 'targetTag', label: 'Tag', type: 'select', relation: 'tags', valueField: 'name', labelField: 'name', emptyOptionLabel: '— selecione —' },
   { name: 'targetUrl', label: 'URL externa (http:// ou https://)', type: 'text' },

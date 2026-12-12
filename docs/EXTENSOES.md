@@ -3,7 +3,8 @@
 > Guia temático de administração, módulos/plugins, XML, migração e adoção.
 > Direitos/avisos: [Proveniência](PROVENIENCIA.md) e
 > [avisos legais](THIRD-PARTY-NOTICES.md). Metadados/posições/parâmetros
-> ficam em [Templates](TEMPLATES.md).
+> ficam em [Templates](TEMPLATES.md); layouts de template em
+> [Manual de layouts](MANUAL-LAYOUTS.md).
 
 ## Visao geral e status atual
 
@@ -197,6 +198,28 @@ nunca sao candidatos de descoberta (`camap` foi removido do nucleo em 11/11/2026
 O instalador de template e **register-only** (sem upgrade/rollback — gate futuro,
 nao lacuna silenciosa), usando o mesmo `admin.templates.create()` do fluxo de
 descoberta JSON existente.
+
+**Catálogo de layouts no manifesto (R-01 — comportamento confirmado, sem
+afirmar implementação completa):** manifestos JSON e `templateDetails.xml`
+podem declarar `layouts` como lista de dados `{ target, name, label }`
+(mesmos nomes/alvos/limites de [MANUAL-LAYOUTS.md](MANUAL-LAYOUTS.md) —
+`^[a-z][a-z0-9-]{0,39}$`, rótulo 1–100, 50 alvos/50 por alvo, sem duplicatas;
+`module:menu`/`module:breadcrumbs` só `default`; `module:layout-row`
+recusado). A leitura é **dado puro**: descoberta/descoberta por pasta/instalação
+e revisão gravam o catálogo no envelope `Styles` **sem executar o entrypoint**
+e sem truncar (64 KiB do envelope inteiro são recusados quando excedidos).
+Entrada inválida na declaração é recusada no registro/revisão — a tolerância
+fica apenas no consumo de runtime (aviso genérico e desenho original), nunca
+na gravação. Pacote sem `layouts` é o caso legado normal (catálogo `[]`).
+Parâmetro de módulo chamado `moduleLayout` é **parâmetro livre da extensão**
+(aditivo R-01 aprovado em 11/12/2026): a escolha de layout por instância vive na
+**coluna dedicada `ModuleLayout`** da lista `MiniJoomlaModuleInstances`
+(mapeada em `row.moduleLayout`), nunca em `settingsJson` — pacotes que declaram
+esse parâmetro instalam/atualizam/revertem normalmente (a recusa de colisão da
+proposta original foi **removida**); valores legados de `moduleLayout` dentro
+de `settingsJson` pertencem à extensão, chegam integrais ao desenho e não são
+lidos, exibidos, interpretados nem removidos pelo núcleo. Nenhum valor
+existente é destruído e não há migração automática.
 
 ## Migracao assistida (executor)
 

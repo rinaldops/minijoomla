@@ -17,7 +17,7 @@ function attributes(source) {
 
 const unescape = (value) => String(value).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
-function extensionDocument() {
+export function extensionDocument() {
   let html = '';
   let elements = [];
   const make = (tag, attrs, inner = '') => {

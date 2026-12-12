@@ -43,9 +43,9 @@ import { assertJoomlaPackageAssets } from '../application/joomla-package-assets.
  * imagem na origem (ver src/administrator/components/com_minijoomla/editor.js), nunca insere um
  * `data:` URI inline.
  */
-export function createMiniJoomlaAdminApp({ extensionsFileClientFactory, mediaFileClientFactory, templateRevisionFileClientFactory, extensionMigrationJournalFactory, pluginManager, importModule, sampleDataPackageLoader, sampleDataJournalStore,
+export function createMiniJoomlaAdminApp({ extensionsFileClientFactory, mediaFileClientFactory, templateRevisionFileClientFactory, extensionMigrationJournalFactory, pluginManager, importModule, sampleDataPackageLoader, sampleDataJournalStore, moduleLayoutColumn,
   joomlaDiscoveryRoots = [], joomlaFileClientFactory, assertAtomicExtensionKey, approvedPackageAssets, ...appOptions } = {}) {
-  const app = createMiniJoomlaSharePointApp(appOptions);
+  const app = createMiniJoomlaSharePointApp({ ...appOptions, ...(moduleLayoutColumn !== undefined ? { moduleLayoutColumn } : {}) });
   // An explicitly injected manager (including null to opt out) has precedence;
   // never load persisted plugins into a caller-owned/public manager. Deliberate
   // omission of lists.extensions keeps legacy partial compositions plugin-free;
@@ -53,7 +53,20 @@ export function createMiniJoomlaAdminApp({ extensionsFileClientFactory, mediaFil
   let admin;
   const adminPlugins = pluginManager === undefined && app.repositories.extensions
     ? createAdminPluginsRuntime({ importModule, getPlugins: () => admin.extensions.list() }) : null;
-  admin = createAdminService(app.repositories, { pluginManager: adminPlugins ?? pluginManager, initialSiteConfig: appOptions.config });
+  admin = createAdminService(app.repositories, {
+    pluginManager: adminPlugins ?? pluginManager,
+    initialSiteConfig: appOptions.config,
+    /*
+     * R-01 aditivo: `moduleLayoutColumn` é a PROVA EXPLÍCITA de readback
+     * compatível da coluna ModuleLayout (a montagem confirmou nome interno/
+     * tipo texto/não obrigatoriedade após inspeção — frente schema/
+     * provisionamento). Omitido por padrão: fail-closed no painel. Nunca é
+     * deduzido aqui; a composição que provisionou RELEU e confirma antes
+     * de ativar o seletor (seletor/gravação exigem a prova, qualquer que
+     * seja o estado da linha).
+     */
+    ...(moduleLayoutColumn !== undefined ? { moduleLayoutColumn } : {})
+  });
   const fileClient = typeof extensionsFileClientFactory === 'function' ? extensionsFileClientFactory({ webUrl: appOptions.webUrl }) : null;
   const legacy = fileClient ? createExtensionDiscoveryService(fileClient) : null;
   if (!Array.isArray(joomlaDiscoveryRoots)) throw new TypeError('joomlaDiscoveryRoots deve ser uma lista.');

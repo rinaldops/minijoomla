@@ -6,24 +6,49 @@
  * tipo/alvo e `parseMenuPath` é o seu inverso; caminhos já persistidos que não
  * correspondem a nenhum tipo continuam como "custom" e são preservados byte a
  * byte.
+ *
+ * R-01 (PLANO-R-01 §2.3): a escolha de layout de view do item de menu persiste
+ * no `path` canônico como `viewLayout=<nome>` — chave distinta do legado
+ * `layout=list`. Nome válido: ^[a-z][a-z0-9-]{0,39}$; vazio/ausente é omitido.
+ * Tipos com view: home, article, category, tag, tags, search, archive. Em
+ * home/tags/search/archive e article/tag é a única query aceita
+ * (`?viewLayout=<nome>`, ex.: `/search?viewLayout=grade`); em category fica
+ * sempre POR ÚLTIMO na ordem canônica (orderBy, articleList, filterField,
+ * viewLayout). Links externos (url) e caminhos customizados nunca recebem
+ * viewLayout, e o legado `layout=list` permanece inalterado (sem viewLayout).
+ * `parseMenuPath` só reconhece a forma exata que `buildMenuPath` geraria
+ * (round-trip estrito): query duplicada, fora da ordem canônica, com nome
+ * inválido ou com chaves extras continua `{ type: 'custom' }`, preservada byte
+ * a byte.
  */
 
 /** Ordem por item de menu, derivada das opções reais de `com_content` (orderBy); a rotulagem do painel fica em articleOrderOptions. */
 export const ARTICLE_ORDER_KEYS = Object.freeze(['publishUp-desc', 'publishUp-asc', 'title-asc']);
 
+// R-01: nome de layout de view do template, mesma regra do catálogo (PLANO-R-01 §2.1): ^[a-z][a-z0-9-]{0,39}$.
+const VIEW_LAYOUT_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+
+/** Nome `viewLayout` válido ([a-z][a-z0-9-]{0,39}) ou '' quando ausente/vazio/inválido. */
+export function normalizeViewLayoutName(value) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return VIEW_LAYOUT_NAME.test(name) ? name : '';
+}
+
 const SIMPLE = { home: '/', tags: '/tags', search: '/search', archive: '/archive' };
 const segment = (value) => encodeURIComponent(String(value ?? '').trim());
 
-/** Gera o caminho a partir de { type, category, article, tag, url, articleOrder, articleList, filterField }; null quando falta o alvo. */
-export function buildMenuPath({ type, category, article, tag, url, articleOrder, articleList, filterField } = {}) {
-  if (Object.hasOwn(SIMPLE, type)) return SIMPLE[type];
+/** Gera o caminho a partir de { type, category, article, tag, url, articleOrder, articleList, filterField, viewLayout }; null quando falta o alvo. */
+export function buildMenuPath({ type, category, article, tag, url, articleOrder, articleList, filterField, viewLayout } = {}) {
+  const layoutName = normalizeViewLayoutName(viewLayout);
+  const suffix = layoutName ? `viewLayout=${layoutName}` : '';
+  if (Object.hasOwn(SIMPLE, type)) return suffix ? `${SIMPLE[type]}?${suffix}` : SIMPLE[type];
   if (type === 'category' && category) {
-    // Sem layout; parâmetros sempre nessa ordem: orderBy, articleList, filterField (0.17.39).
-    const extras = [ARTICLE_ORDER_KEYS.includes(articleOrder) ? `orderBy=${articleOrder}` : '', (articleList === 'blog' || articleList === 'table') ? `articleList=${articleList}` : '', filterField === 'show' ? 'filterField=show' : ''].filter(Boolean);
+    // Sem layout; parâmetros sempre nessa ordem: orderBy, articleList, filterField, viewLayout (R-01).
+    const extras = [ARTICLE_ORDER_KEYS.includes(articleOrder) ? `orderBy=${articleOrder}` : '', (articleList === 'blog' || articleList === 'table') ? `articleList=${articleList}` : '', filterField === 'show' ? 'filterField=show' : '', suffix].filter(Boolean);
     return `/category/${segment(category)}${extras.length ? `?${extras.join('&')}` : ''}`;
   }
-  if (type === 'article' && article) return `/article/${segment(article)}`;
-  if (type === 'tag' && tag) return `/tag/${segment(tag)}`;
+  if (type === 'article' && article) return `/article/${segment(article)}${suffix ? `?${suffix}` : ''}`;
+  if (type === 'tag' && tag) return `/tag/${segment(tag)}${suffix ? `?${suffix}` : ''}`;
   if (type === 'url' && /^https?:\/\/[^\s]+$/i.test(String(url ?? '').trim())) return String(url).trim();
   return null;
 }
@@ -47,11 +72,21 @@ function parseLegacyCategoryList(text, alias) {
   };
 }
 
-/** Inverso de buildMenuPath: { type, category, article, tag, url, articleOrder, articleList, filterField }; type 'custom' quando não reconhecido. */
+/** Inverso de buildMenuPath: { type, category, article, tag, url, articleOrder, articleList, filterField, viewLayout }; type 'custom' quando não reconhecido. */
 export function parseMenuPath(path) {
   const text = String(path ?? '');
-  const simple = Object.entries(SIMPLE).find(([, value]) => value === text);
-  if (simple) return { type: simple[0] };
+  // R-01: `viewLayout=<nome>` aceito como query canônica por tipo com view (home, article,
+  // category, tag, tags, search, archive); qualquer outra query nesses tipos continua custom.
+  const canonicalLayoutQuery = /^viewLayout=([a-z][a-z0-9-]{0,39})$/;
+  const separator = text.indexOf('?');
+  const base = separator < 0 ? text : text.slice(0, separator);
+  const query = separator < 0 ? '' : text.slice(separator + 1);
+  const simple = Object.entries(SIMPLE).find(([, value]) => value === base);
+  if (simple) {
+    if (separator < 0) return { type: simple[0] };
+    const layout = canonicalLayoutQuery.exec(query);
+    return layout ? { type: simple[0], viewLayout: layout[1] } : { type: 'custom' };
+  }
   const decode = (value) => { try { return decodeURIComponent(value); } catch { return null; } };
   let match = text.match(/^\/category\/([^/?#]+)(\?.*)?$/);
   if (match && decode(match[1]) !== null) {
@@ -59,17 +94,19 @@ export function parseMenuPath(path) {
     if (!match[2]) return { type: 'category', category: alias };
     // forma canônica nova: só quando o caminho é exatamente o que buildMenuPath geraria; o resto segue adiante.
     if (new URLSearchParams(match[2].replace(/^\?/, '')).get('layout') !== 'list') {
-      const query = new URLSearchParams(match[2].replace(/^\?/, ''));
-      const keys = [...query.keys()];
+      const query2 = new URLSearchParams(match[2].replace(/^\?/, ''));
+      const keys = [...query2.keys()];
       const unique = keys.every((key, index) => keys.indexOf(key) === index);
-      if (unique && keys.every((key) => ['orderBy', 'articleList', 'filterField'].includes(key))) {
-        const order = query.get('orderBy');
-        const articleList = query.get('articleList');
-        const filter = query.get('filterField');
-        if ((order === null || ARTICLE_ORDER_KEYS.includes(order)) && (articleList === null || articleList === 'blog' || articleList === 'table') && (filter === null || filter === 'show')) {
+      if (unique && keys.every((key) => ['orderBy', 'articleList', 'filterField', 'viewLayout'].includes(key))) {
+        const order = query2.get('orderBy');
+        const articleList = query2.get('articleList');
+        const filter = query2.get('filterField');
+        const layoutName = normalizeViewLayoutName(query2.get('viewLayout'));
+        if ((order === null || ARTICLE_ORDER_KEYS.includes(order)) && (articleList === null || articleList === 'blog' || articleList === 'table') && (filter === null || filter === 'show') && (query2.get('viewLayout') === null || layoutName)) {
           const parsed = { type: 'category', category: alias, ...(order ? { articleOrder: order } : {}) };
           if (articleList) parsed.articleList = articleList;
           if (filter) parsed.filterField = filter;
+          if (layoutName) parsed.viewLayout = layoutName;
           if (buildMenuPath({ ...parsed }) === text) return parsed;
         }
       }
@@ -78,10 +115,18 @@ export function parseMenuPath(path) {
     if (legacy) return legacy;
     return { type: 'custom' };
   }
-  match = text.match(/^\/article\/([^/?#]+)$/);
-  if (match && decode(match[1]) !== null) return { type: 'article', article: decode(match[1]) };
-  match = text.match(/^\/tag\/([^/?#]+)$/);
-  if (match && decode(match[1]) !== null) return { type: 'tag', tag: decode(match[1]) };
+  match = text.match(/^\/article\/([^/?#]+)(?:\?(viewLayout=[a-z][a-z0-9-]{0,39}))?$/);
+  if (match && decode(match[1]) !== null) {
+    const parsed = { type: 'article', article: decode(match[1]) };
+    if (match[2]) parsed.viewLayout = match[2].slice('viewLayout='.length);
+    return parsed;
+  }
+  match = text.match(/^\/tag\/([^/?#]+)(?:\?(viewLayout=[a-z][a-z0-9-]{0,39}))?$/);
+  if (match && decode(match[1]) !== null) {
+    const parsed = { type: 'tag', tag: decode(match[1]) };
+    if (match[2]) parsed.viewLayout = match[2].slice('viewLayout='.length);
+    return parsed;
+  }
   if (/^https?:\/\/[^\s]+$/i.test(text)) return { type: 'url', url: text };
   return { type: 'custom' };
 }

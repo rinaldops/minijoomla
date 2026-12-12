@@ -1,7 +1,7 @@
 # Roadmap: o que falta do Joomla no MiniJoomla
 
-Situação: **proposta**, com o escopo decidido pelo usuário em 11/12/2026. A ordem de execução e cada item ainda
-passam por plano próprio e aprovação antes de virar código.
+Situação: **proposta**, com o escopo decidido pelo usuário em 11/12/2026. Cada item exige plano próprio e aprovação
+antes de virar código. Itens independentes devem avançar em paralelo sempre que isso não interferir em outras frentes.
 
 ## 1. Base da comparação
 
@@ -347,8 +347,12 @@ próprio servidor. No SharePoint, o site precisa registrar.
 | 5. Busca e navegação | R-13, R-14 | A prova da Busca do SharePoint define o tamanho de R-13 |
 | 6. Complementos | R-08, R-11, R-15, R-16, R-17, R-18, R-19, R-20 | Valor menor ou dependência de ondas anteriores; podem entrar antes por pedido |
 
-Cada onda pode ser reordenada pelo usuário. A ordem acima segue "o mais simples primeiro" e o reaproveitamento
-entre itens.
+As ondas indicam agrupamento e precedência sugerida, não uma fila obrigatória. **Paralelize tudo o que for possível**,
+inclusive planejamento, desenvolvimento e revisão de itens distintos, desde que as dependências sejam respeitadas e
+uma frente não interfira na outra. Um item não precisa esperar o fechamento de outro item independente. Separe
+worktrees e responsabilidades quando necessário; integre alterações compartilhadas de forma coordenada. Serialize
+operações que disputem o mesmo estado, como publicação e aceite no site, e nunca execute duas suítes completas ao
+mesmo tempo. Cada item continua sujeito ao seu plano aprovado e aos seus testes, revisão, aceite e rollback.
 
 ## 6. Manutenção deste documento
 

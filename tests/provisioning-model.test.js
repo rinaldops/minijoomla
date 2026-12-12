@@ -20,6 +20,8 @@ const definitionOf = (value) => typeof value === 'string' ? { internalName: valu
 
 // Expectativas independentes dos schemas: mudança de domínio, versão, campos
 // obrigatórios ou índices exige um contrato explícito, não um novo baseline.
+// R-01 aditivo (11/12/2026): moduleInstances v3 recebe `ModuleLayout`
+// (texto opcional, sem índice nem valor padrão) — frente schema/provisionamento.
 const CONTRACT = {
   articles: { name: 'MiniJoomlaArticles', version: 1, count: 20, required: ['Title', 'Alias'], indexes: ['Alias'], defaults: { State: 'Published', Featured: false } },
   categories: { name: 'MiniJoomlaCategories', version: 2, count: 5, required: ['Title', 'Alias'], indexes: ['Alias'], defaults: { State: 'Published' } },
@@ -27,7 +29,7 @@ const CONTRACT = {
   menu: { name: 'MiniJoomlaMenu', version: 1, count: 5, required: ['Title', 'Path'], indexes: [], defaults: { Published: 'Published' } },
   extensions: { name: 'MiniJoomlaExtensions', version: 2, count: 10, required: ['Title', 'Key', 'Type', 'EntryPointUrl'], indexes: ['Key'], defaults: { Enabled: true, Ordering: 0 } },
   templates: { name: 'MiniJoomlaTemplates', version: 1, count: 9, required: ['Title', 'Key', 'Version', 'EntryPointUrl'], indexes: ['Key'], defaults: { Enabled: true } },
-  moduleInstances: { name: 'MiniJoomlaModuleInstances', version: 2, count: 16, required: ['Title', 'ExtensionKey', 'Position'], indexes: [], defaults: { Position: 'sidebar', Ordering: 0, Enabled: true, ScopeKind: 'All', ShowTitle: true, Trashed: false, Assignment: 'all' } },
+  moduleInstances: { name: 'MiniJoomlaModuleInstances', version: 3, count: 17, required: ['Title', 'ExtensionKey', 'Position'], indexes: [], defaults: { Position: 'sidebar', Ordering: 0, Enabled: true, ScopeKind: 'All', ShowTitle: true, Trashed: false, Assignment: 'all' } },
   siteConfig: { name: 'MiniJoomlaSiteConfig', version: 2, count: 20, required: ['Title'], indexes: [], defaults: { Title: 'MiniJoomlaSiteConfig', Offline: false, SitenamePagetitles: 'none', HomeView: 'category' } }
 };
 
@@ -102,6 +104,12 @@ function assertCurrentModel() {
   assert.equal(MINIJOOMLA_SCHEMAS.articles.fields.some((field) => field.internalName === 'Author'), false);
   // Corrigir o nome para o armazenamento já utilizado não introduz coluna de
   // domínio nem migra dados: articles permanece v1; categorias/tags são v2.
+  // R-01 aditivo: moduleInstances v3 ganha a coluna ModuleLayout (texto
+  // opcional, sem índice nem valor padrão, mapeada em moduleLayout) sem
+  // migrar nenhum registro existente.
+  const layoutColumn = MINIJOOMLA_SCHEMAS.moduleInstances.fields.find((field) => field.internalName === 'ModuleLayout');
+  assert.deepEqual(layoutColumn, { internalName: 'ModuleLayout', displayName: 'ModuleLayout', type: 'Text' });
+  assert.equal(MINIJOOMLA_FIELD_MAPPINGS.moduleInstances.moduleLayout, 'ModuleLayout');
   console.log('ok - provisioning model: oito listas current, versões, tipos, defaults, choices, required, índices e todos os mappings declarados');
 }
 
