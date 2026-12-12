@@ -1,10 +1,11 @@
 # Alinhamento entre as equipes do MiniJoomla
 
-Documento de coordenação entre a **frente de padronização de módulos** (coordenador Claude) e a **frente do roadmap**
-(coordenador ChatGPT: R-01, R-03, R-06 e seguintes). Atualizado em 12/12/2026. Os dois coordenadores mantêm este
+Documento de coordenação entre o **Time-Claude** (padronização de módulos; coordenador Claude) e o **Time GPT**
+(roadmap: R-01, R-03, R-06 e seguintes; coordenador ChatGPT). Nomes definidos pelo usuário em 12/12/2026.
+Atualizado em 12/12/2026. Os dois coordenadores mantêm este
 arquivo; quem muda uma regra registra aqui a data e o motivo.
 
-## 1. O que a padronização entregou (primeira fase, no ar em 12/12/2026)
+## 1. O que o Time-Claude entregou (padronização) (primeira fase, no ar em 12/12/2026)
 
 | Peça | Versão | Commit | Conteúdo |
 | --- | --- | --- | --- |
@@ -64,7 +65,7 @@ arquivo; quem muda uma regra registra aqui a data e o motivo.
    - prefixos de título: **"Padronizacao …"** e **"R-xx …"**;
    - quem receber relatório da outra frente repassa ao dono.
 7. **Worktrees:**
-   - a `MINIJOOMLA-worktree01` é da frente do roadmap;
+   - a `MINIJOOMLA-worktree01` é do Time GPT;
    - a padronização usa a `MINIJOOMLA-worktree02`, recriada para a segunda fase;
    - nunca mexer na worktree da outra frente.
 8. **Finais de linha:**
@@ -73,7 +74,7 @@ arquivo; quem muda uma regra registra aqui a data e o motivo.
      `docs/licenses/GPL-2.0.txt`, cujo hash é conferido nos testes);
    - nunca ative `extensions.worktreeConfig` no web-devs, porque ele é submódulo e a configuração quebra a worktree.
 
-## 3. O que a padronização fará daqui por diante (segunda fase)
+## 3. O que o Time-Claude fará daqui por diante (segunda fase)
 
 ### Trilha 1: agora, sem tocar o núcleo
 
@@ -121,6 +122,6 @@ arquivo; quem muda uma regra registra aqui a data e o motivo.
   **acrescentam** linhas, no fim do bloco respectivo, para evitar conflito.
 - **Documentos compartilhados** (`docs/CONTRATOS.md`, `docs/EXTENSOES.md` e `docs/ROADMAP-PARIDADE-JOOMLA.md`): cada
   equipe edita só as próprias seções, novas e ao fim do arquivo ou na seção do próprio item.
-- **Testes de terceiros:** se uma mudança da frente do roadmap quebrar um teste da padronização (`menu-module`,
+- **Testes de terceiros:** se uma mudança do Time GPT quebrar um teste da padronização (`menu-module`,
   `module-button-style`, `padrao-modulos-*`), ou o contrário, o dono do teste é avisado antes de alterar a
   expectativa.
