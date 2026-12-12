@@ -580,6 +580,38 @@ usadas pelo site e pelo painel).
 - **Rollback para a 0.20.1.** A 0.20.1 não conhece `layout-row`. Nela, os módulos das colunas cairiam na `sidebar`.
   Antes de voltar, despublique as linhas e os módulos das colunas, ou mova-os.
 
+## Grupo "Botões" e menu como módulo (0.22.0)
+
+Padrão para todas as equipes: `docs/PADRAO-MODULOS.md`. Plano, decisões do usuário e aceite:
+`docs/PLANO-PADRONIZACAO-MODULOS.md`.
+
+- **Grupo "Botões" na aba Avançado.** Os 11 parâmetros ficam no fim de `MODULE_ADVANCED_PARAMS`, sem `default`:
+  - `moduleButtonBackground`, `moduleButtonText`, `moduleButtonHoverBackground`, `moduleButtonHoverText`,
+    `moduleButtonActiveBackground`, `moduleButtonActiveText` e `moduleButtonBorderColor` (cor);
+  - `moduleButtonRadius` (0 a 40 px) e `moduleButtonFontSize` (10 a 32 px);
+  - `moduleButtonFontWeight` (`normal`/`bold`) e `moduleButtonTextTransform` (`none`/`uppercase`).
+
+  `chromeAndSettings()` tira essas chaves de `settings` do tipo, e `moduleBoxStyle()` as emite no `style` de
+  `div.mj-module-box`, depois das margens e da largura, como `--mj-button-bg`, `--mj-button-color`,
+  `--mj-button-hover-bg`, `--mj-button-hover-color`, `--mj-button-active-bg`, `--mj-button-active-color`,
+  `--mj-button-border-color`, `--mj-button-radius`, `--mj-button-font-size`, `--mj-button-font-weight` (`400`/`700`)
+  e `--mj-button-text-transform`.
+- **Validação.** As cores passam por `isCssColor()` (`declared-params.js`): `#rgb`, `#rrggbb`, ou `rgb()`/`rgba()`
+  com canais de 0 a 255 e alfa de 0 a 1. É a mesma função no salvar do painel e na emissão. Valor inválido gravado
+  por fora é ignorado. Sem nenhuma opção, o HTML é idêntico ao da 0.21.0.
+- **Consumo.** Todo CSS de botão lê `var(--mj-button-…, <valor anterior>)`; módulo nunca declara variável. A regra
+  genérica de botão e as do menu no template CAMAP-V3 (0.20.60) também leem.
+- **Menu como módulo.** `menu` é um tipo nativo selecionável, com os parâmetros do `mod_menu`: nível inicial, nível
+  final e mostrar todos os filhos.
+  - A instância desenha o mesmo HTML do menu embutido em cada escopo (full: `router.link`; header das híbridas e
+    "só cabeçalho": `routeLink`).
+  - Se pelo menos uma instância de `menu` for desenhada na página, o shell não passa o menu embutido ao template.
+    Sem instância, nada muda.
+  - Em produção, a instância "Menu principal" (id 40) fica em `menu-principal`, em todas as páginas.
+  - **Rollback:** desativar essa instância **antes** de voltar o núcleo para a 0.21.0.
+- **Empacotador.** `prepare-xml-module-group.js` aceita `%` no fallback de `var()` só como unidade de número, como em
+  `color-mix(in srgb, x 6%, y)`. `%` solto, `url()`, `@import`, comentários e escapes continuam recusados.
+
 ## Plugins: captura, registro e persistência
 
 - `captureSaveOperation` captura handlers e parâmetros de `beforeSave` e `afterSave` antes da operação; lifecycle é serializado. Guarda síncrona é verificada antes de persistir; valor inválido ou Promise de guarda customizada é recusado. Observer recebe cópias e seu retorno não altera o snapshot; falha de observer/readback não mascara o resultado primário do save.

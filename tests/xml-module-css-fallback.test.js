@@ -26,6 +26,10 @@ export async function runXmlModuleCssFallbackTests() {
   // Rejeicao continua determinica na mesma instancia.
   assert.throws(() => ports.validateCss('.x{--foo:"arbitrary raw"}', 'raw-literal.css'),
     /CSS raw\/url\(\)\/@import refused/, 'declaracao com Raw fora de var e recusada');
+  // 0.22.0: porcentagem numerica no fallback (color-mix do padrao de botoes) e aceita; `%` solto, nao.
+  ports.validateCss('.x .y{background:var(--mj-button-hover-bg,color-mix(in srgb,var(--mj-muted,#5f6b7a) 6%,var(--mj-surface,#ffffff)))}', 'percent-in-fallback.css');
+  assert.throws(() => ports.validateCss('.x{color:var(--x,%)}', 'bare-percent.css'), /CSS raw\/url\(\)\/@import refused/, '% solto no fallback continua recusado');
+  assert.throws(() => ports.validateCss('.x{color:var(--x,a %b)}', 'loose-percent.css'), /CSS raw\/url\(\)\/@import refused/, '% sem numero continua recusado');
   assert.throws(() => ports.validateCss('.x{color:var(--x,var(--y,url(https://example.invalid)))}', 'nested-rejection.css'),
     /CSS raw\/url\(\)\/@import refused/, 'rejeicao em var aninhado continua recusada');
 

@@ -295,7 +295,9 @@ export async function loadXmlGroupParserPorts(deps) {
   // everywhere, including nested fallback values. The open-function stack is
   // local to each validateCss call, so a rejection in one sheet can never leak
   // var-context into the next validation.
-  const forbiddenFallback = /(?:\/\*|@(?:import|namespace)\b|url\s*\(|%|\\"|\\'|\\)/i;
+  // `%` so e aceito como unidade de um numero (ex.: color-mix(in srgb, x 6%, y),
+  // padrao 0.22.0 dos botoes); `%` solto continua recusado.
+  const forbiddenFallback = /(?:\/\*|@(?:import|namespace)\b|url\s*\(|(?<![0-9])%|\\"|\\'|\\)/i;
   const safeFallback = value => typeof value === 'string' && !forbiddenFallback.test(value);
   const reject = name => { throw new Error(`CSS raw/url()/@import refused: ${name}`); };
   return { parseImports: (source, name) => lexer.parse(source, name)[0], validateCss: (source, name) => {
