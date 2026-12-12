@@ -153,6 +153,18 @@ function fieldPolicy(field, expected) {
   return { actual, issues };
 }
 
+function nextPath(value, original) {
+  if (typeof value !== 'string' || !value || value.length > 4000 || /[\\\u0000-\u0020\u007f]/.test(value) || value.startsWith('//')) fail('incomplete-collection');
+  let next = value;
+  if (/^https?:\/\//i.test(next)) {
+    const url = new URL(next);
+    if (!globalThis.location?.origin || url.origin !== globalThis.location.origin || url.username || url.password || url.hash) fail('incomplete-collection');
+    next = `${url.pathname}${url.search}`;
+  }
+  if (!next.startsWith(`${original}?`) || /%2f|%5c|%2e/i.test(next.split('?')[0])) fail('incomplete-collection');
+  return next;
+}
+
 /** mutationTransportFactory(writeGuard) is a trusted dispatch adapter. It must
  * return a client whose fetchImpl calls writeGuard synchronously immediately
  * before actual fetch dispatch, including after awaited digest acquisition, and
@@ -237,18 +249,6 @@ export function createSharePointInstallationPort({ transport, webUrl, libraryPat
     const info = entity(response);
     if (!info || typeof info !== 'object' || info.Title !== MINIJOOMLA_SCHEMAS[domain].displayName || !Number.isSafeInteger(info.ItemCount) || info.ItemCount < 0 || !Number.isSafeInteger(info.BaseTemplate)) fail('incomplete-list');
     return { id: id(info.Id), title: info.Title, template: info.BaseTemplate, itemCount: info.ItemCount };
-  }
-
-  function nextPath(value, original) {
-    if (typeof value !== 'string' || !value || value.length > 4000 || /[\\\u0000-\u0020\u007f]/.test(value) || value.startsWith('//')) fail('incomplete-collection');
-    let next = value;
-    if (/^https?:\/\//i.test(next)) {
-      const url = new URL(next);
-      if (!globalThis.location?.origin || url.origin !== globalThis.location.origin || url.username || url.password || url.hash) fail('incomplete-collection');
-      next = `${url.pathname}${url.search}`;
-    }
-    if (!next.startsWith(`${original}?`) || /%2f|%5c|%2e/i.test(next.split('?')[0])) fail('incomplete-collection');
-    return next;
   }
 
   async function fields(domain, operation) {
@@ -461,11 +461,14 @@ export function createSharePointInstallationPort({ transport, webUrl, libraryPat
  * A checagem é ESTRITA e fail-closed: qualquer propriedade ausente,
  * com tipo/forma inesperada ou incompatível vira issue concreta — ela
  * NUNCA é interpretada como "ausente" nem como "compatível" por academia.
- * `getbyinternalnameortitle` também resolve por Título, então o nome
- * interno é RECONFERIDO na resposta (uma coluna homônima por rótulo não
- * satisfaz a prova). Erros de transporte (403/500/rede) PROPAGAM: quem
- * chama decide recusar a ativação com a mensagem real — sem silêncio e
- * sem dedução por presença de propriedade em linhas lidas.
+ * A coluna é localizada na COLEÇÃO de campos da lista POR GUID com filtro
+ * EXATO por InternalName em memória (uma coluna homônima por Título não
+ * satisfaz a prova; comprovado contra tenant real: o GET individual
+ * `getbyinternalnameortitle` devolve HTTP 400 — não 404 — para coluna
+ * inexistente, e nenhum 400 individual é consultado nem classificado como
+ * ausência). Erros de transporte (403/500/rede) PROPAGAM: quem chama decide
+ * recusar a ativação com a mensagem real — sem silêncio e sem dedução por
+ * presença de propriedade em linhas lidas.
  *
  * Retorno (objeto congelado):
  *   { reason: 'list-missing' }                              — a lista em si não existe
@@ -497,21 +500,42 @@ export async function probeModuleLayoutColumn({ transport, webUrl } = {}) {
   const list = entity(listResponse);
   if (!list || typeof list !== 'object' || Array.isArray(list) || list.Id === undefined) fail('incomplete-list');
   const expected = MODULE_LAYOUT_COLUMN;
-  const fieldUrl = `${listRoot}/fields/getbyinternalnameortitle('${expected.internalName}')?$select=${FIELD_SELECT}`;
-  // Apenas o 404 EXATO representa "coluna ausente" (lançamento do transporte
-  // com status 404 ou resposta 404); 403/500/rede falham alto (fail-closed
-  // em quem decide a ativação, sem dedução silenciosa).
-  let fieldResponse;
-  try {
-    fieldResponse = await transport.request(fieldUrl, { method: 'GET' });
-  } catch (error) {
-    if (error?.status !== 404) throw error;
-    fieldResponse = null;
+  /*
+   * Ausência é provada pela COLEÇÃO de campos da lista POR GUID — comprovado
+   * contra o tenant real: `fields/getbyinternalnameortitle('<nome>')` para
+   * coluna inexistente devolve HTTP 400 (System.ArgumentException, código
+   * -2147024809, "Column ... does not exist. It may have been deleted by
+   * another user"), não 404 — um GET individual NÃO distingue ausência de
+   * erro. A coleção por GUID responde 200 e permite o filtro EXATO por
+   * InternalName em memória (presença de coluna homônima por Título nunca
+   * satisfaz a prova: o InternalName do resultado é reconfirmado). Nenhum
+   * 400 de endpoint individual é consultado nem classificado como ausência:
+   * erros de transporte (403/4xx/5xx/rede) PROPAGAM — quem chama decide a
+   * recusa com a mensagem real (fail-closed, sem dedução silenciosa).
+   */
+  const byIdRoot = `${api}/lists(guid'${id(String(list.Id))}')/fields`;
+  const page = await transport.request(`${byIdRoot}?$select=${FIELD_SELECT}`, { method: 'GET' });
+  if (!Number.isInteger(page?.status) || page.status < 200 || page.status >= 300) fail('request-failed', Number.isInteger(page.status) ? page.status : undefined);
+  let data = page.data, entries = data?.value ?? data?.d?.results;
+  if (!Array.isArray(entries) || data?.truncated === true || data?.complete === false || data?.d?.truncated === true || data?.d?.complete === false) fail('incomplete-collection');
+  const seen = new Set();
+  let next = data?.['@odata.nextLink'] ?? data?.['odata.nextLink'] ?? data?.d?.__next;
+  // A coleção inteira é percorrida (nextLink validado contra a MESMA raiz):
+  // ausência só é afirmada com a leitura completa, nunca na primeira página.
+  while (next !== undefined && next !== null) {
+    const url = nextPath(next, byIdRoot);
+    if (seen.size >= 20 || seen.has(url)) fail('incomplete-collection');
+    seen.add(url);
+    const nextResponse = await transport.request(url, { method: 'GET' });
+    if (!Number.isInteger(nextResponse?.status) || nextResponse.status < 200 || nextResponse.status >= 300) fail('request-failed', Number.isInteger(nextResponse.status) ? nextResponse.status : undefined);
+    const nextData = nextResponse.data, nextEntries = nextData?.value ?? nextData?.d?.results;
+    if (!Array.isArray(nextEntries) || nextData?.truncated === true || nextData?.complete === false || nextData?.d?.truncated === true || nextData?.d?.complete === false) fail('incomplete-collection');
+    entries = [...entries, ...nextEntries];
+    next = nextData?.['@odata.nextLink'] ?? nextData?.['odata.nextLink'] ?? nextData?.d?.__next;
   }
-  if (fieldResponse?.status === 404 || fieldResponse === null) return Object.freeze({ reason: 'field-missing' });
-  if (!Number.isInteger(fieldResponse?.status) || fieldResponse.status < 200 || fieldResponse.status >= 300) fail('request-failed', Number.isInteger(fieldResponse?.status) ? fieldResponse.status : undefined);
-  const field = entity(fieldResponse);
-  if (!field || typeof field !== 'object' || Array.isArray(field)) fail('incomplete-field');
+  if (entries.length > 2048) fail('incomplete-collection');
+  const field = entries.find((entry) => entry && typeof entry === 'object' && entry.InternalName === expected.internalName) ?? null;
+  if (!field) return Object.freeze({ reason: 'field-missing' });
   const bool = (value) => typeof value === 'boolean' ? value : null;
   const defaultValue = !Object.hasOwn(field, 'DefaultValue') ? '' : field.DefaultValue === null ? '' : typeof field.DefaultValue === 'string' ? field.DefaultValue : null;
   const actual = Object.freeze({

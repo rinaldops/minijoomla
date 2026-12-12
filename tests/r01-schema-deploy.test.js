@@ -18,7 +18,14 @@ const ADMIN_PAGE = 'Administrator.aspx';
  */
 
 const pageWrites = (seen) => seen.filter((expression) => expression.includes('X-HTTP-Method'));
-const moduleLayoutProbes = (seen) => seen.filter((expression) => expression.includes("getbyinternalnameortitle('ModuleLayout')"));
+/*
+ * O probe corrigido confirma a lista por getbytitle e prova ausência/presença
+ * pela COLEÇÃO de fields POR GUID (verificado no tenant real em 11/12/2026: o
+ * GET individual de coluna ausente devolve HTTP 400 — não 404 — e jamais é
+ * consultado). As sondações do gate são reconhecidas pela coleção por GUID.
+ */
+const moduleLayoutProbes = (seen) => seen.filter((expression) => expression.includes(`lists(guid'00000000-0000-4000-8000-000000000016')/fields`));
+const moduleLayoutIndividualGets = (seen) => seen.filter((expression) => expression.includes("fields/getbyinternalnameortitle('ModuleLayout')"));
 const moduleLayoutCreates = (seen) => seen.filter((expression) => expression.includes('ModuleLayout') && expression.includes(`MiniJoomlaModuleInstances')/fields"`) && expression.includes('method:"POST"'));
 
 export async function runR01SchemaDeployTests() {
@@ -27,21 +34,26 @@ export async function runR01SchemaDeployTests() {
     const run = await runDeploy(['--admin-only', '--skip-provision', '--activate-existing'], { moduleLayout: 'compatible' });
     assert.equal(run.status, 0, `deploy com coluna compatível deve concluir: ${run.stderr}`);
     assert.ok(moduleLayoutProbes(run.seen).length > 0, 'o readback estrito da coluna executa mesmo com --skip-provision');
+    assert.equal(moduleLayoutIndividualGets(run.seen).length, 0, 'o gate jamais consulta o endpoint individual (400 real para ausente)');
     assert.deepEqual(moduleLayoutCreates(run.seen), [], 'coluna já compatível: nenhum POST de criação');
     assert.match(run.stdout, /coluna ModuleLayout ok/, 'o deploy registra a evidência de compatibilidade');
     assert.deepEqual(run.written, [`rollback-${ADMIN_PAGE}.html`], 'a ativação segue o fluxo normal com a evidência');
-    console.log('ok - r01 schema deploy: --skip-provision com coluna compatível faz apenas o readback estrito (sem POST) e ativa normalmente');
+    console.log('ok - r01 schema deploy: --skip-provision com coluna compatível faz apenas o readback estrito pela coleção por GUID (sem POST, sem endpoint individual) e ativa normalmente');
   }
 
   /* ---- 2. --skip-provision com coluna AUSENTE: provisioning aditivo + readback estrito, ENTÃO ativação ---- */
   {
+    // Cenário do aborto real do preparo de 0.22.0: no tenant, o GET individual
+    // de coluna ausente devolve 400 — o probe corrigido prova a ausência pela
+    // COLEÇÃO por GUID e o gate provisiona em vez de abortar.
     const run = await runDeploy(['--admin-only', '--skip-provision', '--activate-existing'], { moduleLayout: 'absent' });
     assert.equal(run.status, 0, `deploy com coluna ausente deve provisionar e concluir: ${run.stderr}`);
-    assert.ok(moduleLayoutProbes(run.seen).length >= 2, 'probe ANTES da criação e readback ESTRITO DEPOIS');
+    assert.ok(moduleLayoutProbes(run.seen).length >= 2, 'probe ANTES da criação e readback ESTRITO DEPOIS (coleção por GUID)');
+    assert.equal(moduleLayoutIndividualGets(run.seen).length, 0, 'cenário do aborto real corrigido: nenhum GET individual (400 do tenant real)');
     assert.equal(moduleLayoutCreates(run.seen).length, 1, 'exatamente um POST de criação da coluna (mecanismo suportado)');
     assert.match(run.stdout, /coluna ModuleLayout criada e confirmada/, 'a criação é confirmada pelo readback, não pelo status do POST');
     assert.deepEqual(run.written, [`rollback-${ADMIN_PAGE}.html`], 'após a evidência, a ativação segue o fluxo normal');
-    console.log('ok - r01 schema deploy: --skip-provision NÃO substitui a criação necessária (ausente → POST único + readback estrito + ativação)');
+    console.log('ok - r01 schema deploy: --skip-provision NÃO substitui a criação necessária (ausente provada pela coleção por GUID → POST único + readback estrito + ativação)');
   }
 
   /* ---- 3. Segunda execução com a coluna recém-criada: IDEMPOTENTE, nenhum POST novo ---- */

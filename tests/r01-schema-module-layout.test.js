@@ -385,7 +385,133 @@ export async function runR01SchemaModuleLayoutTests() {
     console.log('ok - r01 schema: createMiniJoomlaAdminApp encaminha a prova explícita até a gravação do repositório');
   }
 
-  console.log('r01 schema module layout: 12 cenários locais aprovados; nenhuma rede, nenhuma produção, nenhum dado apagado');
+  /* ---- 13. TENANT REAL: GET individual de coluna ausente devolve 400 (não 404); o probe NUNCA o consulta e prova ausência pela COLEÇÃO por GUID ---- */
+  {
+    /*
+     * Modelo fiel à evidência do tenant (verificação do coordenador, 11/12/2026):
+     * `fields/getbyinternalnameortitle('ModuleLayout')` responde HTTP 400 com
+     * corpo code -2147024809 / System.ArgumentException e mensagem
+     * "Column 'ModuleLayout' does not exist. It may have been deleted by
+     * another user." — com ou sem $select. A coleção `fields` da lista POR
+     * GUID responde 200 e comprova a ausência. O probe corrigido endereça a
+     * coleção por GUID (nunca o endpoint individual) e nenhum 400 é
+     * classificado como ausência: este cenário repr o aborto real do
+     * preparo de 0.22.0 e a correção.
+     */
+    const individualCalls = [];
+    const guid = '11111111-2222-4333-8444-555555555555';
+    const tenantTransport = {
+      webUrl: WEB_URL,
+      state: { requests: [] },
+      async request(path, options = {}) {
+        this.state.requests.push({ path, method: String(options.method ?? 'GET') });
+        const method = String(options.method ?? 'GET').toUpperCase();
+        if (method === 'GET' && path === `${WEB_URL}/_api/web/lists/getbytitle('${TITLE}')?$select=Id,Title`) {
+          return { data: { Id: guid, Title: TITLE }, status: 200 };
+        }
+        if (path.includes(`lists(guid'${guid}')`) && path.includes('/fields/getbyinternalnameortitle')) {
+          individualCalls.push(path);
+          if (method === 'GET' && path.includes('ModuleLayout')) {
+            const error = new Error("Column 'ModuleLayout' does not exist. It may have been deleted by another user.");
+            error.code = '-2147024809, System.ArgumentException';
+            error.status = 400;
+            throw error;
+          }
+        }
+        if (method === 'GET' && path === `${WEB_URL}/_api/web/lists(guid'${guid}')/fields?$select=${'InternalName,Title,TypeAsString,Required,Indexed,EnforceUniqueValues,Choices,DefaultValue'}`) {
+          return { data: { value: [...V2_FIELDS.map((field) => ({ ...field }))] }, status: 200 };
+        }
+        throw new Error(`Unexpected tenant transport request: ${method} ${path}`);
+      }
+    };
+    // Ausência real do tenant: o probe devolve field-missing SEM tocar o
+    // endpoint individual (que devolveria 400) — a coleção por GUID (200)
+    // é a única fonte de ausência.
+    const absent = await probeModuleLayoutColumn({ transport: tenantTransport, webUrl: WEB_URL });
+    assert.equal(absent.reason, 'field-missing', 'tenant real: ausência provada pela coleção por GUID (200), não pelo individual 400');
+    assert.deepEqual(individualCalls, [], 'o probe corrige jamais consulta getbyinternalnameortitle para a coluna');
+    assert.ok(tenantTransport.state.requests.every((request) => !request.path.includes('getbyinternalnameortitle')), 'nenhuma requisição ao endpoint individual');
+
+    // Com a coluna presente e compatível, a MESMA coleção sustenta o readback estrito.
+    const presentTransport = {
+      ...tenantTransport,
+      async request(path, options = {}) {
+        if (String(options.method ?? 'GET').toUpperCase() === 'GET' && path === `${WEB_URL}/_api/web/lists/getbytitle('${TITLE}')?$select=Id,Title`) {
+          return { data: { Id: guid, Title: TITLE }, status: 200 };
+        }
+        if (path === `${WEB_URL}/_api/web/lists(guid'${guid}')/fields?$select=${'InternalName,Title,TypeAsString,Required,Indexed,EnforceUniqueValues,Choices,DefaultValue'}`) {
+          return { data: { value: [...V2_FIELDS.map((field) => ({ ...field })), { ...COMPATIBLE_LAYOUT_FIELD }] }, status: 200 };
+        }
+        throw new Error(`Unexpected tenant transport request: ${path}`);
+      }
+    };
+    const present = await probeModuleLayoutColumn({ transport: presentTransport, webUrl: WEB_URL });
+    assert.equal(present.reason, 'compatible', 'tenant real com coluna: readback estrito pela coleção por GUID');
+    assert.equal(present.evidence.typeAsString, 'Text');
+    assert.equal(present.evidence.required, false);
+
+    // Endereço CONFIRMADO por GUID, mas coleção paginada (coluna ausente em
+    // página futura): ausência só é afirmada após TODAS as páginas.
+    const firstPageUrl = `${WEB_URL}/_api/web/lists(guid'${guid}')/fields?$select=${'InternalName,Title,TypeAsString,Required,Indexed,EnforceUniqueValues,Choices,DefaultValue'}`;
+    const secondPageUrl = `${WEB_URL}/_api/web/lists(guid'${guid}')/fields?$select=${'InternalName,Title,TypeAsString,Required,Indexed,EnforceUniqueValues,Choices,DefaultValue'}&$skiptoken=Paged=TRUE`;
+    const pagedTransport = {
+      webUrl: WEB_URL,
+      state: { requests: [] },
+      async request(path) {
+        this.state.requests.push({ path });
+        if (path === `${WEB_URL}/_api/web/lists/getbytitle('${TITLE}')?$select=Id,Title`) return { data: { Id: guid, Title: TITLE }, status: 200 };
+        if (path === firstPageUrl) return { data: { value: [...V2_FIELDS.map((field) => ({ ...field }))], 'odata.nextLink': secondPageUrl }, status: 200 };
+        if (path === secondPageUrl) return { data: { value: [] }, status: 200 };
+        throw new Error(`Unexpected paged transport request: ${path}`);
+      }
+    };
+    const paged = await probeModuleLayoutColumn({ transport: pagedTransport, webUrl: WEB_URL });
+    assert.equal(paged.reason, 'field-missing', 'ausência afirmada somente após percorrer TODAS as páginas da coleção');
+    assert.ok(pagedTransport.state.requests.some((request) => request.path === secondPageUrl), 'a segunda página foi lida');
+
+    for (const marker of [{ complete: false }, { truncated: true }]) {
+      const incompleteVerbose = {
+        webUrl: WEB_URL,
+        async request(path) {
+          if (path.includes('getbytitle')) return { data: { Id: guid, Title: TITLE }, status: 200 };
+          if (path === firstPageUrl) return { data: { d: { results: [], __next: secondPageUrl } }, status: 200 };
+          if (path === secondPageUrl) return { data: { d: { results: [], ...marker } }, status: 200 };
+          throw new Error(`Unexpected paged transport request: ${path}`);
+        }
+      };
+      await assert.rejects(() => probeModuleLayoutColumn({ transport: incompleteVerbose, webUrl: WEB_URL }), /não pôde ser verificada|incomplete-collection/, 'página OData incompleta nunca comprova ausência');
+    }
+
+    // Erros de transporte (403 na coleção, 500 na lista) continuam PROPAGANDO:
+    // nunca são classificados como ausência (fail-closed real).
+    const forbidden = {
+      webUrl: WEB_URL,
+      async request(path) {
+        if (path.includes('getbytitle')) return { data: { Id: guid, Title: TITLE }, status: 200 };
+        const error = new Error('Acesso negado à coleção de campos.');
+        error.status = 403;
+        throw error;
+      }
+    };
+    await assert.rejects(() => probeModuleLayoutColumn({ transport: forbidden, webUrl: WEB_URL }), (error) => error.status === 403, '403 na coleção propaga, não vira ausência nem compatível');
+    const brokenList = {
+      webUrl: WEB_URL,
+      async request() { throw Object.assign(new Error('Falha transitória.'), { status: 503 }); }
+    };
+    await assert.rejects(() => probeModuleLayoutColumn({ transport: brokenList, webUrl: WEB_URL }), (error) => error.status === 503, '503 na lista propaga (fail-closed)');
+    // Uma resposta 200 com coleção malformada (value não-array) é erro, não ausência.
+    const malformed = {
+      webUrl: WEB_URL,
+      async request(path) {
+        if (path.includes('getbytitle')) return { data: { Id: guid, Title: TITLE }, status: 200 };
+        return { data: { value: null }, status: 200 };
+      }
+    };
+    await assert.rejects(() => probeModuleLayoutColumn({ transport: malformed, webUrl: WEB_URL }), /não pôde ser verificada|incomplete-collection/, 'coleção malformada é erro estrito, nunca ausência presumida');
+    console.log('ok - r01 schema tenant real: GET individual 400 jamais consultado/classificado; ausência provada pela coleção por GUID com TODAS as páginas; 403/503/malformado propagam sem virar ausência');
+  }
+
+  console.log('r01 schema module layout: 13 cenários locais aprovados; nenhuma rede, nenhuma produção, nenhum dado apagado');
 }
 
 if (import.meta.url === `file:///${process.argv[1]?.replaceAll('\\', '/')}`) runR01SchemaModuleLayoutTests().catch((error) => { console.error(error); process.exitCode = 1; });

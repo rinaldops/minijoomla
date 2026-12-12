@@ -55,6 +55,7 @@ export function createSchemaMemoryTransport({ webUrl = WEB_URL, title = LIST_TIT
   const state = { list: { Id: '00000000-0000-4000-8000-000000000001', Title: title, BaseTemplate: 100 }, fields: clone(fields), items: new Map(), nextId: 1, nextVersion: 1, requests: [], failFieldOnce: null };
   const response = (data, status = 200, etag = null) => ({ data: clone(data), status, etag });
   const knownInternalNames = () => new Set(state.fields.map((field) => field.InternalName));
+  const listIdPath = `${webUrl}/_api/web/lists(guid'${state.list.Id}')`;
 
   function assertKnownProperties(body) {
     const unknown = Object.keys(body ?? {}).find((key) => key !== '__metadata' && !knownInternalNames().has(key));
@@ -75,17 +76,40 @@ export function createSchemaMemoryTransport({ webUrl = WEB_URL, title = LIST_TIT
 
       if (method === 'GET' && (path === listRoot || path.startsWith(`${listRoot}?`))) return response(state.list);
       if (method === 'GET' && path.startsWith(fieldsPath)) {
-        // Sondagem de UM campo por nome interno (probe real do REST;
-        // getbyinternalnameortitle também resolve por Título, então a
-        // resposta é um ÚNICO campo — 404 quando ausente).
+        // Sondagem de UM campo por nome interno: FIEL ao tenant real — coluna
+        // inexistente devolve HTTP 400 (System.ArgumentException, código
+        // -2147024809, "Column ... does not exist"), nunca 404.
         const single = path.match(/\/fields\/getbyinternalnameortitle\('([^']+)'\)(?:\?|$)/);
         if (single) {
           const found = state.fields.find((field) => field.InternalName === single[1]);
-          if (!found) throw notFound(`field '${single[1]}' not found`);
+          if (!found) {
+            const error = new Error(`Column '${single[1]}' does not exist. It may have been deleted by another user.`);
+            error.code = '-2147024809, System.ArgumentException';
+            error.status = 400;
+            throw error;
+          }
           return response(found);
         }
         return response({ value: state.fields });
       }
+      // Endereçamento por GUID (probe R-01: coleção de fields por Id da lista).
+      if (method === 'GET' && (path === `${listIdPath}?$select=Id,Title` || path === listIdPath)) return response(state.list);
+      if (method === 'GET' && path.startsWith(`${listIdPath}/fields`)) {
+        const single = path.match(/\/fields\/getbyinternalnameortitle\('([^']+)'\)(?:\?|$)/);
+        if (single) {
+          const found = state.fields.find((field) => field.InternalName === single[1]);
+          if (!found) {
+            const error = new Error(`Column '${single[1]}' does not exist. It may have been deleted by another user.`);
+            error.code = '-2147024809, System.ArgumentException';
+            error.status = 400;
+            throw error;
+          }
+          return response(found);
+        }
+        return response({ value: state.fields });
+      }
+      if (method === 'GET' && path === `${listIdPath}/indexes`) return response({ value: [] });
+      if (method === 'GET' && path === `${listIdPath}/items` || path.startsWith(`${listIdPath}/items`)) return response({ value: [...state.items.values()].map(clone) });
       if (method === 'GET' && path === `${listRoot}/indexes`) return response({ value: [] });
 
       if (method === 'POST' && path === fieldsPath) {

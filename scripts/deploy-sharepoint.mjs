@@ -188,7 +188,14 @@ async function provision() {
 async function provisionModuleLayoutColumn() {
   const transport = createSharePointRestClient({ webUrl: web, fetchImpl: bridgeFetch });
   const refused = (detail) => new Error(`Ativacao recusada: coluna ModuleLayout de MiniJoomlaModuleInstances sem evidencia compativel. ${detail} Nenhuma pagina foi alterada; repita o deploy apos tratar o estado real da lista (operacao aditiva, nenhum dado existente foi apagado ou alterado).`);
-  const before = await probeModuleLayoutColumn({ transport, webUrl: web });
+  const probe = () => probeModuleLayoutColumn({ transport, webUrl: web }).catch((error) => {
+    // Erros de transporte da sondagem (403/5xx/rede/forma inesperada)
+    // PROPAGAM como recusa explícita com a causa real — nunca como ausência
+    // ou compatibilidade presumida (o probe já é fail-closed; aqui apenas
+    // nomeamos a recusa para o operador).
+    throw refused(`Sondagem falhou (HTTP ${Number.isInteger(error?.status) ? error.status : '?'} ${String(error?.message ?? error).slice(0, 180)}).`);
+  });
+  const before = await probe();
   if (before.reason === 'list-missing') throw refused(`A lista ${MODULE_LAYOUT_COLUMN.listTitle} nao existe neste site.`);
   if (before.reason === 'incompatible') throw refused(`Coluna preexistente incompativel (${before.issues.join(', ')}); o deploy nao a altera.`);
   if (before.reason === 'compatible') {

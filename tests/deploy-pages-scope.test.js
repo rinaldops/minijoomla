@@ -97,6 +97,9 @@ export function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage 
       // --- R-01 gate: probe estrito da coluna ModuleLayout (bridgeFetch REST) ---
       // Expressões bridgeFetch devolvem o pseudo-Response DIRETO como result.data
       // (sem envelope {value:...} como browser()); ver sharepoint-package-transport.mjs.
+      // O probe confirma a lista por getbytitle e lê a COLEÇÃO de fields POR
+      // GUID (verificado no tenant real: o GET individual de coluna ausente
+      // devolve HTTP 400, não 404 — nunca consultado pelo probe corrigido).
       if (expression.includes(`lists/getbytitle('MiniJoomlaModuleInstances')?$select=Id,Title,ListItemEntityTypeFullName`)) {
         if (moduleLayout === 'list-missing') return answer(answerRest(null, 404));
         return answer(answerRest({ Id: '00000000-0000-4000-8000-000000000016', Title: 'MiniJoomlaModuleInstances', ListItemEntityTypeFullName: 'SP.Data.MiniJoomlaModuleInstancesListItem' }));
@@ -105,11 +108,22 @@ export function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage 
         if (moduleLayout === 'list-missing') return answer(answerRest(null, 404));
         return answer(answerRest({ Id: '00000000-0000-4000-8000-000000000016', Title: 'MiniJoomlaModuleInstances' }));
       }
+      // Fiel ao tenant real: o endpoint individual de coluna inexistente é
+      // HTTP 400 (System.ArgumentException) — nenhum chamador do gate pode
+      // tratá-lo como ausência. Mantido APENAS para o manager do SPMIDDLE
+      // (que usa por título/presença, nunca para classificar ausência).
       if (expression.includes(`fields/getbyinternalnameortitle('ModuleLayout')`)) {
-        if (moduleLayout === 'absent') return answer(answerRest(null, 404));
+        if (moduleLayout === 'absent') return answer(answerRest({ 'odata.error': { code: '-2147024809, System.ArgumentException', message: { value: "Column 'ModuleLayout' does not exist. It may have been deleted by another user." } } }, 400));
         const state = moduleLayoutStates[moduleLayout];
         if (!state) return answer(answerRest(null, 404));
         return answer(answerRest(state));
+      }
+      // Probe corrigido: coleção de fields da lista POR GUID (200 comprova
+      // ausência/presença; nunca classificado como erro).
+      if (expression.includes(`lists(guid'00000000-0000-4000-8000-000000000016')/fields`)) {
+        const state = moduleLayoutStates[moduleLayout];
+        const listing = state ? [state] : moduleLayout === 'compatible' ? [moduleLayoutStates.compatible] : [];
+        return answer(answerRest({ value: listing }));
       }
       // Manager inspect: fields collection (apenas quando o gate precisa criar).
       if (expression.includes(`MiniJoomlaModuleInstances')/fields?$select=InternalName`)) {
@@ -258,11 +272,21 @@ export async function runDeployPagesScopeTests() {
    * inclusive com --skip-provision; ver PLANO-R-01 "Aditivo").
    */
   const schemaWrites = (seen) => seen.filter((expression) => expression.includes('/fields') && expression.includes('method:"POST"') && !expression.includes('ModuleLayout'));
-  const moduleLayoutProbe = (seen) => seen.filter((expression) => expression.includes("getbyinternalnameortitle('ModuleLayout')"));
+  /*
+   * O probe corrigido faz o readback estrito pela COLEÇÃO de fields POR GUID
+   * (tenant real: o GET individual de coluna ausente devolve HTTP 400, não
+   * 404 — jamais consultado pelo gate). A prova de que todo deploy executa o
+   * readback é a coleção por GUID; e nenhuma expressão individual pode
+   * aparecer.
+   */
+  const moduleLayoutProbe = (seen) => seen.filter((expression) => expression.includes(`lists(guid'00000000-0000-4000-8000-000000000016')/fields`));
+  const moduleLayoutIndividualGet = (seen) => seen.filter((expression) => expression.includes("getbyinternalnameortitle('ModuleLayout')") && expression.includes('const r=await fetch('));
   assert.deepEqual(schemaWrites(adminOnly.seen), [],
     '--skip-provision nao pode escrever esquema fora da coluna ModuleLayout (R-01)');
   assert.ok(moduleLayoutProbe(adminOnly.seen).length > 0,
-    'todo deploy EXECUTA o readback estrito da coluna ModuleLayout, mesmo com --skip-provision');
+    'todo deploy EXECUTA o readback estrito da coluna ModuleLayout pela coleção por GUID, mesmo com --skip-provision');
+  assert.equal(moduleLayoutIndividualGet(adminOnly.seen).length, 0,
+    'o gate jamais consulta o endpoint individual da coluna (400 real para ausente no tenant)');
   cases.push('skip-provision-nao-escreve-esquema-fora-do-modulolayout');
 
   // 2. --pages Administrator.aspx is the explicit long form: same restriction.
