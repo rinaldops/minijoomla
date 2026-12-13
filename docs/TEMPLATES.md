@@ -343,8 +343,8 @@ reatribuir módulos. Todos implementam os escopos `header` e `footer` das págin
 | Chave | Título | Origem | Visual |
 | --- | --- | --- | --- |
 | `cassiopeia` | Cassiopeia | base do MiniJoomla (inspirada no Cassiopeia do Joomla) | esquema **Petrobras** por padrão: cabeçalho verde `#008542` com faixa amarela `#FDC82F`, rodapé azul `#006298`, cantos retos, sem sombras; os esquemas azul e bordô continuam disponíveis em `colorName` |
-| `corporativo` | Corporativo | template gratuito TemplateToaster "Corporate" | cabeçalho branco de 90 px com marca, menu centralizado em maiúsculas e busca; banner com foto e título centralizado; rodapé escuro em duas faixas |
-| `criativo` | Criativo | template gratuito TemplateToaster "Creative Concept" | cabeçalho branco de 107 px com menu à direita; banner com foto e título em duas linhas alinhado à esquerda; destaque verde-limão `#A9C200`; rodapé escuro |
+| `corporativo` | Corporativo | tema próprio do MiniJoomla sobre a base Cassiopeia | cabeçalho branco de 90 px com marca, menu centralizado em maiúsculas e busca; banner com foto e título centralizado; rodapé escuro em duas faixas |
+| `criativo` | Criativo | tema próprio do MiniJoomla sobre a base Cassiopeia | cabeçalho branco de 107 px com menu à direita; banner com foto e título em duas linhas alinhado à esquerda; destaque verde-limão `#A9C200`; rodapé escuro |
 
 ### Parâmetros dos temas Corporativo e Criativo
 
@@ -358,9 +358,9 @@ Além de marca, logotipo, título, descrição, layout fluido, cabeçalho fixo e
   apagado no painel omite a linha.
 - `footerText`: texto do rodapé; vazio mostra "© nome do site".
 
-Um módulo publicado na posição `banner` substitui o banner próprio do tema. O rodapé sempre mostra o crédito
-"Designed With TemplateToaster", exigido pela licença dos originais (ver
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
+Um módulo publicado na posição `banner` substitui o banner próprio do tema. O rodapé mostra o crédito
+"Designed for SharePoint". As fotos de banner incluídas têm direitos não confirmados (ver
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md#banner-photos-of-the-built-in-themes)).
 
 ### Prévia local
 

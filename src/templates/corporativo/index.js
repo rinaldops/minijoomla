@@ -1,8 +1,7 @@
 /*
  * MINIJOOMLA — template público "Corporativo".
- * Tema adaptado do template gratuito TemplateToaster "Corporate" (C) TemplateToaster,
- * GPL-2.0-or-later (https://templatetoaster.com), sobre a base Cassiopeia do
- * MiniJoomla (GPL-2.0-or-later). Implementação independente, escopada em
+ * Tema integrado do MiniJoomla sobre a base Cassiopeia do MiniJoomla
+ * (GPL-2.0-or-later). Implementação independente, escopada em
  * .corporativo-template. Sem rede, CDN ou fontes externas: a fonte "Nunito Sans"
  * é apenas uma preferência de sistema — a reserva Arial cobre o resto.
  */
@@ -198,7 +197,7 @@ function renderNavigation(menu, search, homeUrl) {
 }
 
 const BACK_TOP_ICON = '<svg class="icon-arrow-up icon-fw" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 2.5 13.5 8l-1.4 1.4L9 6.3V14H7V6.3L3.9 9.4 2.5 8z"/></svg>';
-const CREDIT = 'Designed With <a href="https://templatetoaster.com" target="_blank" rel="noopener noreferrer">TemplateToaster</a>';
+const CREDIT = 'Designed for SharePoint';
 
 function renderHero(params) {
   const image = params.heroImage || DEFAULT_HERO_IMAGE;

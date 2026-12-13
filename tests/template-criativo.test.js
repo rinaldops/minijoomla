@@ -168,7 +168,7 @@ export async function runTemplateCriativoTests() {
 
   /* 6. Crédito. */
   assert.equal(occurrences(html, 'data-template-credit'), 1);
-  assert.match(html, /<p class="criativo-credit" data-template-credit>Designed With <a href="https:\/\/templatetoaster.com" target="_blank" rel="noopener noreferrer">TemplateToaster<\/a><\/p>/);
+  assert.match(html, /<p class="criativo-credit" data-template-credit>Designed for SharePoint<\/p>/);
 
   /* Rodapé: widgets só com módulo, texto do rodapé ou nome do site. */
   assert.match(html, /<div class="cri-footer__widgets"><div class="grid-child"><p>slot:footer<\/p><\/div><\/div>/);
@@ -236,7 +236,7 @@ export async function runTemplateCriativoTests() {
   }
   /* O único http permitido é o identificador de namespace dos ícones SVG embutidos (não é acesso à rede). */
   assert.doesNotMatch(rules.replaceAll('http://www.w3.org/2000/svg', ''), /@import|https?:\/\//);
-  assert.match(css, /TemplateToaster/);
+  assert.match(css, /MiniJoomla/);
   const CriativoButtonProbeManifest = `<?xml version="1.0" encoding="utf-8"?>
 <extension type="module" client="site" method="upgrade">
   <name>Sonda nativa</name><version>1.0.0</version>
