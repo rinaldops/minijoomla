@@ -27,7 +27,6 @@ O usuário aprovou o plano em 13/12/2026 (seção 8 do plano):
 | --- | --- |
 | `main` do MiniJoomla | `d32bd64` (plano aprovado). Código igual ao da **0.24.1, que está no ar** (`7dec3ca`) |
 | Branch `feat/padronizacao-nomes` | worktree `C:/PROJETOS/VSTO/web-devs/MINIJOOMLA-worktree02`, enviada ao GitHub. Commit provisório **`d4d517d`** com a F1a completa (suíte 180/180) |
-| Alteração **não registrada** na worktree | `src/libraries/minijoomla/index.js:495`: volta `position === 'menu' \|\| position === 'mod_menu'` para `position === 'menu'`. É exatamente a correção da revisão (ver 3.2), mas foi gravada fora do processo, provavelmente pelo revisor, e **não foi testada** |
 | Ordens, relatórios e verificador | `MINIJOOMLA-worktree02/tmp/nomes/` (fora do Git): `f1a.md`, `f1a-cont.md`, `f1a-testes.md`, `f1a-relatorio.md`, `revisao-f1a.md`, `revisao-f1a-relatorio.md`, `checar-encoding.mjs` |
 
 ### 2.1 O que a F1a já faz (commit `d4d517d`)
@@ -70,7 +69,8 @@ O usuário aprovou o plano em 13/12/2026 (seção 8 do plano):
 
 ### 3.1 Fechar a F1a
 
-1. Validar a alteração não registrada de `index.js:495` (ou refazê-la).
+1. Em `src/libraries/minijoomla/index.js:495`, trocar `position === 'menu' || position === 'mod_menu'` por
+   `position === 'menu'` (achado da seção 3.2; a correção ainda **não** está aplicada).
 2. Acrescentar a regressão sugerida pela revisão: um template com `headerPositions: ['menu']` desenha o menu na
    posição `menu`, e `mod_menu` **não** é tratado como posição.
 3. Rodar `node tmp/nomes/checar-encoding.mjs` (precisa dar `ok - codificação limpa`).
