@@ -107,6 +107,14 @@ arquivo; quem muda uma regra registra aqui a data e o motivo.
 
 ### Trilha 2: depois de o R-01 (0.23.0) entrar no `main`
 
+**Situação: concluída e no ar em 13/12/2026 com o MiniJoomla 0.24.0** (`main` em `bc5aa5a`).
+- **Breadcrumbs como módulo:** contrato em `docs/CONTRATOS.md`. No CAMAP-V3, a instância vai na posição
+  `breadcrumbs`; o template não mudou.
+- **A mesma versão levou:** os temas integrados Corporativo e Criativo, o esquema Petrobras do Cassiopeia e o
+  Cassiopeia lendo `--mj-button-*`.
+- **Publicação:** sem `update-hybrid-pages`, porque o usuário removeu as páginas híbridas. A ativação no camap-agp
+  exige `--public-page Default.aspx --mse-layout FullBleed`.
+
 **Arquivos:**
 - `module-catalog.js`, `extension-input.js` e `index.js`;
 - `src/modules/mod_breadcrumbs/**`;

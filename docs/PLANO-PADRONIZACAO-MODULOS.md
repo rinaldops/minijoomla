@@ -3,7 +3,7 @@
 Situação: **primeira fase publicada em 12/12/2026**: MiniJoomla 0.22.0, exemplos-spfx 0.4.0, template CAMAP-V3 0.20.60,
 Hero 0.4.0, Faixa de destaque 0.6.0 e Missão 0.5.0. O aceite está na seção 9. Da segunda fase (seção 6A), a trilha 1
 está no ar desde 12/12/2026: exemplos-spfx 0.5.0, verificador do padrão e auditoria tipo a tipo (`main` em `f9fc69d`).
-A trilha 2 (breadcrumbs como módulo, núcleo 0.24.0) espera o R-01 entrar no `main`.
+A trilha 2 (breadcrumbs como módulo) está no ar desde 13/12/2026 com o MiniJoomla 0.24.0 (`main` em `bc5aa5a`).
 
 ## 1. Objetivo
 
