@@ -124,6 +124,8 @@ export const TEST_SUITES = Object.freeze([
   ['admin-extensions-app.test.js', 'runAdminExtensionsAppTests', true],
   ['admin-management.test.js', 'runAdminManagementTests'],
   ['cassiopeia-template.test.js', 'runCassiopeiaTemplateTests'],
+  ['template-corporativo.test.js', 'runTemplateCorporativoTests'],
+  ['template-criativo.test.js', 'runTemplateCriativoTests'],
   ['menu-tree.test.js', 'runMenuTreeTests'],
   ['core.test.js', 'runTests'],
   ['module-context-paging.test.js', 'runModuleContextPagingTests'],

@@ -476,7 +476,7 @@ async function runPersistedOptionsRegressionTests() {
     assert.equal(content.values.listLimit, 10);
     assert.equal((await service.componentOptions.get('search')).values.resultsLimit, 10);
     assert.ok((await service.templateStyles.list()).styles.some((style) => style.id === 'cassiopeia-default' && style.isDefault));
-    assert.equal((await service.templateStyles.get('cassiopeia-default')).params.colorName, 'standard');
+    assert.equal((await service.templateStyles.get('cassiopeia-default')).params.colorName, 'petrobras');
     assert.deepEqual(repositorySnapshot(repositories), before, 'defaults legados não escrevem durante a leitura');
     await service.componentOptions.save('content', { listLimit: 17 }, { etag: row.etag });
     assert.equal((await service.componentOptions.get('content')).values.listLimit, 17);

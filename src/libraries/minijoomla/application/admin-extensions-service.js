@@ -9,7 +9,7 @@ import { STRUCTURAL_TEMPLATE_POSITIONS, BUILTIN_MODULE_KEYS, NATIVE_PLUGIN_KEYS,
 import { moduleTypeCatalog } from './module-catalog.js';
 import { moduleState } from './module-assignment.js';
 import { normalizeParamDefinitions, normalizeParamValues, parseJsonObject } from './declared-params.js';
-import { BUILTIN_TEMPLATES, effectiveTemplateStyles, templateParamDefinitions, validateTemplateStyles, parseTemplateStyles } from './template-styles.js';
+import { BUILTIN_TEMPLATES, BUILTIN_TEMPLATE_TITLES, effectiveTemplateStyles, templateParamDefinitions, validateTemplateStyles, parseTemplateStyles } from './template-styles.js';
 import { COMPONENT_OPTIONS, findComponentOptions, mergeComponentParams, resolveComponentParams } from './component-options.js';
 import { parseExtensionManifest, manifestRecordJson } from './extension-manifest.js';
 import { readTemplateMetadata } from './template-metadata.js';
@@ -70,7 +70,7 @@ export function createExtensionAdministration({ repositories, extensions, module
 
   async function templateCatalog() {
     const rows = await templateRows();
-    const builtins = BUILTIN_TEMPLATES.map((key) => ({ key, title: key === 'default' ? 'MiniJoomla (padrão)' : 'Cassiopeia', builtin: true, enabled: true, positions: STRUCTURAL_TEMPLATE_POSITIONS.filter((position) => position !== 'component') }));
+    const builtins = BUILTIN_TEMPLATES.map((key) => ({ key, title: BUILTIN_TEMPLATE_TITLES[key] ?? key, builtin: true, enabled: true, positions: STRUCTURAL_TEMPLATE_POSITIONS.filter((position) => position !== 'component') }));
     const registered = rows.filter((row) => !BUILTIN_TEMPLATES.includes(row.key)).map((row) => {
       // Ausência legada é distinta de JSON persistido inválido.
       const descriptor = Object.getOwnPropertyDescriptor(row, 'positionsJson');

@@ -12,7 +12,7 @@
 
 MINIJOOMLA suporta:
 
-1. **Templates builtin** (`default`, `cassiopeia`): registrados por `import` estático (`BUILTINS`).
+1. **Templates builtin** (`default`, `cassiopeia`, `corporativo`, `criativo`; ver [Temas integrados](#temas-integrados)): registrados por `import` estático (`BUILTINS`).
 2. **Templates instalados** (externos): registrados por manifesto e carregados em runtime via `import()` dinâmico, com gates de URL/mesma-origem.
 
 <a id="escopo-de-renderização-do-cabeçalho-e-do-rodapé"></a>
@@ -100,7 +100,8 @@ configuração, não decisões de ocultação automática.
 O runtime fornece `componentVisible` ao `renderShell` (padrão `true`; `false`
 somente na home modular normal). Templates instalados devem respeitar esse sinal
 e manter a região principal acessível para oferecer a mesma remoção de espaço
-residual. Os dois builtins utilizam o Cassiopeia e suportam esse contrato.
+residual. Os quatro builtins suportam esse contrato: `default` e `cassiopeia` usam o shell do Cassiopeia;
+`corporativo` e `criativo` têm shells próprios derivados dele (ver [Temas integrados](#temas-integrados)).
 
 ---
 
@@ -329,6 +330,41 @@ Não garante:
 ### `bindShell` e acessibilidade (resumo)
 
 - Menu mobile + Escape + foco no resize + skip/back-top sem alterar hash do router.
+
+
+<a id="temas-integrados"></a>
+## Temas integrados (Cassiopeia, Corporativo e Criativo)
+
+A distribuição traz três temas integrados, escolhidos em **Configuração → Template** (ou na lista de templates do
+painel). Os três usam as **mesmas 15 posições** do Cassiopeia (`topbar` … `footer`), então trocar de tema não exige
+reatribuir módulos. Todos implementam os escopos `header` e `footer` das páginas híbridas e o contrato de
+`componentVisible`.
+
+| Chave | Título | Origem | Visual |
+| --- | --- | --- | --- |
+| `cassiopeia` | Cassiopeia | base do MiniJoomla (inspirada no Cassiopeia do Joomla) | esquema **Petrobras** por padrão: cabeçalho verde `#008542` com faixa amarela `#FDC82F`, rodapé azul `#006298`, cantos retos, sem sombras; os esquemas azul e bordô continuam disponíveis em `colorName` |
+| `corporativo` | Corporativo | template gratuito TemplateToaster "Corporate" | cabeçalho branco de 90 px com marca, menu centralizado em maiúsculas e busca; banner com foto e título centralizado; rodapé escuro em duas faixas |
+| `criativo` | Criativo | template gratuito TemplateToaster "Creative Concept" | cabeçalho branco de 107 px com menu à direita; banner com foto e título em duas linhas alinhado à esquerda; destaque verde-limão `#A9C200`; rodapé escuro |
+
+### Parâmetros dos temas Corporativo e Criativo
+
+Além de marca, logotipo, título, descrição, layout fluido, cabeçalho fixo e voltar ao topo (iguais ao Cassiopeia):
+
+- `heroShow`: mostra o banner próprio do tema em todas as páginas (`all`, padrão) ou o oculta (`none`).
+- `heroImage`: imagem do banner; vazio usa a foto do tema. URL insegura volta ao padrão com aviso sanitizado.
+- `heroHeight`: grande, média (420 px) ou compacta (260 px).
+- Textos do banner (`heroTitle`, no Criativo também `heroHighlight`, `heroText`, `heroButtonText`) e
+  `heroButtonLink`: o botão só aparece com link válido e texto. Parâmetro nunca gravado usa o texto padrão; texto
+  apagado no painel omite a linha.
+- `footerText`: texto do rodapé; vazio mostra "© nome do site".
+
+Um módulo publicado na posição `banner` substitui o banner próprio do tema. O rodapé sempre mostra o crédito
+"Designed With TemplateToaster", exigido pela licença dos originais (ver
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
+
+### Prévia local
+
+`node scripts/serve-local.js` e abrir `examples/index.html?template=corporativo` (ou `criativo`, `cassiopeia`).
 
 ---
 

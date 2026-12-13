@@ -11,12 +11,17 @@
 import { ValidationError, ownDataValue } from '../core/contracts.js';
 import { normalizeParamDefinitions, normalizeParamValues, defaultParamValues, parseJsonObject } from './declared-params.js';
 import { TEMPLATE_PARAM_DEFINITIONS as CASSIOPEIA_DEFINITIONS } from '../../../templates/cassiopeia/index.js';
+import { TEMPLATE_PARAM_DEFINITIONS as CORPORATIVO_DEFINITIONS } from '../../../templates/corporativo/index.js';
+import { TEMPLATE_PARAM_DEFINITIONS as CRIATIVO_DEFINITIONS } from '../../../templates/criativo/index.js';
 
-export const BUILTIN_TEMPLATES = Object.freeze(['default', 'cassiopeia']);
+export const BUILTIN_TEMPLATES = Object.freeze(['default', 'cassiopeia', 'corporativo', 'criativo']);
+export const BUILTIN_TEMPLATE_TITLES = Object.freeze({ default: 'MiniJoomla (padrão)', cassiopeia: 'Cassiopeia', corporativo: 'Corporativo', criativo: 'Criativo' });
 
 const DEFINITIONS = Object.freeze({
   default: normalizeParamDefinitions([]),
-  cassiopeia: normalizeParamDefinitions(CASSIOPEIA_DEFINITIONS)
+  cassiopeia: normalizeParamDefinitions(CASSIOPEIA_DEFINITIONS),
+  corporativo: normalizeParamDefinitions(CORPORATIVO_DEFINITIONS),
+  criativo: normalizeParamDefinitions(CRIATIVO_DEFINITIONS)
 });
 
 function builtinDefinitions(templateKey) {

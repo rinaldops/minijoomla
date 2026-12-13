@@ -1,11 +1,15 @@
 import { renderShell, bindShell as bindCassiopeiaShell } from '../../../templates/cassiopeia/index.js';
+import { renderShell as renderCorporativoShell, bindShell as bindCorporativoShell } from '../../../templates/corporativo/index.js';
+import { renderShell as renderCriativoShell, bindShell as bindCriativoShell } from '../../../templates/criativo/index.js';
 import { ownDataValue } from '../core/contracts.js';
 import { templatePositions } from './extension-input.js';
 import { readTemplateMetadata } from './template-metadata.js';
 
 const BUILTINS = Object.freeze({
   default: { render: renderShell, bind: bindCassiopeiaShell, styles: ['../../../media/templates/site/cassiopeia/css/template.css'], supportsHeader: true, headerPositions: ['topbar', 'below-top', 'menu', 'search'], supportsFooter: true, footerPositions: ['footer'] },
-  cassiopeia: { render: renderShell, bind: bindCassiopeiaShell, styles: ['../../../media/templates/site/cassiopeia/css/template.css'], supportsHeader: true, headerPositions: ['topbar', 'below-top', 'menu', 'search'], supportsFooter: true, footerPositions: ['footer'] }
+  cassiopeia: { render: renderShell, bind: bindCassiopeiaShell, styles: ['../../../media/templates/site/cassiopeia/css/template.css'], supportsHeader: true, headerPositions: ['topbar', 'below-top', 'menu', 'search'], supportsFooter: true, footerPositions: ['footer'] },
+  corporativo: { render: renderCorporativoShell, bind: bindCorporativoShell, styles: ['../../../media/templates/site/corporativo/css/template.css'], supportsHeader: true, headerPositions: ['topbar', 'below-top', 'menu', 'search'], supportsFooter: true, footerPositions: ['footer'] },
+  criativo: { render: renderCriativoShell, bind: bindCriativoShell, styles: ['../../../media/templates/site/criativo/css/template.css'], supportsHeader: true, headerPositions: ['topbar', 'below-top', 'menu', 'search'], supportsFooter: true, footerPositions: ['footer'] }
 });
 
 function assetUrl(value, base, extension) {

@@ -13,7 +13,7 @@ export const TEMPLATE_PARAM_DEFINITIONS = Object.freeze([
   { name: 'logoFile', type: 'url', label: 'Arquivo do logotipo', default: '' },
   { name: 'siteTitle', type: 'text', label: 'Título exibido', default: '' },
   { name: 'siteDescription', type: 'textarea', label: 'Descrição exibida', default: '' },
-  { name: 'colorName', type: 'select', label: 'Esquema de cores', default: 'standard', options: [{ value: 'standard', label: 'Padrão — Cassiopeia azul' }, { value: 'alternative', label: 'Alternativo — Cassiopeia bordô' }] },
+  { name: 'colorName', type: 'select', label: 'Esquema de cores', default: 'petrobras', options: [{ value: 'petrobras', label: 'Petrobras — identidade institucional' }, { value: 'standard', label: 'Padrão — Cassiopeia azul' }, { value: 'alternative', label: 'Alternativo — Cassiopeia bordô' }] },
   { name: 'useFontScheme', type: 'select', label: 'Fonte', default: 'system', options: [{ value: 'system', label: 'Fonte do sistema' }, { value: 'roboto', label: 'Roboto instalado / fonte do sistema' }] },
   { name: 'fluidContainer', type: 'checkbox', label: 'Layout fluido', default: false },
   { name: 'stickyHeader', type: 'checkbox', label: 'Cabeçalho fixo', default: false },
@@ -107,7 +107,7 @@ export function resolveTemplateParams(config = {}, { warn = globalThis.console?.
     const enabled = flag(source.brand, true, 'brand', issues);
     brand = !enabled ? 'none' : safeLogo ? 'logo' : 'title';
   }
-  const color = choice(source.colorName, 'colorName', ['standard', 'alternative'], issues, (item) => {
+  const color = choice(source.colorName, 'colorName', ['petrobras', 'standard', 'alternative'], issues, (item) => {
     const alias = item.replace(/^colors_/, '');
     return alias === 'default' ? 'standard' : alias;
   });
@@ -119,7 +119,7 @@ export function resolveTemplateParams(config = {}, { warn = globalThis.console?.
     logoFile: safeLogo,
     siteTitle: text(source.siteTitle, 'siteTitle', issues),
     siteDescription: text(source.siteDescription, 'siteDescription', issues),
-    colorName: color === 'alternative' ? 'alternative' : 'standard',
+    colorName: color === 'alternative' ? 'alternative' : color === 'standard' ? 'standard' : 'petrobras',
     useFontScheme: font,
     fluidContainer: flag(source.fluidContainer, false, 'fluidContainer', issues),
     stickyHeader: flag(source.stickyHeader, false, 'stickyHeader', issues),
