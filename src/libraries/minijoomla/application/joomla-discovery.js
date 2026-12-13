@@ -1,12 +1,19 @@
 import { ValidationError } from '../core/contracts.js';
 import { NATIVE_MODULE_PACKAGES } from './module-catalog.js';
+import { LEGACY_MODULE_KEYS } from './module-keys.js';
 import { NATIVE_PLUGIN_KEYS } from './extension-input.js';
 import { PLUGIN_GROUPS } from './extension-manifest.js';
 import { BUILTIN_TEMPLATES as BUILTIN_TEMPLATE_KEYS } from './template-styles.js';
 import { parseJoomlaManifest, manifestBytes, packageBase, packagePath, packageAsset, MAX_MANIFEST_BYTES, JOOMLA_PROFILE } from './joomla-manifest.js';
 
 const NATIVE_FOLDERS = new Set(NATIVE_MODULE_PACKAGES.map((module) => module.folder));
-const NATIVE_KEYS = new Set(NATIVE_MODULE_PACKAGES.map((module) => module.key));
+/*
+ * F1a (§4, item 4): as chaves ANTIGAS dos nativos continuam RESERVADAS na
+ * descoberta — um pacote de terceiros não pode instalar um módulo que se
+ * finja ser `articles-latest` (ou qualquer outro legado da tabela), pela
+ * mesma razão de antes: o alias colidiria com um tipo nativo do núcleo.
+ */
+const NATIVE_KEYS = new Set([...NATIVE_MODULE_PACKAGES.map((module) => module.key), ...Object.keys(LEGACY_MODULE_KEYS)]);
 const NATIVE_PLUGIN_ELEMENTS = new Set(NATIVE_PLUGIN_KEYS);
 const BUILTIN_TEMPLATES = new Set(BUILTIN_TEMPLATE_KEYS);
 const HEX = /^[a-f0-9]{64}$/;

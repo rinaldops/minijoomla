@@ -43,7 +43,7 @@ const FIXTURES = {
     added: 'Ordering Folder ParamsJson ManifestJson', clear: 'paramsJson'
   },
   moduleInstances: {
-    input: { title: 'Módulo local', extensionKey: 'articles-latest', position: 'sidebar', ordering: 0, settingsJson: '{"limit":3}', enabled: true, scopeKind: 'All', scopeRoute: '', scopeCategoryAlias: '', showTitle: false, publishUp: '2026-01-01T00:00:00.000Z', publishDown: '2027-01-01T00:00:00.000Z', trashed: true, assignment: 'only', assignmentJson: '["route:home"]', note: 'Nota local', moduleLayout: 'compacto' },
+    input: { title: 'Módulo local', extensionKey: 'mod_articles_latest', position: 'sidebar', ordering: 0, settingsJson: '{"limit":3}', enabled: true, scopeKind: 'All', scopeRoute: '', scopeCategoryAlias: '', showTitle: false, publishUp: '2026-01-01T00:00:00.000Z', publishDown: '2027-01-01T00:00:00.000Z', trashed: true, assignment: 'only', assignmentJson: '["route:home"]', note: 'Nota local', moduleLayout: 'compacto' },
     names: 'Title ExtensionKey Position Ordering SettingsJson Enabled ScopeKind ScopeRoute ScopeCategoryAlias ShowTitle PublishUp PublishDown Trashed Assignment AssignmentJson Note ModuleLayout',
     added: 'ShowTitle PublishUp PublishDown Trashed Assignment AssignmentJson Note ModuleLayout', clear: 'publishDown'
   },

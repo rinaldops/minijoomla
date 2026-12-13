@@ -26,6 +26,7 @@ import { footerModule } from '../../modules/mod_footer/mod_footer.js';
 import { articlesModule } from '../../modules/mod_articles/mod_articles.js';
 import { layoutRowModule } from '../../modules/mod_layout_row/mod_layout_row.js';
 import { DEFAULT_IMPORT, createExtensionLoader, resolveModuleEntries, TEMPLATE_MODULE_POSITIONS } from './modules/dynamic-modules.js';
+import { canonicalModuleKey } from './application/module-keys.js';
 import { resolveActiveMenuItemId, menuPathKey } from './application/module-assignment.js';
 import { parseMenuPath } from './application/menu-path.js';
 import { resolveLayoutRenderer, VIEW_LAYOUT_TARGET_BY_ROUTE, buildTemplateLayoutIndex, layoutTargetOfModuleKey } from './application/template-layouts.js';
@@ -62,6 +63,12 @@ const ROUTES = [
 // Mesmo critério do mod_menu: itens não publicados nunca configuram a página.
 const RUNTIME_MENU_PUBLISHED = new Set([true, 1, '1', 'Published', 'published', 'Publicado', 'publicado']);
 const isMenuItemPublishedForRuntime = (item) => item.published === undefined || RUNTIME_MENU_PUBLISHED.has(item.published);
+/* F1a (§4.4): uma instância `articles-featured` pertence à extensão legada
+ * registrada com essa chave; resolveModuleEntries não a canoniza. */
+// Só o legado `articles-featured` (extensão instalada antes de o tipo virar
+// nativo) mantém a posse da chave antiga; nas demais, o nativo canônico vence,
+// como antes da F1a (o registro estático sempre prevaleceu sobre extensões).
+const moduleExtensionKeys = (extensions) => (Array.isArray(extensions) ? extensions.filter((row) => row?.type === 'Module' && row.key === 'articles-featured').map((row) => row.key) : []);
 // Plugins nativos são opt-in: só rodam com uma linha Plugin habilitada apontando para `native:<chave>`.
 const NATIVE_PLUGINS = Object.freeze(Object.fromEntries([emailcloakPlugin, pagebreakPlugin, loadmodulePlugin, pagenavigationPlugin].map((plugin) => [`native:${plugin.name}`, plugin])));
 const LOAD_ERROR = '<section class="error-state" role="alert"><h1>Não foi possível carregar</h1><p>Tente novamente mais tarde.</p></section>';
@@ -76,14 +83,14 @@ export function createApplication({
   const events = new EventBus();
   const content = createContentService(adapter, siteConfig);
   const modules = createModuleRegistry()
-    .register('menu', menuModule).register('breadcrumbs', breadcrumbsModule).register('search', searchModule)
-    .register('articles-latest', articlesLatestModule).register('articles-category', articlesCategoryModule)
-    .register('articles-news', articlesNewsModule).register('tags-similar', tagsSimilarModule)
-    .register('tags-popular', tagsPopularModule).register('articles-archive', articlesArchiveModule)
-    .register('custom-html', customHtmlModule).register('login', loginModule)
-    .register('articles-categories', articlesCategoriesModule).register('related-items', relatedItemsModule)
-    .register('footer', footerModule).register('articles', articlesModule)
-    .register('layout-row', layoutRowModule);
+    .register('mod_menu', menuModule).register('mod_breadcrumbs', breadcrumbsModule).register('mod_search', searchModule)
+    .register('mod_articles_latest', articlesLatestModule).register('mod_articles_category', articlesCategoryModule)
+    .register('mod_articles_news', articlesNewsModule).register('mod_tags_similar', tagsSimilarModule)
+    .register('mod_tags_popular', tagsPopularModule).register('mod_articles_archive', articlesArchiveModule)
+    .register('mod_custom', customHtmlModule).register('mod_login', loginModule)
+    .register('mod_articles_categories', articlesCategoriesModule).register('mod_related_items', relatedItemsModule)
+    .register('mod_footer', footerModule).register('mod_articles', articlesModule)
+    .register('mod_layout_row', layoutRowModule);
   const extensionLoader = createExtensionLoader({ importModule: (url) => NATIVE_PLUGINS[url] ?? (importModule ?? DEFAULT_IMPORT)(url) });
   const templateRuntime = createTemplateRuntime({ importModule, documentRef, registeredModuleKeys: () => modules.keys() });
   const headerScope = scope === 'header';
@@ -117,7 +124,7 @@ export function createApplication({
   for (const plugin of Array.isArray(pluginDefinitions) ? pluginDefinitions : []) plugins.register(plugin);
   let latestNavigation = 0;
   let started = false;
-  const customHtmlEntry = siteConfig.customHtml ? [{ name: 'custom-html', order: 40, settings: siteConfig.customHtml }] : [];
+  const customHtmlEntry = siteConfig.customHtml ? [{ name: 'mod_custom', order: 40, settings: siteConfig.customHtml }] : [];
 
   /*
    * R-01 (PLANO-R-01 §2.2–§2.4, fase 3 — módulos): índice de layouts do
@@ -163,7 +170,9 @@ export function createApplication({
 
   const pluginContext = (article, field, moduleContext, renderedModules) => ({
     article, field,
-    renderModule: (name) => (modules.has(name) ? modules.render(name, moduleContext) : ''),
+    // F1a: {loadmodule <chave antiga>} equivale a {loadmodule mod_*}: o
+    // nome citado no texto é canonizado antes de procurar no registro.
+    renderModule: (name) => { const key = canonicalModuleKey(name); return modules.has(key) ? modules.render(key, moduleContext) : ''; },
     renderPosition: (position) => renderedModules[position] ?? ''
   });
   const PLACEHOLDER = /\{(?:loadmodule|loadposition)\b[^}]*\}/g;
@@ -270,7 +279,7 @@ export function createApplication({
         route: activeLocation.route?.name,
         categoryAlias: activeLocation.route?.name === 'category' ? activeLocation.params.alias : undefined,
         menuItemId: menuActivePath ? resolveActiveMenuItemId(menuRows, menuActivePath) : undefined
-      }, new Date(), manifestPositions);
+      }, new Date(), manifestPositions, moduleExtensionKeys(extensions));
       await extensionLoader.ensurePluginsRegistered(plugins, extensions, {});
       if (navigationId !== latestNavigation) return;
       const moduleContext = {
@@ -280,7 +289,7 @@ export function createApplication({
         articleLink: (alias) => routeLink(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
         link: (path, params) => routeLink(path, params),
         siteName: siteConfig.siteName, session: siteConfig.session, componentParams: siteConfig.componentParams?.content,
-        categories: await moduleCategories(Object.values(entries).flat().some((entry) => entry.name === 'articles-categories'))
+        categories: await moduleCategories(Object.values(entries).flat().some((entry) => entry.name === 'mod_articles_categories'))
       };
       const footerModules = {};
       // Chaves de extensão efetivamente renderizadas nas posições de rodapé
@@ -379,7 +388,7 @@ export function createApplication({
       menus = menuRows;
       if (!headerScope) {
         const legacyFeatured = Array.isArray(extensions) && extensions.some(row=>row?.key==='articles-featured'&&row.type==='Module');
-        if(featuredOwnership===undefined){featuredOwnership=legacyFeatured?'registered':'native';if(!legacyFeatured)modules.register('articles-featured',articlesFeaturedModule);}
+        if(featuredOwnership===undefined){featuredOwnership=legacyFeatured?'registered':'native';if(!legacyFeatured)modules.register('mod_articles_featured',articlesFeaturedModule);}
         if(featuredOwnership==='native'&&legacyFeatured)throw new TypeError('Chave nativa em conflito com extensão registrada; recarregue para preservar sua origem.');
       }
       selectedTemplate = await templateRuntime.resolve(templateKey, templates);
@@ -407,7 +416,7 @@ export function createApplication({
           route: menuActiveLocation.route?.name,
           categoryAlias: menuActiveLocation.route?.name === 'category' ? menuActiveLocation.params.alias : undefined,
           menuItemId: menuActivePath ? resolveActiveMenuItemId(menus, menuActivePath) : undefined
-        }, new Date(), manifestPositions);
+        }, new Date(), manifestPositions, moduleExtensionKeys(extensions));
         await extensionLoader.ensurePluginsRegistered(plugins, extensions, {});
         if (navigationId !== latestNavigation) return;
         // activeItem/breadcrumbs: nó mais profundo marcado como corrente pela
@@ -431,7 +440,7 @@ export function createApplication({
           articleLink: (alias) => routeLink(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
           link: (path, params) => routeLink(path, params),
           siteName: siteConfig.siteName, session: siteConfig.session, componentParams: siteConfig.componentParams?.content,
-          categories: await moduleCategories(Object.values(entries).flat().some((entry) => entry.name === 'articles-categories'))
+          categories: await moduleCategories(Object.values(entries).flat().some((entry) => entry.name === 'mod_articles_categories'))
         };
         const headerModules = {};
         // Chaves de extensão efetivamente renderizadas (entry.name), como o
@@ -457,23 +466,23 @@ export function createApplication({
           // articles-category, que também lê `items`) não vê o override.
           // A ordem e o filtro são os do renderPosition (order crescente).
           const layoutOption = headerLayoutIndex ? { index: headerLayoutIndex } : undefined;
-          const rendered = headerAvailable[position].some((entry) => entry.name === 'breadcrumbs')
+          const rendered = headerAvailable[position].some((entry) => entry.name === 'mod_breadcrumbs')
             ? [...headerAvailable[position]].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-              .map((entry) => modules.renderPosition(position, [entry], entry.name === 'breadcrumbs' ? { ...moduleContext, items: headerBreadcrumbItems } : moduleContext, layoutOption))
+              .map((entry) => modules.renderPosition(position, [entry], entry.name === 'mod_breadcrumbs' ? { ...moduleContext, items: headerBreadcrumbItems } : moduleContext, layoutOption))
               .join('')
             : modules.renderPosition(position, headerAvailable[position], moduleContext, layoutOption);
           // Qualquer instância de menu com HTML não vazio assume o lugar do
           // menu embutido (substituição sem duplicar).
-          if (!menuInstanceDrawn && headerAvailable[position].some((entry) => entry.name === 'menu') && rendered.trim()) menuInstanceDrawn = true;
+          if (!menuInstanceDrawn && headerAvailable[position].some((entry) => entry.name === 'mod_menu') && rendered.trim()) menuInstanceDrawn = true;
           // 0.24.0: o mesmo contrato para os breadcrumbs embutidos.
-          if (!breadcrumbsInstanceDrawn && headerAvailable[position].some((entry) => entry.name === 'breadcrumbs') && rendered.trim()) breadcrumbsInstanceDrawn = true;
+          if (!breadcrumbsInstanceDrawn && headerAvailable[position].some((entry) => entry.name === 'mod_breadcrumbs') && rendered.trim()) breadcrumbsInstanceDrawn = true;
           headerModules[position] = rendered;
         }
-        const menuHtml = menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
+        const menuHtml = menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'mod_menu', (context) => modules.render('mod_menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
         externalStyles.apply([...headerModuleKeys], extensions);
         // R-01: breadcrumbs embutidos no shell — override `default` do template.
         // 0.24.0: instância desenhada assume o lugar (substituição sem duplicar).
-        const breadcrumbsHtml = breadcrumbsInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'breadcrumbs', (context) => modules.render('breadcrumbs', context))({
+        const breadcrumbsHtml = breadcrumbsInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'mod_breadcrumbs', (context) => modules.render('mod_breadcrumbs', context))({
           items: headerBreadcrumbItems
         });
         activeRenderer = selectedTemplate.render;
@@ -693,13 +702,13 @@ export function createApplication({
         route: location.route?.name,
         categoryAlias: location.route?.name === 'category' ? location.params.alias : undefined,
         menuItemId: resolveActiveMenuItemId(menus, menuActivePath)
-      }, new Date(), selectedTemplate.positions);
+      }, new Date(), selectedTemplate.positions, moduleExtensionKeys(extensions));
       await plugins.afterRoute(location);
       // A supplied repository is authoritative: removing its last row must remove the module too.
       if (!getModuleInstances) entries.sidebar.push(
-        { name: 'articles-latest', order: 10 }, { name: 'articles-news', order: 12 },
-        ...(location.route?.name === 'article' ? [{ name: 'tags-similar', order: 15 }] : []),
-        { name: 'tags-popular', order: 20 }, { name: 'articles-archive', order: 30 }, ...customHtmlEntry
+        { name: 'mod_articles_latest', order: 10 }, { name: 'mod_articles_news', order: 12 },
+        ...(location.route?.name === 'article' ? [{ name: 'mod_tags_similar', order: 15 }] : []),
+        { name: 'mod_tags_popular', order: 20 }, { name: 'mod_articles_archive', order: 30 }, ...customHtmlEntry
       );
       const availability = new Map(await Promise.all(
         [...new Set(Object.values(entries).flat().map((entry) => entry.name))]
@@ -734,12 +743,12 @@ export function createApplication({
         articleLink: (alias) => link(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
         componentParams: componentParams?.content,
         siteName: siteConfig.siteName, session: siteConfig.session, article: pendingArticle,
-        categories: await moduleCategories(Object.values(entries).flat().some((entry) => entry.name === 'articles-categories'))
+        categories: await moduleCategories(Object.values(entries).flat().some((entry) => entry.name === 'mod_articles_categories'))
       };
       // Desenho em duas passadas (Linha de colunas, 0.21.0): as posições que
       // são colunas ativas são desenhadas primeiro, para que a Linha que as
       // contém encontre o HTML pronto em renderedModules[coluna].
-      const activeColumnEntries = new Set(Object.values(entries).flat().filter((entry) => entry.name === 'layout-row').flatMap((entry) => entry.layoutRowCells ?? []).filter(Boolean));
+      const activeColumnEntries = new Set(Object.values(entries).flat().filter((entry) => entry.name === 'mod_layout_row').flatMap((entry) => entry.layoutRowCells ?? []).filter(Boolean));
       const orderedPositions = Object.entries(entries).sort(([left], [right]) => Number(activeColumnEntries.has(right)) - Number(activeColumnEntries.has(left)));
       for (const [position, positionEntries] of orderedPositions) {
         const ordered = positionEntries.filter((entry) => availability.get(entry.name)).sort((left, right) => left.order - right.order);
@@ -747,30 +756,30 @@ export function createApplication({
         for (const entry of ordered) {
           activeModuleKeys.add(entry.name);
           let context = moduleContext;
-          if (entry.name === 'articles-category' && entry.settings?.category) {
+          if (entry.name === 'mod_articles_category' && entry.settings?.category) {
             const category = await content.category(entry.settings.category, { pageSize: entry.settings.limit });
             context = { ...moduleContext, items: category?.items ?? [] };
           }
           // 0.24.0: instâncias de `breadcrumbs` desenham a trilha da página
           // atual — a MESMA (`crumbs`) que o shell passa ao embutido. O
           // override é só da instância: nenhum outro módulo vê `items` mudar.
-          if (entry.name === 'breadcrumbs') context = { ...moduleContext, items: crumbs };
-          if(entry.name==='articles-featured'&&featuredOwnership==='native'){
+          if (entry.name === 'mod_breadcrumbs') context = { ...moduleContext, items: crumbs };
+          if(entry.name==='mod_articles_featured'&&featuredOwnership==='native'){
             const selected=selectFeaturedArticles(moduleContext.featuredArticles,entry.settings);
             const prepared=await prepareCards({items:selected},moduleContext,{},false);
             if(navigationId!==latestNavigation)return;
             context={...moduleContext,featuredArticles:prepared.items,componentParams:componentParams?.content};
           }
-          if (entry.name === 'layout-row') {
+          if (entry.name === 'mod_layout_row') {
             const cols = entry.layoutRowCells ?? [];
             context = { ...context, layoutRowCells: Object.fromEntries(cols.filter(Boolean).map((name) => [name, renderedModules[name] ?? ''])), layoutRowColumns: cols };
           }
           const fragment = modules.renderPosition(position, [entry], context, layoutIndex ? { index: layoutIndex } : undefined);
           // 0.22.0: qualquer instância de `menu` desenhada (HTML não vazio)
           // assume o lugar do menu embutido do shell nesta página.
-          if (!menuInstanceDrawn && entry.name === 'menu' && fragment.trim()) menuInstanceDrawn = true;
+          if (!menuInstanceDrawn && entry.name === 'mod_menu' && fragment.trim()) menuInstanceDrawn = true;
           // 0.24.0: o mesmo contrato para `breadcrumbs` (substituição sem duplicar).
-          if (!breadcrumbsInstanceDrawn && entry.name === 'breadcrumbs' && fragment.trim()) breadcrumbsInstanceDrawn = true;
+          if (!breadcrumbsInstanceDrawn && entry.name === 'mod_breadcrumbs' && fragment.trim()) breadcrumbsInstanceDrawn = true;
           fragments.push(fragment);
         }
         renderedModules[position] = fragments.join('');
@@ -789,7 +798,7 @@ export function createApplication({
       // R-01: fallback do escopo header (template sem supportsHeader) também
       // usa o override `default` do menu quando o template declarar.
       // O menu embutido só entra quando nenhuma instância foi desenhada antes da falha.
-      const menuHtml = menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
+      const menuHtml = menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'mod_menu', (context) => modules.render('mod_menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
       documentRef.body.innerHTML = `<header class="minijoomla-header" data-template-scope="header"><a href="${internalHomeUrl ? `${escapeHtml(internalHomeUrl)}#/` : '#/'}">${escapeHtml(siteConfig.siteName || 'MINIJOOMLA')}</a>${menuHtml}</header>`;
       cleanupShell = bindMenuTree(documentRef.body);
       return;
@@ -807,11 +816,11 @@ export function createApplication({
         config: siteConfig,
         // R-01: menu/breadcrumbs embutidos no shell — override `default` do
         // template quando declarado (fallback intacto para builtins).
-        menus: menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => router.link(path), activePath: menuActivePath }),
+        menus: menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'mod_menu', (context) => modules.render('mod_menu', context))({ menus, link: (path) => router.link(path), activePath: menuActivePath }),
         // 0.24.0: instância de breadcrumbs desenhada assume o lugar
         // (substituição sem duplicar); sem instância, o embutido segue
         // exatamente como antes, inclusive omitido com componentVisible:false.
-        breadcrumbs: componentVisible && !breadcrumbsInstanceDrawn ? shellModuleDraw(selectedTemplate, 'breadcrumbs', (context) => modules.render('breadcrumbs', context))({ items: crumbs }) : '',
+        breadcrumbs: componentVisible && !breadcrumbsInstanceDrawn ? shellModuleDraw(selectedTemplate, 'mod_breadcrumbs', (context) => modules.render('mod_breadcrumbs', context))({ items: crumbs }) : '',
         content: body, modules: renderedModules, busy: false, componentVisible
       });
       const cleanupTemplate = selectedTemplate?.bind?.(documentRef.body) ?? (() => {});

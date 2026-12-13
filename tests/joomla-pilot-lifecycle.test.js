@@ -396,6 +396,9 @@ export async function runJoomlaPilotLifecycleTests({ packageDirectories } = {}) 
     const editWire = transport.audit.findLast((call) => call.method === 'MERGE' && call.path.includes("getbytitle('Modules')"));
     assert.equal(editWire.status, 204);
     assert.equal(editWire.etag, beforeEdit.etag);
+    // F1a: salvar pelo painel grava a chave canônica — neste caso a extensão
+    // instalada, dona do tipo, mantém a própria chave; a canonização da
+    // instância legada entra no mesmo MERGE quando a chave é da tabela.
     assert.deepEqual(Object.keys(editWire.body), ['SettingsJson'], 'domain settings is mapped to the actual SharePoint text field');
     const html = await render();
     assert.match(html, /camap-mc--center/);

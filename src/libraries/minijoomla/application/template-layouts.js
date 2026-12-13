@@ -127,6 +127,7 @@
  */
 import { ValidationError } from '../core/contracts.js';
 import { LAYOUT_ROW_KEY } from '../modules/layout-row.js';
+import { canonicalModuleKey } from './module-keys.js';
 
 export const LAYOUT_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
 export const DEFAULT_LAYOUT_NAME = 'default';
@@ -155,8 +156,10 @@ export const VIEW_LAYOUT_TARGET_BY_ROUTE = Object.freeze({
   archive: 'com_content.archive'
 });
 
-/** Módulos embutidos no shell: alvos válidos em qualquer escopo, só `default`. */
-export const SHELL_MODULE_TARGETS = Object.freeze(['module:menu', 'module:breadcrumbs']);
+/** Módulos embutidos no shell: alvos válidos em qualquer escopo, só `default`.
+ * Chave canônica (mod_*) e antiga (kebab) de menu/breadcrumbs são ambas
+ * aceitas como alvo; a canonização em resolveLayoutTarget as une. */
+export const SHELL_MODULE_TARGETS = Object.freeze(['module:mod_menu', 'module:mod_breadcrumbs', 'module:menu', 'module:breadcrumbs']);
 
 /* (R-01 §2.3 — decisão final: campo independente e parâmetro LIVRE) A escolha
  * de layout por instância NÃO persiste em settingsJson: vive no CAMPO
@@ -203,7 +206,7 @@ export function assertModuleLayoutSettingsKey(declaredParamNames) {
 }
 
 const VIEW_TARGETS = new Set(VIEW_LAYOUT_TARGETS);
-const SHELL_MODULE_KEYS = new Set(['menu', 'breadcrumbs']);
+const SHELL_MODULE_KEYS = new Set(['mod_menu', 'mod_breadcrumbs']);
 const encoder = new TextEncoder();
 const LAYOUT_ISSUE_WARN_MESSAGE = 'MINIJOOMLA: layout de template indisponível; usando o desenho padrão.';
 
@@ -220,7 +223,7 @@ export function normalizeLayoutName(value) {
 
 /** Alvo `module:<chave>` a partir da chave do tipo; null quando vazia/não-string. */
 export function layoutTargetOfModuleKey(key) {
-  return typeof key === 'string' && key ? MODULE_TARGET_PREFIX + key : null;
+  return typeof key === 'string' && key ? MODULE_TARGET_PREFIX + canonicalModuleKey(key) : null;
 }
 
 function registeredKeySet(registeredModuleKeys) {
@@ -237,15 +240,19 @@ function registeredKeySet(registeredModuleKeys) {
  * Resolve um alvo. Retorna descriptor `{ kind: 'view' }`,
  * `{ kind: 'module', moduleKey, embedded?, refused? }`, ou null quando o alvo
  * não é uma view da lista fechada nem `module:<chave registrada>`.
- * `module:menu`/`module:breadcrumbs` são sempre válidos (embutidos no shell);
- * `module:layout-row` é recusado nesta versão (viabilidade da fase 2).
+ * `module:mod_menu`/`module:mod_breadcrumbs` são sempre válidos (embutidos
+ * no shell), inclusive escritos com a chave antiga (`module:menu`/
+ * `module:breadcrumbs`); `module:mod_layout_row` é recusado nesta versão
+ * (viabilidade da fase 2). Chave antiga de módulo nativo no alvo
+ * (`module:articles-latest`) resolve como a canônica — o alvo devolvido é
+ * sempre o canônico, para o template-runtime cruzar catálogo×funções.
  */
 export function resolveLayoutTarget(target, { registeredModuleKeys = [] } = {}) {
   if (typeof target !== 'string') return null;
   if (VIEW_TARGETS.has(target)) return { kind: 'view' };
   if (!target.startsWith(MODULE_TARGET_PREFIX)) return null;
-  const moduleKey = target.slice(MODULE_TARGET_PREFIX.length);
-  if (!moduleKey) return null;
+  const moduleKey = canonicalModuleKey(target.slice(MODULE_TARGET_PREFIX.length));
+  if (!moduleKey || typeof moduleKey !== 'string') return null;
   if (SHELL_MODULE_KEYS.has(moduleKey)) return { kind: 'module', moduleKey, embedded: true };
   if (moduleKey === LAYOUT_ROW_KEY) return { kind: 'module', moduleKey, refused: true };
   return registeredKeySet(registeredModuleKeys).has(moduleKey) ? { kind: 'module', moduleKey } : null;
@@ -406,7 +413,13 @@ function scanTemplateLayoutFunctions(template, registeredModuleKeys, report) {
     }
     if (nameCount) {
       Object.freeze(names);
-      defineData(targets, rawTarget, names);
+      // Alvo canonizado: manifesto/entrypoint escritos com chave antiga
+      // (`module:articles-latest`) indexam pela canônica, a MESMA forma que
+      // layoutTargetOfModuleKey(name) usa para procurar em runtime. Alvos de
+      // VIEW não têm moduleKey e permanecem como gravados.
+      const indexedTarget = info.kind === 'module' ? MODULE_TARGET_PREFIX + info.moduleKey : info.kind === 'view' ? rawTarget : null;
+      if (indexedTarget === null) continue;
+      defineData(targets, indexedTarget, names);
       targetCount += 1;
     }
   }
@@ -467,7 +480,10 @@ function checkCatalogEntry(raw, registeredModuleKeys) {
   if (!label || label.length > LAYOUT_LABEL_MAX_CHARS) {
     return { problem: { code: 'layout-label-invalid', message: 'label deve ser um texto de 1 a 100 caracteres.' } };
   }
-  return { entry: Object.freeze({ target: rawTarget, name, label }) };
+  // Catálogo também canoniza o alvo de módulo: a mesma forma que o índice
+  // do scan usa; alvos de view permanecem exatamente como gravados.
+  const catalogTarget = info.kind === 'module' ? MODULE_TARGET_PREFIX + info.moduleKey : rawTarget;
+  return { entry: Object.freeze({ target: catalogTarget, name, label }) };
 }
 
 function parseCatalogShape(value) {
@@ -659,10 +675,16 @@ export function buildTemplateLayoutIndex({ template, catalog, registeredModuleKe
  */
 export function resolveLayoutRenderer({ index, target, requested, original, warn } = {}) {
   if (typeof original !== 'function') throw new TypeError('Desenho original obrigatório como fallback do alvo.');
+  // F1a: alvo escrito com a chave antiga (`module:articles-latest`) resolve
+  // como o canônico (`module:mod_articles_latest`), a mesma canonização do
+  // índice — chaves antigas continuam selecionáveis em runtime.
+  const canonicalTarget = typeof target === 'string' && target.startsWith(MODULE_TARGET_PREFIX)
+    ? MODULE_TARGET_PREFIX + canonicalModuleKey(target.slice(MODULE_TARGET_PREFIX.length))
+    : target;
   const fetchEntry = (name) => {
-    if (typeof target !== 'string' || typeof name !== 'string') return undefined;
+    if (typeof canonicalTarget !== 'string' || typeof name !== 'string') return undefined;
     const byTarget = ownDataField(index, 'targets');
-    const map = ownDataField(byTarget, target);
+    const map = ownDataField(byTarget, canonicalTarget);
     const entry = ownDataField(map, name);
     return entry && typeof entry === 'object' ? entry : undefined;
   };

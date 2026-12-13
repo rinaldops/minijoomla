@@ -597,7 +597,7 @@ export async function runAdminExtensionsServiceTests() {
 
   // Módulos
   const catalog = await service.moduleInstances.catalog();
-  assert.ok(catalog.some((type) => type.key === 'articles-latest' && type.params.some((param) => param.name === 'limit')));
+  assert.ok(catalog.some((type) => type.key === 'mod_articles_latest' && type.params.some((param) => param.name === 'limit')));
   assert.ok(catalog.some((type) => type.key === 'module-x' && type.params[0].name === 'color'));
   assert.equal((await service.moduleInstances.positions()).template, 'cassiopeia');
   const created = await service.moduleInstances.create({
@@ -707,7 +707,7 @@ export async function runAdminExtensionsServiceTests() {
   // Instalador
   const manifest = { type: 'Plugin', key: 'share', title: 'Compartilhar', version: '1.0.0', entryPointUrl: './extensions/share.js', group: 'content', params: [{ name: 'network', type: 'select', options: ['x', 'y'] }] };
   assert.equal(parseExtensionManifest(JSON.stringify(manifest)).group, 'content');
-  for (const bad of [{ ...manifest, entryPointUrl: 'javascript:alert(1)' }, { ...manifest, entryPointUrl: 'https://evil.example/x.js' }, { ...manifest, type: 'Component' }, { ...manifest, key: 'search', type: 'Module' }, { ...manifest, params: [{ name: 'x', type: 'eval' }] }]) {
+  for (const bad of [{ ...manifest, entryPointUrl: 'javascript:alert(1)' }, { ...manifest, entryPointUrl: 'https://evil.example/x.js' }, { ...manifest, type: 'Component' }, { ...manifest, key: 'search', type: 'Module' }, { ...manifest, key: 'mod_search', type: 'Module' }, { ...manifest, params: [{ name: 'x', type: 'eval' }] }]) {
     assert.throws(() => service.installer.preview(bad), ValidationError, JSON.stringify(bad));
   }
   assert.throws(() => service.installer.preview('{not json'), ValidationError);

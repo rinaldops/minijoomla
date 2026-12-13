@@ -561,7 +561,7 @@ export const JOOMLA_BLOG_DATA = {
         "key": "latest-posts",
         "values": {
           "title": "Latest Posts",
-          "extensionKey": "articles",
+          "extensionKey": "mod_articles",
           "position": "top-a",
           "ordering": 6,
           "settings": {
@@ -589,7 +589,7 @@ export const JOOMLA_BLOG_DATA = {
         "key": "archive-months",
         "values": {
           "title": "Archived Articles",
-          "extensionKey": "articles-archive",
+          "extensionKey": "mod_articles_archive",
           "position": "sidebar-right",
           "ordering": 4,
           "settings": {
@@ -612,7 +612,7 @@ export const JOOMLA_BLOG_DATA = {
         "key": "popular-tags",
         "values": {
           "title": "Popular Tags",
-          "extensionKey": "tags-popular",
+          "extensionKey": "mod_tags_popular",
           "position": "bottom-b",
           "ordering": 1,
           "settings": {},
@@ -633,7 +633,7 @@ export const JOOMLA_BLOG_DATA = {
         "key": "similar-items",
         "values": {
           "title": "Similar Items",
-          "extensionKey": "related-items",
+          "extensionKey": "mod_related_items",
           "position": "bottom-b",
           "ordering": 0,
           "settings": {
@@ -659,7 +659,7 @@ export const JOOMLA_BLOG_DATA = {
         "key": "search",
         "values": {
           "title": "Search",
-          "extensionKey": "search",
+          "extensionKey": "mod_search",
           "position": "search",
           "ordering": 1,
           "settings": {
@@ -683,7 +683,7 @@ export const JOOMLA_BLOG_DATA = {
         "key": "text-banner",
         "values": {
           "title": "Image",
-          "extensionKey": "custom-html",
+          "extensionKey": "mod_custom",
           "position": "banner",
           "ordering": 1,
           "settings": {
@@ -709,7 +709,7 @@ export const JOOMLA_BLOG_DATA = {
         "key": "older-posts",
         "values": {
           "title": "Older Posts",
-          "extensionKey": "articles",
+          "extensionKey": "mod_articles",
           "position": "bottom-b",
           "ordering": 2,
           "settings": {

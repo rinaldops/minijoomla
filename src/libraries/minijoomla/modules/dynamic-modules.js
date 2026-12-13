@@ -16,6 +16,7 @@
 import { moduleAssignmentMatches } from '../application/module-assignment.js';
 import { isWellFormedPositionName, templatePositions } from '../application/extension-input.js';
 import { isCssColor } from '../application/declared-params.js';
+import { canonicalModuleKey } from '../application/module-keys.js';
 import { LAYOUT_ROW_KEY, layoutRowColumnCount, layoutRowColumns } from './layout-row.js';
 
 export const DEFAULT_IMPORT = (url) => import(url);
@@ -75,7 +76,9 @@ export function createExtensionLoader({ importModule = DEFAULT_IMPORT, onError =
     const revision = (state.revisions.get(extensionKey) ?? 0) + 1;
     state.revisions.set(extensionKey, revision);
     const pendingRevision = pluginRevision;
-    const record = (Array.isArray(extensions) ? extensions : []).find((extension) => extension.key === extensionKey && extension.type === 'Module');
+    // F1a: um registro de extensão gravado com a chave antiga (`articles-latest`)
+    // continua desligando o nativo canônico (`mod_articles_latest`) quando enabled:false.
+    const record = (Array.isArray(extensions) ? extensions : []).find((extension) => extension.type === 'Module' && (extension.key === extensionKey || canonicalModuleKey(extension.key) === canonicalModuleKey(extensionKey)));
     if (record?.enabled === false) return false;
     // Only static/native registrations are outside this loader's ownership.
     if (moduleRegistry.has(extensionKey) && !state.managed.has(extensionKey)) return true;
@@ -372,15 +375,38 @@ function chromeAndSettings(settingsJson) {
  * permitir testes determinísticos da janela de publicação. Posições extras
  * pertencem apenas ao template ativo; uma lista inválida é rejeitada.
  *
- * Linha de colunas (0.21.0): cada instância `layout-row` não excluída
- * (mesmo despublicada ou na lixeira) publica os seus nomes de coluna como
- * posições dinâmicas desta página. Apenas as colunas de linhas ativas
- * (publicadas e atribuídas, em posição de template conhecida) recebem os
- * módulos; um módulo cuja posição é nome de coluna de qualquer linha
- * existente, mas não de uma coluna ativa, não aparece (não cai na sidebar).
+ * F1a (docs/PLANO-PADRONIZACAO-NOMES.md §4.4): cada `extensionKey` é
+ * canonizado (`mod_*`) no início da linha, antes de qualquer comparação —
+ * instância gravada com chave antiga desenha exatamente como a canônica.
+ * `extensionModuleKeys` (opcional, chaves de extensões Module REGISTRADAS
+ * no host) devolve a posse: uma chave antiga que É de extensão instalada
+ * (caso legado de `articles-featured`, extensão registrada antes de virar
+ * nativo) NÃO é canonizada — a instância pertence à extensão.
+ *
+ * Linha de colunas (0.21.0): cada instância de Linha de colunas não
+ * excluída (mesmo despublicada ou na lixeira) publica os seus nomes de
+ * coluna como posições dinâmicas desta página. Apenas as colunas de linhas
+ * ativas (publicadas e atribuídas, em posição de template conhecida)
+ * recebem os módulos; um módulo cuja posição é nome de coluna de qualquer
+ * linha existente, mas não de uma coluna ativa, não aparece (não cai na
+ * sidebar).
  */
-export function resolveModuleEntries(moduleInstances, scope = {}, now = new Date(), activeTemplatePositions = []) {
+export function resolveModuleEntries(moduleInstances, scope = {}, now = new Date(), activeTemplatePositions = [], extensionModuleKeys = null) {
   const rows = Array.isArray(moduleInstances) ? moduleInstances : [];
+  const extensionOwned = new Set((extensionModuleKeys && typeof extensionModuleKeys[Symbol.iterator] === 'function' ? extensionModuleKeys : []).filter((key) => typeof key === 'string'));
+  const canonical = (key) => {
+    const canonicalKey = canonicalModuleKey(key);
+    // Chave de extensão instalada legada com o mesmo nome da antiga nativa:
+    // a extensão é a dona do tipo (featuredOwnership) e a chave segue como está.
+    return extensionOwned.has(key) ? key : canonicalKey;
+  };
+  // A chave canônica (`mod_*`) é a única que trafega DEPOIS daqui; instâncias
+  // gravadas com a chave antiga kebab são canonizadas aqui, antes de
+  // qualquer comparação, e seguem idênticas às gravadas com a canônica
+  // (mesma entrada, mesmo HTML).
+  const sourceRows = rows.map((row) => (row && typeof row === 'object'
+    && row.extensionKey !== undefined && canonical(row.extensionKey) !== row.extensionKey
+    ? { ...row, extensionKey: canonical(row.extensionKey) } : row));
   const extraPositions = modulePositions(activeTemplatePositions).filter((position) => !KNOWN_POSITIONS.has(position));
   const knownForThisRender = extraPositions.length ? new Set([...KNOWN_POSITIONS, ...extraPositions]) : KNOWN_POSITIONS;
   const byPosition = { sidebar: [], content: [] };
@@ -391,7 +417,7 @@ export function resolveModuleEntries(moduleInstances, scope = {}, now = new Date
   // menos os que já são posições conhecidas — um nome de coluna nunca
   // pode esconder módulos de uma posição de template.
   const allColumnNames = new Set();
-  for (const row of rows) {
+  for (const row of sourceRows) {
     if (row?.extensionKey !== LAYOUT_ROW_KEY) continue;
     const { settings } = chromeAndSettings(row.settingsJson);
     if (!layoutRowColumnCount(settings)) continue;
@@ -401,7 +427,7 @@ export function resolveModuleEntries(moduleInstances, scope = {}, now = new Date
   // template conhecida (nunca outra coluna). Cada nome válido ainda sem
   // dono vira uma coluna ativa desta linha; os demais viram null. A
   // disputa por um nome repetido fica com a primeira por ordering e id.
-  const activeRows = rows
+  const activeRows = sourceRows
     .filter((row) => row?.extensionKey === LAYOUT_ROW_KEY
       && isPublishedRow(row, now) && isAssignedRow(row, scope)
       && knownForThisRender.has(row.position) && !allColumnNames.has(row.position))
@@ -419,7 +445,7 @@ export function resolveModuleEntries(moduleInstances, scope = {}, now = new Date
     rowColumns.set(row, count ? cells : []);
   }
   for (const name of columnOwner.keys()) if (!(name in byPosition)) byPosition[name] = [];
-  for (const row of rows) {
+  for (const row of sourceRows) {
     if (!isPublishedRow(row, now) || !isAssignedRow(row, scope)) continue;
     const columns = rowColumns.get(row);
     if (row.extensionKey === LAYOUT_ROW_KEY) {

@@ -14,6 +14,7 @@ import { MODULE_ASSIGNMENTS, moduleState, normalizeAssignmentTokens, normalizeAs
 import { planLegacyModuleAssignment } from '../../../libraries/minijoomla/application/legacy-module-assignment.js';
 import { PLUGIN_GROUPS } from '../../../libraries/minijoomla/application/extension-manifest.js';
 import { normalizeParamValues, parseJsonObject } from '../../../libraries/minijoomla/application/declared-params.js';
+import { canonicalModuleKey } from '../../../libraries/minijoomla/application/module-keys.js';
 import { readHomeShowComponent } from '../../../libraries/minijoomla/application/home-settings.js';
 import { layoutRowColumnsFromJson } from '../../../libraries/minijoomla/modules/layout-row.js';
 import { ValidationError, ownDataValue } from '../../../libraries/minijoomla/core/contracts.js';
@@ -769,7 +770,7 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     const silent = new Set();
     const labelOf = (row, name, index, count) => `Linha "${row?.title ?? ''}" — coluna ${index + 1} de ${count} (${name})`;
     for (const row of Array.isArray(rows) ? rows : []) {
-      if (row.extensionKey !== 'layout-row') continue;
+      if (row.extensionKey !== 'mod_layout_row' && row.extensionKey !== 'layout-row') continue;
       // Leitura tolerante: linha corrompida não derruba a lista dos módulos.
       const columns = layoutRowColumnsFromJson(row.settingsJson);
       const active = row.trashed !== true && row.enabled !== false;
@@ -886,12 +887,22 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     ]);
     const templatesCatalog = templateState?.catalog ?? [];
     const activeTemplateKey = templateState?.templateKey ?? '';
-    const typeKey = isNew ? String(location.params?.type ?? '') : record.extensionKey;
+    /*
+     * F1a §4.4b: a edição mostra a chave CANÔNICA. Instâncias antigas
+     * (kebab) continuam abrindo: o typeKey exibido/procurado no catálogo é
+     * o canônico da chave gravada (a extensão legada dona do tipo — ex.
+     * articles-featured — continua com a própria chave, que É a do
+     * catálogo); ao salvar, o serviço grava a canônica. `values.extensionKey`
+     * segue a chave gravada para o rótulo de posse, e o submit não envia a
+     * chave (campo imutável do formulário de edição).
+     */
+    const persistedKey = isNew ? String(location.params?.type ?? '') : record.extensionKey;
+    const typeKey = isNew ? persistedKey : (catalog.some((entry) => entry.key === persistedKey) ? persistedKey : canonicalModuleKey(persistedKey));
     const type = catalog.find((entry) => entry.key === typeKey) ?? null;
     const values = record ?? { enabled: true, ordering: 0, position: positions.positions.includes('sidebar-right') ? 'sidebar-right' : positions.positions[0], showTitle: true, assignment: 'all' };
     const initialDates = Object.fromEntries(['publishUp', 'publishDown'].map((name) => [name, toLocalDateTimeInput(values[name])]));
     const settings = parseJsonObject(values.settingsJson, { strict: true, field: 'settingsJson' });
-    const paramValues = typeKey === 'custom-html' && settings.title === undefined ? { ...settings, title: values.title ?? '' } : settings;
+    const paramValues = typeKey === 'mod_custom' && settings.title === undefined ? { ...settings, title: values.title ?? '' } : settings;
     const state = isNew ? 'published' : moduleState(values);
     const tokens = new Set(normalizeAssignmentTokens(values.assignmentJson));
     normalizeAssignment(values.assignment);
@@ -968,7 +979,7 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
             if (value === undefined || (!isNew && value === initialDates[name])) continue;
             input[name] = value ? new Date(value).toISOString() : null;
           }
-          if (chosenType === 'custom-html' && settings.title === undefined && !typeParams.title) input.settings.title = input.title;
+          if (chosenType === 'mod_custom' && settings.title === undefined && !typeParams.title) input.settings.title = input.title;
           // R-01 aditivo: a escolha de Layout por instância vai na COLUNA
           // independente `moduleLayout` — só quando a capacidade está
           // confirmada (fail-closed). Sem capacidade, o campo NÃO é enviado:
@@ -1002,7 +1013,7 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
      * com o seu estado (publicado/despublicado), como nas caixas.
      */
     const layoutRows = modules
-      .filter((row) => row.extensionKey === 'layout-row')
+      .filter((row) => row.extensionKey === 'mod_layout_row' || row.extensionKey === 'layout-row')
       .map((row) => ({
         row,
         columns: layoutRowColumnsFromJson(row.settingsJson)

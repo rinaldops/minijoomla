@@ -55,14 +55,16 @@ const templates = [row('cassiopeia', { title: 'Cassiopeia', key: 'cassiopeia', v
 const module = (id, extensionKey, title, position, ordering, settings, route, showTitle = true) => row(id, { title, extensionKey, position, ordering, settings, enabled: true, showTitle, scopeKind: 'All', scopeRoute: '', scopeCategoryAlias: '', trashed: false, publishUp: '2026-11-06T00:00:00.000Z', publishDown: null, assignment: route ? 'only' : 'all', assignmentTokens: route ? ['route:' + route] : [], note: '' });
 const banner = key('MODULES_MODULE_8_CONTENT').replace('%s', '#/article/typography');
 files.set('images/banners/banner.jpg', get('images/banners/banner.jpg'));
+// F1a (PLANO-PADRONIZACAO-NOMES §3.1): os dados de exemplo gravam as chaves
+// CANÔNICAS (mod_*); a tabela de correspondência aceita pacotes antigos.
 const moduleInstances = [
-  module('latest-posts', 'articles', key('MODULES_MODULE_4_TITLE'), 'top-a', 6, { limit: 3, category: 'joomla', ordering: 'title', showDate: false }, 'home', false),
-  module('archive-months', 'articles-archive', key('MODULES_MODULE_3_TITLE'), 'sidebar-right', 4, { limit: 10 }),
-  module('popular-tags', 'tags-popular', key('MODULES_MODULE_9_TITLE'), 'bottom-b', 1, {}),
-  module('similar-items', 'related-items', key('MODULES_MODULE_10_TITLE'), 'bottom-b', 0, { limit: 5, showDate: false }, 'article'),
-  module('search', 'search', key('MODULES_MODULE_7_TITLE'), 'search', 1, { label: 'Search', buttonText: 'Search' }, null, false),
-  module('text-banner', 'custom-html', key('MODULES_MODULE_8_TITLE'), 'banner', 1, { title: '', html: '<img src="__SAMPLE_MEDIA_BASE__/images/banners/banner.jpg" alt="" loading="lazy">' + banner }, 'home', false),
-  module('older-posts', 'articles', key('MODULES_MODULE_5_TITLE'), 'bottom-b', 2, { limit: 6, category: 'blog', ordering: 'oldest', showDate: false })
+  module('latest-posts', 'mod_articles', key('MODULES_MODULE_4_TITLE'), 'top-a', 6, { limit: 3, category: 'joomla', ordering: 'title', showDate: false }, 'home', false),
+  module('archive-months', 'mod_articles_archive', key('MODULES_MODULE_3_TITLE'), 'sidebar-right', 4, { limit: 10 }),
+  module('popular-tags', 'mod_tags_popular', key('MODULES_MODULE_9_TITLE'), 'bottom-b', 1, {}),
+  module('similar-items', 'mod_related_items', key('MODULES_MODULE_10_TITLE'), 'bottom-b', 0, { limit: 5, showDate: false }, 'article'),
+  module('search', 'mod_search', key('MODULES_MODULE_7_TITLE'), 'search', 1, { label: 'Search', buttonText: 'Search' }, null, false),
+  module('text-banner', 'mod_custom', key('MODULES_MODULE_8_TITLE'), 'banner', 1, { title: '', html: '<img src="__SAMPLE_MEDIA_BASE__/images/banners/banner.jpg" alt="" loading="lazy">' + banner }, 'home', false),
+  module('older-posts', 'mod_articles', key('MODULES_MODULE_5_TITLE'), 'bottom-b', 2, { limit: 6, category: 'blog', ordering: 'oldest', showDate: false })
 ];
 // Read the actual native defaults; generator imports metadata, never PHP/render code.
 const { TEMPLATE_PARAM_DEFINITIONS } = await import('../src/templates/cassiopeia/index.js');

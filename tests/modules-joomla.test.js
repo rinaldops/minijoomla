@@ -86,7 +86,8 @@ export async function runModulesJoomlaTests() {
   assert.match(breadcrumbsModule.render({ items }), /Início[\s\S]*Atual/);
 
   // catálogo
-  for (const key of ['login', 'articles-categories', 'related-items', 'footer', 'articles']) {
+  // F1a: chaves canônicas (mod_*) dos mesmos cinco tipos.
+  for (const key of ['mod_login', 'mod_articles_categories', 'mod_related_items', 'mod_footer', 'mod_articles']) {
     const type = BUILTIN_MODULE_TYPES.find((entry) => entry.key === key);
     assert.ok(type, key); assert.ok(Array.isArray(type.params) && type.params.length, key);
   }

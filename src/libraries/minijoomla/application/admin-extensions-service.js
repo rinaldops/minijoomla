@@ -96,7 +96,9 @@ export function createExtensionAdministration({ repositories, extensions, module
    */
   async function layoutRowColumnsCatalog() {
     const rows = repositories.moduleInstances ? await listAll(requireRepository(repositories, 'moduleInstances')) : [];
-    const layoutRows = rows.filter((row) => row.extensionKey === LAYOUT_ROW_KEY && row.trashed !== true);
+    // Chaves de Linha de colunas: canônica e antiga gravada por versão
+    // anterior — ambas publicam colunas (leitura tolerante à gravação legada).
+    const layoutRows = rows.filter((row) => (row.extensionKey === LAYOUT_ROW_KEY || row.extensionKey === 'layout-row') && row.trashed !== true);
     return layoutRows
       .flatMap((row) => {
         // Leitura tolerante: linha com settingsJson corrompido (só por gravação
@@ -125,7 +127,10 @@ export function createExtensionAdministration({ repositories, extensions, module
    */
   async function uniqueLayoutRowCopyNames(sourceSettings) {
     const rows = repositories.moduleInstances ? await listAll(requireRepository(repositories, 'moduleInstances')) : [];
-    const taken = new Set(rows.filter((row) => row.extensionKey === LAYOUT_ROW_KEY).flatMap((row) => layoutRowColumnsFromJson(row.settingsJson)));
+    // Chaves de Linha de colunas: canônica e antiga gravada por versão
+    // anterior — ambas publicam/reservam nomes de coluna.
+    const isRow = (row) => row.extensionKey === LAYOUT_ROW_KEY || row.extensionKey === 'layout-row';
+    const taken = new Set(rows.filter(isRow).flatMap((row) => layoutRowColumnsFromJson(row.settingsJson)));
     return layoutRowDeclaredNames(sourceSettings).map((name) => {
       if (!name || !taken.has(name)) return name;
       let index = 2;
@@ -162,7 +167,9 @@ export function createExtensionAdministration({ repositories, extensions, module
        * nomes da original (que seguem publicando os módulos existentes).
        * A cópia continua desativada, como todo duplicar.
        */
-      if (record.extensionKey === LAYOUT_ROW_KEY) {
+      if (record.extensionKey === LAYOUT_ROW_KEY || record.extensionKey === 'layout-row') {
+        // A copia grava a chave canonica mesmo quando a linha de origem e legada.
+        copy.extensionKey = LAYOUT_ROW_KEY;
         const settings = parseJsonObject(copy.settingsJson, { strict: true, field: 'settingsJson' });
         const names = await uniqueLayoutRowCopyNames(settings);
         const declared = layoutRowDeclaredNames(settings);

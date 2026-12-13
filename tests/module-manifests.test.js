@@ -25,19 +25,20 @@ export function runModuleManifestsTests() {
   assert.match(articles, /name="ordering" type="list"[^>]*default="recent"/);
   for (const value of ['recent', 'oldest', 'title']) assert.ok(articles.includes(`<option value="${value}">`));
   assert.match(manifests.get('modules/mod_custom/mod_custom.xml').toString(), /name="html" type="textarea"/);
-  assert.ok(BUILTIN_MODULE_TYPES.find(({ key }) => key === 'custom-html'), 'persisted keys remain unchanged');
+  // F1a: a chave gravada passa a ser a canônica (mod_custom); a antiga `custom-html` é aceita pela tabela de correspondência.
+  assert.ok(BUILTIN_MODULE_TYPES.find(({ key }) => key === 'mod_custom'), 'tipo HTML personalizado com a chave canônica mod_custom');
   // 0.22.0: `menu` é tipo selecionável (instância em posição substitui o menu
   // embutido); 0.24.0: `breadcrumbs` também vira tipo selecionável com o
   // mesmo desenho — instância substitui a trilha embutida do shell.
-  assert.ok(BUILTIN_MODULE_TYPES.some(({ key }) => key === 'menu'), 'menu is a selectable admin type (0.22.0)');
-  const menuType = BUILTIN_MODULE_TYPES.find(({ key }) => key === 'menu');
+  assert.ok(BUILTIN_MODULE_TYPES.some(({ key }) => key === 'mod_menu'), 'menu is a selectable admin type (0.22.0; chave canônica mod_menu desde a F1a)');
+  const menuType = BUILTIN_MODULE_TYPES.find(({ key }) => key === 'mod_menu');
   assert.equal(NATIVE_MODULE_PACKAGES.filter(({ folder }) => folder === 'mod_menu').length, 1, 'mod_menu package is not duplicated');
-  assert.equal(NATIVE_MODULE_PACKAGES.find(({ folder }) => folder === 'mod_menu').key, 'menu');
+  assert.equal(NATIVE_MODULE_PACKAGES.find(({ folder }) => folder === 'mod_menu').key, 'mod_menu');
   assert.equal(NATIVE_MODULE_PACKAGES.find(({ folder }) => folder === 'mod_menu').params, menuType.params, 'catalog params are the same object the package declares');
-  assert.ok(BUILTIN_MODULE_TYPES.some(({ key }) => key === 'breadcrumbs'), 'breadcrumbs is a selectable admin type (0.24.0)');
-  const breadcrumbsType = BUILTIN_MODULE_TYPES.find(({ key }) => key === 'breadcrumbs');
+  assert.ok(BUILTIN_MODULE_TYPES.some(({ key }) => key === 'mod_breadcrumbs'), 'breadcrumbs is a selectable admin type (0.24.0)');
+  const breadcrumbsType = BUILTIN_MODULE_TYPES.find(({ key }) => key === 'mod_breadcrumbs');
   assert.equal(NATIVE_MODULE_PACKAGES.filter(({ folder }) => folder === 'mod_breadcrumbs').length, 1, 'mod_breadcrumbs package is not duplicated');
-  assert.equal(NATIVE_MODULE_PACKAGES.find(({ folder }) => folder === 'mod_breadcrumbs').key, 'breadcrumbs');
+  assert.equal(NATIVE_MODULE_PACKAGES.find(({ folder }) => folder === 'mod_breadcrumbs').key, 'mod_breadcrumbs');
   assert.equal(NATIVE_MODULE_PACKAGES.find(({ folder }) => folder === 'mod_breadcrumbs').params, breadcrumbsType.params, 'catalog params are the same object the package declares');
   assert.equal(generateModuleManifests([], '0.5.1').size, 0);
   assert.equal(generateModuleManifests(['modules/mod_third_party/widget.js'], '0.5.1').size, 0);

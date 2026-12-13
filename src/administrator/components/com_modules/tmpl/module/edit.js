@@ -63,7 +63,7 @@ export function renderModuleForm({ isNew, typeKey, type, catalog, values, positi
    * vezes no seletor.
    */
   const columns = Array.isArray(positions.columns) ? positions.columns : [];
-  const editingLayoutRow = typeKey === 'layout-row' || values.extensionKey === 'layout-row';
+  const editingLayoutRow = typeKey === 'mod_layout_row' || values.extensionKey === 'mod_layout_row';
   const columnNames = new Set(columns.map((column) => column.name));
   const otherPositions = positions.all
     .filter((position) => !positions.positions.includes(position) && !columnNames.has(position))

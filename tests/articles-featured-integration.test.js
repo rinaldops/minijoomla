@@ -8,7 +8,7 @@ export async function runArticlesFeaturedIntegrationTests(){
  domains.articles=[{id:1,title:'Card destacado',alias:'card',state:'Published',featured:true,introtext:'<p>Resumo sanitizado</p>',fulltext:'<p>Corpo completo</p>',attribsJson:'{"images":{"image_intro":"/image.png","image_intro_alt":"Imagem"}}'},{id:2,title:'Não destacado',alias:'not-featured',state:'Published',featured:false}];
  const memory=new Map([['minijoomla-demo-v1',JSON.stringify({revision:1,domains})]]),storage={getItem:key=>memory.get(key)??null,setItem:(key,value)=>memory.set(key,value)};
  const repos=createDemoRepositories({storage}),admin=createAdminService(repos);
- assert.ok((await admin.moduleInstances.catalog()).some(type=>type.key==='articles-featured'));
+ assert.ok((await admin.moduleInstances.catalog()).some(type=>type.key==='mod_articles_featured'));
  const doc={body:{innerHTML:''},head:{appendChild(){}},baseURI:'https://site.invalid/page',createElement:()=>({setAttribute(){},remove(){}})};
  const make=()=>createApplication({documentRef:doc,autoStart:false,config:{homeView:'featured',homeCategory:'',basePath:'/portal',timezone:'UTC'},adapter:createSPMiddleAdapter({articleRepository:repos.articles,categoryRepository:repos.categories,tagRepository:repos.tags,menuRepository:repos.menu}),getModuleInstances:async()=>(await repos.moduleInstances.findMany()).items,getExtensions:async()=>[],getTemplate:async()=>[]});
  let app=make();await app.start();assert.ok(!doc.body.innerHTML.includes('module-articles-featured'),'No native instance automatically installed');app.stop();

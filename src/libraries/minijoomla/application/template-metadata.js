@@ -30,10 +30,11 @@ import { templateStyles } from './extension-input.js';
 import { normalizeParamDefinitions, parseJsonObject } from './declared-params.js';
 import { normalizeLayoutName, DEFAULT_LAYOUT_NAME, LAYOUT_LABEL_MAX_CHARS, LAYOUT_MAX_PER_TARGET, LAYOUT_MAX_TARGETS,
   MODULE_TARGET_PREFIX, SHELL_MODULE_TARGETS, VIEW_LAYOUT_TARGETS } from './template-layouts.js';
+import { canonicalModuleKey } from './module-keys.js';
 
 const FORMAT = 'minijoomla-template-metadata-v1';
 const MAX_BYTES = 64 * 1024;
-const LAYOUT_ROW_KEY = 'layout-row';
+const LAYOUT_ROW_KEY = 'mod_layout_row';
 const VIEW_TARGETS = new Set(VIEW_LAYOUT_TARGETS);
 const SHELL_TARGETS = new Set(SHELL_MODULE_TARGETS);
 
@@ -90,14 +91,19 @@ export function layoutCatalogEntries(input) {
     const target = fields.target;
     if (typeof target !== 'string' || !target || target.length > 100) throw new ValidationError('layouts.target deve ser um alvo de layout válido.');
     let embedded = false;
+    let resolvedTarget = target;
     if (VIEW_TARGETS.has(target)) {
       // Alvo de view da lista fechada (PLANO-R-01 §2.2).
     } else if (SHELL_TARGETS.has(target)) {
       embedded = true;
+      // Alvo embutido canônico (module:mod_menu/module:mod_breadcrumbs); a
+      // forma antiga (module:menu/module:breadcrumbs) segue válida.
     } else if (target.startsWith(MODULE_TARGET_PREFIX)) {
-      const moduleKey = target.slice(MODULE_TARGET_PREFIX.length);
+      const moduleKey = canonicalModuleKey(target.slice(MODULE_TARGET_PREFIX.length));
       if (moduleKey === LAYOUT_ROW_KEY) throw new ValidationError('layouts: o alvo module:layout-row não é suportado nesta versão.');
-      if (!moduleKey || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(moduleKey)) throw new ValidationError(`layouts.target inválido: ${moduleKey || 'vazio'}.`);
+      if (!moduleKey || typeof moduleKey !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(moduleKey)) throw new ValidationError(`layouts.target inválido: ${moduleKey || 'vazio'}.`);
+      // Alvo canônico só para contar duplicatas e limites por alvo.
+      resolvedTarget = MODULE_TARGET_PREFIX + moduleKey;
     } else {
       throw new ValidationError(`layouts.target inválido: ${target}.`);
     }
@@ -106,15 +112,18 @@ export function layoutCatalogEntries(input) {
     if (embedded && name !== DEFAULT_LAYOUT_NAME) throw new ValidationError('layouts: módulos embutidos no shell (menu, breadcrumbs) só aceitam o layout default.');
     const label = typeof fields.label === 'string' ? fields.label.trim() : '';
     if (!label || label.length > LAYOUT_LABEL_MAX_CHARS) throw new ValidationError('layouts.label deve ser um texto de 1 a 100 caracteres.');
-    const pairKey = `${target}\u0000${name}`;
-    if (seen.has(pairKey)) throw new ValidationError(`Layout duplicado no catálogo: ${target}/${name}.`);
-    const count = ownDataValue(perTarget, target) ?? 0;
-    if (count >= LAYOUT_MAX_PER_TARGET) throw new ValidationError(`layouts aceita no máximo ${LAYOUT_MAX_PER_TARGET} entradas por alvo: ${target}.`);
-    if (!Object.hasOwn(perTarget, target) && Object.getOwnPropertyNames(perTarget).length >= LAYOUT_MAX_TARGETS) {
+    const pairKey = `${resolvedTarget}\u0000${name}`;
+    if (seen.has(pairKey)) throw new ValidationError(`Layout duplicado no catálogo: ${resolvedTarget}/${name}.`);
+    const count = ownDataValue(perTarget, resolvedTarget) ?? 0;
+    if (count >= LAYOUT_MAX_PER_TARGET) throw new ValidationError(`layouts aceita no máximo ${LAYOUT_MAX_PER_TARGET} entradas por alvo: ${resolvedTarget}.`);
+    if (!Object.hasOwn(perTarget, resolvedTarget) && Object.getOwnPropertyNames(perTarget).length >= LAYOUT_MAX_TARGETS) {
       throw new ValidationError('layouts aceita no máximo 50 alvos.');
     }
     seen.add(pairKey);
-    Object.defineProperty(perTarget, target, { value: count + 1, enumerable: true, writable: true, configurable: true });
+    Object.defineProperty(perTarget, resolvedTarget, { value: count + 1, enumerable: true, writable: true, configurable: true });
+    // O catálogo é preservado COMO GRAVADO (alvo antigo continua antigo); só a
+    // contagem de duplicatas/limites usa o alvo canônico. A canonização para
+    // resolver o layout acontece em template-layouts.js, nos dois lados.
     entries.push(Object.freeze({ target, name, label }));
   }
   return Object.freeze(entries);

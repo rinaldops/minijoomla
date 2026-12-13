@@ -17,7 +17,10 @@ export const STRUCTURAL_TEMPLATE_POSITIONS = Object.freeze(['topbar', 'below-top
 // Nome retrocompatível (mesmo valor) — alguns call sites antigos ainda o
 // importam sob este nome; novo código deve preferir STRUCTURAL_TEMPLATE_POSITIONS.
 export const TEMPLATE_POSITIONS = STRUCTURAL_TEMPLATE_POSITIONS;
-export const BUILTIN_MODULE_KEYS = Object.freeze(['articles-latest', 'articles-category', 'articles-news', 'articles-featured', 'tags-similar', 'tags-popular', 'articles-archive', 'custom-html', 'search', 'login', 'articles-categories', 'related-items', 'footer', 'articles', 'layout-row', 'menu', 'breadcrumbs']);
+// Chaves canônicas dos tipos nativos (docs/PLANO-PADRONIZACAO-NOMES.md,
+// seção 3.1): o nome da pasta do Joomla. As antigas continuam aceitas na
+// fronteira de dados por module-keys.js (tabela de correspondência).
+export const BUILTIN_MODULE_KEYS = Object.freeze(['mod_articles_latest', 'mod_articles_category', 'mod_articles_news', 'mod_articles_featured', 'mod_tags_similar', 'mod_tags_popular', 'mod_articles_archive', 'mod_custom', 'mod_search', 'mod_login', 'mod_articles_categories', 'mod_related_items', 'mod_footer', 'mod_articles', 'mod_layout_row', 'mod_menu', 'mod_breadcrumbs']);
 
 /*
  * Formato de nome de posição declarada por um template instalado: minúsculas,

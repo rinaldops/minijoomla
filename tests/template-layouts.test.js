@@ -20,13 +20,13 @@ import {
 } from '../src/libraries/minijoomla/application/template-layouts.js';
 
 const draw = (html) => () => html;
-const REGISTERED = ['articles-latest', 'custom-html', 'reg-1', 'reg-2', 'reg-3'];
+const REGISTERED = ['mod_articles_latest', 'mod_custom', 'reg-1', 'reg-2', 'reg-3'];
 const CATALOG = [
   { target: 'com_content.category', name: 'default', label: 'Categoria padrão' },
   { target: 'com_content.category', name: 'grade', label: 'Grade' },
-  { target: 'module:articles-latest', name: 'default', label: 'Recentes padrão' },
-  { target: 'module:articles-latest', name: 'compacto', label: 'Compacto' },
-  { target: 'module:menu', name: 'default', label: 'Menu padrão' }
+  { target: 'module:mod_articles_latest', name: 'default', label: 'Recentes padrão' },
+  { target: 'module:mod_articles_latest', name: 'compacto', label: 'Compacto' },
+  { target: 'module:mod_menu', name: 'default', label: 'Menu padrão' }
 ];
 const gradeLayout = draw('<section class="grade">');
 const cvLayout = draw('<section class="cv">');
@@ -36,8 +36,8 @@ const menuLayout = draw('<nav class="alt">');
 const TEMPLATE = {
   layouts: {
     'com_content.category': { default: cvLayout, grade: gradeLayout },
-    'module:articles-latest': { default: latestDefault, compacto: compactoLayout },
-    'module:menu': { default: menuLayout }
+    'module:mod_articles_latest': { default: latestDefault, compacto: compactoLayout },
+    'module:mod_menu': { default: menuLayout }
   }
 };
 const INDEX = () => buildTemplateLayoutIndex({ template: TEMPLATE, catalog: CATALOG, registeredModuleKeys: REGISTERED, onIssue: null });
@@ -52,7 +52,7 @@ export function runTemplateLayoutsTests() {
     assert.ok(VIEW_LAYOUT_TARGETS.includes(VIEW_LAYOUT_TARGET_BY_ROUTE[route]), `alvo da rota ${route} pertence à lista fechada`);
   }
   assert.equal(VIEW_LAYOUT_TARGET_BY_ROUTE.home, 'com_content.featured', 'home renderiza featured (index.js real)');
-  assert.deepEqual(SHELL_MODULE_TARGETS, ['module:menu', 'module:breadcrumbs']);
+  assert.deepEqual(SHELL_MODULE_TARGETS, ['module:mod_menu', 'module:mod_breadcrumbs', 'module:menu', 'module:breadcrumbs']);
   assert.equal(MODULE_LAYOUT_SETTINGS_RESERVED_KEYS[0], MODULE_LAYOUT_SETTINGS_KEY, 'nome canônico é a primeira chave reservada');
   assert.equal(MODULE_LAYOUT_SETTINGS_KEY, 'moduleLayout');
   assert.equal(new Set(MODULE_LAYOUT_SETTINGS_RESERVED_KEYS).size, MODULE_LAYOUT_SETTINGS_RESERVED_KEYS.length, 'chaves reservadas sem duplicatas');
@@ -69,15 +69,19 @@ export function runTemplateLayoutsTests() {
   }
 
   /* ---- layoutTargetOfModuleKey / resolveLayoutTarget ---- */
-  assert.equal(layoutTargetOfModuleKey('articles-latest'), 'module:articles-latest');
+  assert.equal(layoutTargetOfModuleKey('articles-latest'), 'module:mod_articles_latest');
+  assert.equal(layoutTargetOfModuleKey('mod_articles_latest'), 'module:mod_articles_latest');
   assert.equal(layoutTargetOfModuleKey(''), null);
   assert.equal(layoutTargetOfModuleKey(null), null);
   assert.deepEqual(resolveLayoutTarget('com_content.category'), { kind: 'view' });
   assert.equal(resolveLayoutTarget('com_content.unknown'), null, 'view fora da lista fechada');
-  assert.deepEqual(resolveLayoutTarget('module:menu'), { kind: 'module', moduleKey: 'menu', embedded: true });
-  assert.deepEqual(resolveLayoutTarget('module:breadcrumbs'), { kind: 'module', moduleKey: 'breadcrumbs', embedded: true });
-  assert.equal(resolveLayoutTarget('module:layout-row').refused, true, 'module:layout-row recusado (§2.2: viabilidade)');
-  assert.deepEqual(resolveLayoutTarget('module:articles-latest', { registeredModuleKeys: REGISTERED }), { kind: 'module', moduleKey: 'articles-latest' });
+  assert.deepEqual(resolveLayoutTarget('module:mod_menu'), { kind: 'module', moduleKey: 'mod_menu', embedded: true });
+  assert.deepEqual(resolveLayoutTarget('module:mod_breadcrumbs'), { kind: 'module', moduleKey: 'mod_breadcrumbs', embedded: true });
+  assert.deepEqual(resolveLayoutTarget('module:menu'), { kind: 'module', moduleKey: 'mod_menu', embedded: true }, 'chave antiga resolve como a canônica');
+  assert.deepEqual(resolveLayoutTarget('module:breadcrumbs'), { kind: 'module', moduleKey: 'mod_breadcrumbs', embedded: true }, 'chave antiga resolve como a canônica');
+  assert.equal(resolveLayoutTarget('module:mod_layout_row').refused, true, 'module:mod_layout_row recusado (§2.2: viabilidade)');
+  assert.equal(resolveLayoutTarget('module:layout-row').refused, true, 'module:layout-row (antiga) também recusado');
+  assert.deepEqual(resolveLayoutTarget('module:articles-latest', { registeredModuleKeys: [...REGISTERED, 'mod_articles_latest'] }), { kind: 'module', moduleKey: 'mod_articles_latest' }, 'alvo antigo resolve como a canônica quando o canônico está registrado');
   assert.equal(resolveLayoutTarget('module:not-registered', { registeredModuleKeys: REGISTERED }), null);
   assert.equal(resolveLayoutTarget('module:not-registered'), null, 'sem registeredModuleKeys nada além do shell é módulo');
   assert.equal(resolveLayoutTarget(''), null);
@@ -90,8 +94,8 @@ export function runTemplateLayoutsTests() {
   assert.equal(Object.getPrototypeOf(scanned.targets), null, 'mapa com protótipo nulo');
   assert.equal(scanned.targets['com_content.category'].grade, gradeLayout, 'função por referência, nunca chamada no scan');
   assert.equal(scanned.targets['com_content.category'].default, cvLayout);
-  assert.equal(scanned.targets['module:articles-latest'].compacto, compactoLayout);
-  assert.equal(scanned.targets['module:menu'].default, menuLayout);
+  assert.equal(scanned.targets['module:mod_articles_latest'].compacto, compactoLayout);
+  assert.equal(scanned.targets['module:mod_menu'].default, menuLayout);
   const emptyScan = readTemplateLayouts({});
   assert.equal(Object.getOwnPropertyNames(emptyScan.targets).length, 0, 'pacote sem layouts é o caso normal');
   assert.deepEqual(emptyScan.issues, []);
@@ -273,8 +277,8 @@ export function runTemplateLayoutsTests() {
   assert.deepEqual(index.issues, [], 'interseção exata sem issues');
   assert.equal(index.targets['com_content.category'].grade.render, gradeLayout);
   assert.equal(index.targets['com_content.category'].grade.label, 'Grade', 'rótulo viaja junto para o painel');
-  assert.equal(index.targets['module:articles-latest'].compacto.render, compactoLayout);
-  assert.equal(index.targets['module:menu'].default.render, menuLayout);
+  assert.equal(index.targets['module:mod_articles_latest'].compacto.render, compactoLayout);
+  assert.equal(index.targets['module:mod_menu'].default.render, menuLayout);
   assert.ok(Object.isFrozen(index.targets) && Object.isFrozen(index.targets['com_content.category']));
   // função SEM declaração correspondente: não elegível
   const extraFn = { layouts: { 'com_content.category': { default: cvLayout, grade: gradeLayout, secreto: draw('s') } } };
@@ -327,8 +331,9 @@ export function runTemplateLayoutsTests() {
   assert.equal(render('com_tags.tags', 'grade')('y'), original('y'));
   assert.equal(render('com_content.category', 'NãoExiste')('x'), cvLayout(), 'escolha inválida tenta default');
   assert.equal(render('com_content.category', ['grade'])('x'), cvLayout(), 'não-string tenta default');
-  assert.equal(render('module:menu', 'default')('ctx'), menuLayout(), 'module:menu default');
-  assert.equal(render('module:articles-latest', 'compacto')('ctx'), compactoLayout());
+  assert.equal(render('module:mod_menu', 'default')('ctx'), menuLayout(), 'module:mod_menu default');
+  assert.equal(render('module:articles-latest', 'compacto')('ctx'), compactoLayout(), 'alvo antigo no runtime resolve como a canônica');
+  assert.equal(render('module:mod_articles_latest', 'compacto')('ctx'), compactoLayout());
   assert.throws(() => resolveLayoutRenderer({ index: INDEX(), target: 'com_content.category', original: 'não-função' }), TypeError, 'original obrigatório');
   // runtime seguro por chamada: lança e não-string usam o original naquela chamada
   const warnCalls = [];

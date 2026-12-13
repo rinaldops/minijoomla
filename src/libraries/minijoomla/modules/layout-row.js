@@ -4,12 +4,12 @@
  * admin-extensions-service). Funções puras, sem dependência do painel, para
  * que o pacote "somente site" continue independente.
  *
- * Uma Linha de colunas é um módulo nativo (`layout-row`) publicado numa
- * posição do template; cada uma das suas 2 a 4 colunas vira uma posição nova,
- * com o nome escolhido no painel. Ver docs/PLANO-LINHA-DE-COLUNAS.md e
+ * Uma Linha de colunas é um módulo nativo publicado numa posição do
+ * template; cada uma das suas 2 a 4 colunas vira uma posição nova, com o
+ * nome escolhido no painel. Ver docs/PLANO-LINHA-DE-COLUNAS.md e
  * docs/CONTRATOS.md ("Linha de colunas e posições dinâmicas").
  */
-export const LAYOUT_ROW_KEY = 'layout-row';
+export const LAYOUT_ROW_KEY = 'mod_layout_row';
 export const LAYOUT_ROW_MIN_COLUMNS = 2;
 export const LAYOUT_ROW_MAX_COLUMNS = 4;
 export const LAYOUT_ROW_DEFAULT_GAP = 24;

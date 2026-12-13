@@ -22,8 +22,8 @@ import { ValidationError } from '../src/libraries/minijoomla/core/contracts.js';
  */
 
 const LAYOUTS = [
-  { target: 'module:articles-latest', name: 'default', label: 'Recentes <b>destacado</b>' },
-  { target: 'module:articles-latest', name: 'compacto', label: 'Recentes compacto' },
+  { target: 'module:mod_articles_latest', name: 'default', label: 'Recentes <b>destacado</b>' },
+  { target: 'module:mod_articles_latest', name: 'compacto', label: 'Recentes compacto' },
   { target: 'module:module-x', name: 'lista', label: 'Lista' }
 ];
 

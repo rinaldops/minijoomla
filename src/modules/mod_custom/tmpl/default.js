@@ -7,7 +7,7 @@ import { heading, stateMessage } from '../../../libraries/minijoomla/modules/con
  * aceita as propriedades de formatação de texto e mantém o contrato exclusivo
  * de imagens (float/width/margens). */
 export const customHtmlModule = {
-  name: 'custom-html', settingsSchema: { title: 'string', html: 'string' },
+  name: 'mod_custom', settingsSchema: { title: 'string', html: 'string' },
   settings: { position: 'sidebar', state: 'ready', html: '' },
   render({ state = 'ready', settings = {}, message, ...chrome } = {}) {
     const status = stateMessage(state, message); if (status) return status;

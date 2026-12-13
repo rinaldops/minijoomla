@@ -160,7 +160,7 @@ export async function runAdminManagementTests() {
   assert.equal(installedPositionTemplate.positionsJson, '["custom-hero"]');
   const instance = await service.moduleInstances.create({ title: 'Native', extensionKey: 'articles-latest', position: 'main-top', settings: { limit: 3 } });
   const searchInstance = await service.moduleInstances.create({ title: 'Search', extensionKey: 'search', position: 'search', settings: {} });
-  assert.equal(searchInstance.extensionKey, 'search');
+  assert.equal(searchInstance.extensionKey, 'mod_search');
   assert.equal(searchInstance.position, 'search');
   assert.equal(instance.enabled, true);
   assert.equal(instance.settingsJson, '{"limit":3}');
@@ -232,8 +232,8 @@ export async function runAdminManagementTests() {
   assert.match(fake.documentRef.body.innerHTML, /Componentes nativos/);
   assert.match(fake.documentRef.body.innerHTML, /Não há instalação dinâmica/);
   await app.router.navigate('#/moduleInstances/new');
-  assert.match(fake.documentRef.body.innerHTML, /articles-latest \(nativo\)/);
-  assert.match(fake.documentRef.body.innerHTML, /<option value="search">search \(nativo\)<\/option>/);
+  assert.match(fake.documentRef.body.innerHTML, /mod_articles_latest \(nativo\)/);
+  assert.match(fake.documentRef.body.innerHTML, /<option value="mod_search">mod_search \(nativo\)<\/option>/);
   assert.doesNotMatch(fake.documentRef.body.innerHTML, /<option value="plugin-b"/);
   assert.match(fake.documentRef.body.innerHTML, /value="main-top"/);
   await app.router.navigate('#/config');

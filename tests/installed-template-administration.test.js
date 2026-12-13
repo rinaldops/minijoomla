@@ -116,7 +116,7 @@ async function runPositionValidationTests() {
   const installed = await admin.templates.create(templateInput());
   const existing = await admin.moduleInstances.create(moduleInput());
   assert.equal(existing.position, 'custom-hero');
-  assert.equal(existing.extensionKey, 'custom-html');
+  assert.equal(existing.extensionKey, 'mod_custom');
   assert.deepEqual(JSON.parse(existing.settingsJson), { html: '<p>Hero</p>' });
   assert.equal(repositories.extensions.rows.size, 0, 'native module creates no extension row');
 

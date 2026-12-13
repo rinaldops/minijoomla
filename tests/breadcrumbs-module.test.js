@@ -58,12 +58,13 @@ export async function runBreadcrumbsModuleTests() {
     'os mesmos 3 parâmetros que a entrada avulsa de NATIVE_MODULE_PACKAGES declarava');
   const pkg = NATIVE_MODULE_PACKAGES.find((module) => module.folder === 'mod_breadcrumbs');
   assert.ok(pkg, 'pacote mod_breadcrumbs continua em NATIVE_MODULE_PACKAGES');
-  assert.equal(pkg.key, 'breadcrumbs');
+  // F1a: chave canônica mod_breadcrumbs; a antiga `breadcrumbs` segue resolvendo pelo catálogo acima.
+  assert.equal(pkg.key, 'mod_breadcrumbs');
   assert.deepEqual(pkg.params.map((param) => [param.name, param.type, param.default]), type.params.map((param) => [param.name, param.type, param.default]), 'contrato igual ao do pacote');
   assert.equal(NATIVE_MODULE_PACKAGES.filter((module) => module.folder === 'mod_breadcrumbs').length, 1, 'sem duplicação do pacote');
   assert.equal(NATIVE_MODULE_PACKAGES.length, BUILTIN_MODULE_TYPES.length, 'o número de pacotes nativos gerados não muda (todos vêm de BUILTIN_MODULE_TYPES)');
-  assert.ok(BUILTIN_MODULE_KEYS.includes('breadcrumbs'), 'chave breadcrumbs no BUILTIN_MODULE_KEYS');
-  assert.ok(BUILTIN_MODULE_TYPES.some((entry) => entry.key === 'breadcrumbs'), 'tipo breadcrumbs no BUILTIN_MODULE_TYPES');
+  assert.ok(BUILTIN_MODULE_KEYS.includes('mod_breadcrumbs'), 'chave mod_breadcrumbs no BUILTIN_MODULE_KEYS');
+  assert.ok(BUILTIN_MODULE_TYPES.some((entry) => entry.key === 'mod_breadcrumbs'), 'tipo mod_breadcrumbs no BUILTIN_MODULE_TYPES');
   {
     // A aba Avançado vale para ele como para qualquer tipo nativo.
     const positions = { template: 'cassiopeia', positions: ['breadcrumbs'], all: ['breadcrumbs', 'sidebar'], columns: [] };

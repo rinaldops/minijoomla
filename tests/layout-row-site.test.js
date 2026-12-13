@@ -82,7 +82,7 @@ export async function runLayoutRowSiteTests() {
     assert.ok(entries['cel-right'] !== undefined, 'coluna 3 vira posição');
     assert.deepEqual(entries['cel-mid'].map((entry) => entry.name), ['botao'], 'módulo da coluna entra na posição dinâmica');
     const layoutEntry = entries['main-bottom'][0];
-    assert.equal(layoutEntry.name, 'layout-row');
+    assert.equal(layoutEntry.name, 'mod_layout_row');
     assert.deepEqual(layoutEntry.layoutRowCells, ['cel-left', 'cel-mid', 'cel-right'], 'entry da linha carrega as colunas');
   }
 
@@ -322,7 +322,7 @@ export async function runLayoutRowSiteTests() {
 
   // 15. Módulo layout-row: registro nativo com contrato do catálogo.
   {
-    assert.equal(layoutRowModule.name, 'layout-row');
+    assert.equal(layoutRowModule.name, 'mod_layout_row');
     assert.equal(layoutRowModule.settings.position, 'main-bottom');
     assert.equal(layoutRowModule.settings.columns, 3);
     assert.equal(layoutRowModule.settings.gap, 24);

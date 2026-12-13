@@ -25,6 +25,7 @@ import {
   BUILTIN_MODULE_KEYS, NATIVE_PLUGIN_URLS, extensionKey, sameSiteModuleUrl, enabledValue, jsonObject,
   templatePositions, templateStyles, isWellFormedPositionName
 } from './extension-input.js';
+import { canonicalModuleKey, isLegacyModuleKey } from './module-keys.js';
 import { normalizeAssignment, normalizeAssignmentTokens, normalizeDateTime } from './module-assignment.js';
 import { validateTemplateStyles, BUILTIN_TEMPLATES } from './template-styles.js';
 import { toSiteConfigOverrides } from './site-config-overrides.js';
@@ -1368,10 +1369,27 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
       if (settings[field] !== undefined && (typeof settings[field] !== 'string' || !MODULE_CLASS_PATTERN.test(settings[field]))) throw new ValidationError(`${field} aceita apenas letras, números, espaço, hífen e underscore.`);
     }
     if (settings.headerTag !== undefined && !['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div', 'span', 'p'].includes(settings.headerTag)) throw new ValidationError('headerTag inválida.');
+    /*
+     * F1a (§4.4b): o painel aceita a chave ANTIGA (kebab) e a canônica
+     * (`mod_*`); grava sempre a CANÔNICA. A exceção de posse continua a do
+     * aumento anterior: quando uma extensão REGISTRADA tem a chave antiga
+     * (legado `articles-featured`, extensão instalada antes de o tipo virar
+     * nativo), a instância pertence à extensão e a chave gravada é a da
+     * extensão. `normalized` carrega o que veio do formulário; o valor
+     * efetivamente persistido é devolvido em `extensionKey`.
+     */
+    const submitted = normalized.extensionKey;
+    const canonical = canonicalModuleKey(submitted);
     let rows = [];
-    if (!BUILTIN_MODULE_KEYS.includes(normalized.extensionKey) || normalized.extensionKey==='articles-featured') {
+    if (!BUILTIN_MODULE_KEYS.includes(canonical) || isLegacyModuleKey(submitted)) {
       rows = repositories.extensions ? await listAll(requireRepository(repositories, 'extensions')) : [];
-      if (!BUILTIN_MODULE_KEYS.includes(normalized.extensionKey) && !rows.some((row) => row.key === normalized.extensionKey && row.type === 'Module')) throw new ValidationError('extensionKey deve identificar um módulo nativo ou Module registrado.');
+    }
+    // Extensão registrada com a MESMA chave antiga submetida: dona do tipo.
+    const extensionOwned = rows.some((row) => row.key === submitted && row.type === 'Module');
+    const effectiveKey = extensionOwned ? submitted : canonical;
+    normalized.extensionKey = effectiveKey;
+    if (!extensionOwned && !BUILTIN_MODULE_KEYS.includes(effectiveKey)) {
+      if (!rows.some((row) => row.key === effectiveKey && row.type === 'Module')) throw new ValidationError('extensionKey deve identificar um módulo nativo ou Module registrado.');
     }
     // Definições e ETag da MESMA resposta findById (0.17.29e, achado 2 da
     // confirmação 2): o catálogo (findMany) só localiza o id; se a extensão
@@ -1379,7 +1397,7 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
     // snapshot validaria num schema com o ETag do outro. Repositórios sem
     // findById (fixtures legadas) mantêm o comportamento anterior, com as
     // definições do catálogo e sem conferência de troca.
-    const catalogRow = rows.find((row) => row.key === normalized.extensionKey);
+    const catalogRow = rows.find((row) => row.key === normalized.extensionKey && row.type === 'Module');
     let extensionRow = null;
     if (catalogRow && repositories.extensions && typeof repositories.extensions.findById === 'function') {
       extensionRow = await repositories.extensions.findById(catalogRow.id);
@@ -1464,8 +1482,10 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
     /** R-01 aditivo: prova explícita de readback compatível da coluna ModuleLayout (fail-closed no painel). */
     ...(layoutColumnProven ? { layoutColumn: true } : {}),
     async create(input) {
+      // F1a §4.4b: grava a canônica devolvida pela validação do snapshot
+      // (posse de extensão legada mantida por requireModuleConfiguration).
       const snapshot = await requireModuleConfiguration(input);
-      const normalized = normalizeModuleInstanceInput({ enabled: true, ordering: 0, scopeKind: 'All', ...input }, { partial: false });
+      const normalized = normalizeModuleInstanceInput({ enabled: true, ordering: 0, scopeKind: 'All', ...input, ...(snapshot.extensionKey !== input.extensionKey ? { extensionKey: snapshot.extensionKey } : {}) }, { partial: false });
       await validatePosition(normalized.position);
       if (normalized.extensionKey === LAYOUT_ROW_KEY) {
         await _validateLayoutRowRecord({ resultingRecord: normalized });
@@ -1484,6 +1504,9 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
       parseJsonObject(record.settingsJson, { strict: true, field: 'settingsJson' });
       normalizeAssignmentTokens(record.assignmentJson);
       const snapshot = await requireModuleConfiguration({ ...record, ...input });
+      // F1a §4.4b: o salvamento grava a canônica — instância com chave antiga
+      // é convertida agora (posse de extensão legada mantida pelo snapshot).
+      if (snapshot.extensionKey !== record.extensionKey && (!patch.extensionKey || patch.extensionKey === input.extensionKey || patch.extensionKey === record.extensionKey)) patch.extensionKey = snapshot.extensionKey;
       // Patches sem mudança de posição preservam módulos cujo template foi
       // removido/desativado. Criar/duplicar ou mover exige uma declaração atual.
       if (patch.position !== undefined && patch.position !== record.position) await validatePosition(patch.position);

@@ -17,7 +17,7 @@ const cards = (html) => (html.match(/class="article-card"/g) ?? []).length;
 const repository = (items) => ({ findMany: async () => ({ items }) });
 
 export async function runArticlesFeaturedTests() {
-  assert.equal(articlesFeaturedModule.name, 'articles-featured');
+  assert.equal(articlesFeaturedModule.name, 'mod_articles_featured');
   assert.deepEqual(articlesFeaturedModule.settingsSchema, { limit: 'number' });
   assert.deepEqual(articlesFeaturedModule.settings, { position: 'sidebar', limit: 3, state: 'ready' });
   assert.equal(articlesFeaturedModule.render, renderDefault);

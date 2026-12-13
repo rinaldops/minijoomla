@@ -172,23 +172,23 @@ async function renderSite({ instances }) {
 
 /* Marca renderizável por tipo (o identificador do HTML que o tipo emite). */
 const MARKER = {
-  'articles-latest': '<section class="module module-articles-latest"',
-  'articles-category': '<section class="module module-articles-category"',
-  'articles-news': '<section class="module module-articles-news"',
-  'articles-featured': '<article class="article-card"',
-  'tags-similar': '<section class="module module-tags-similar"',
-  'tags-popular': '<section class="module module-tags-popular"',
-  'articles-archive': '<section class="module module-articles-archive"',
-  'custom-html': '<section class="module module-custom-html"',
-  'login': '<section class="module module-login"',
-  'articles-categories': '<section class="module module-articles-categories"',
-  'related-items': '<section class="module module-related-items"',
-  'footer': '<footer class="module module-footer"',
-  'articles': '<section class="module module-articles"',
-  'search': '<section class="module module-search"',
-  'breadcrumbs': '<nav aria-label="Breadcrumb"',
-  'menu': '<nav aria-label="Menu principal"',
-  'layout-row': '<div class="mj-layout-row"'
+  'mod_articles_latest': '<section class="module module-articles-latest"',
+  'mod_articles_category': '<section class="module module-articles-category"',
+  'mod_articles_news': '<section class="module module-articles-news"',
+  'mod_articles_featured': '<article class="article-card"',
+  'mod_tags_similar': '<section class="module module-tags-similar"',
+  'mod_tags_popular': '<section class="module module-tags-popular"',
+  'mod_articles_archive': '<section class="module module-articles-archive"',
+  'mod_custom': '<section class="module module-custom-html"',
+  'mod_login': '<section class="module module-login"',
+  'mod_articles_categories': '<section class="module module-articles-categories"',
+  'mod_related_items': '<section class="module module-related-items"',
+  'mod_footer': '<footer class="module module-footer"',
+  'mod_articles': '<section class="module module-articles"',
+  'mod_search': '<section class="module module-search"',
+  'mod_breadcrumbs': '<nav aria-label="Breadcrumb"',
+  'mod_menu': '<nav aria-label="Menu principal"',
+  'mod_layout_row': '<div class="mj-layout-row"'
 };
 
 /* Manifesto sonda para o verificador das regras de botão do template (f):
@@ -218,7 +218,7 @@ export async function runPadraoModulosNativosTests() {
   const types = BUILTIN_MODULE_TYPES.map((type) => type.key);
   // 0.24.0: breadcrumbs entra na auditoria (17 tipos nativos instanciáveis).
   assert.equal(types.length, 17, 'os 17 tipos nativos instanciáveis');
-  assert.ok(types.includes('menu') && types.includes('layout-row') && types.includes('breadcrumbs'), 'menu, breadcrumbs e layout-row entram na auditoria');
+  assert.ok(types.includes('mod_menu') && types.includes('mod_layout_row') && types.includes('mod_breadcrumbs'), 'menu, breadcrumbs e layout-row (chaves canônicas) entram na auditoria');
 
   /* (a) Formulário: aba "Avançado" com margens, alinhamento, largura e os 11 de Botões. */
   for (const typeKey of types) {
@@ -239,13 +239,13 @@ export async function runPadraoModulosNativosTests() {
   for (const typeKey of types) {
     const repositories = repositoriesFixture();
     const admin = createAdminService(repositories);
-    const ownSettings = typeKey === 'layout-row' ? { columns: 2, column1: 'col-a', column2: 'col-b', gap: 24 }
-      : typeKey === 'custom-html' ? { html: '<p>Corpo</p>' }
-        : typeKey === 'menu' ? { startLevel: 1, endLevel: 0 }
-          : typeKey === 'breadcrumbs' ? { showHome: true, showLast: true }
+    const ownSettings = typeKey === 'mod_layout_row' ? { columns: 2, column1: 'col-a', column2: 'col-b', gap: 24 }
+      : typeKey === 'mod_custom' ? { html: '<p>Corpo</p>' }
+        : typeKey === 'mod_menu' ? { startLevel: 1, endLevel: 0 }
+          : typeKey === 'mod_breadcrumbs' ? { showHome: true, showLast: true }
             : { limit: 3 };
     const saved = await admin.moduleInstances.create({
-      title: `Módulo ${typeKey}`, extensionKey: typeKey, position: typeKey === 'layout-row' ? 'main-bottom' : 'sidebar',
+      title: `Módulo ${typeKey}`, extensionKey: typeKey, position: typeKey === 'mod_layout_row' ? 'main-bottom' : 'sidebar',
       settings: { ...ownSettings, ...advancedOptions }
     });
     const readBack = JSON.parse(saved.settingsJson);
@@ -268,9 +268,9 @@ export async function runPadraoModulosNativosTests() {
 
   /* (d) Desenho sem opções: o HTML não tem invólucro (byte a byte o anterior). */
   for (const typeKey of types) {
-    const entries = resolveModuleEntries([instanceWith(typeKey, typeKey === 'layout-row'
+    const entries = resolveModuleEntries([instanceWith(typeKey, typeKey === 'mod_layout_row'
       ? { columns: 2, column1: 'col-a', column2: 'col-b', gap: 24 }
-      : typeKey === 'custom-html' ? { html: '<p>Corpo</p>' } : { limit: 3 })], {}, new Date('2030-01-01T10:00:00Z'), TEMPLATE_MODULE_POSITIONS);
+      : typeKey === 'mod_custom' ? { html: '<p>Corpo</p>' } : { limit: 3 })], {}, new Date('2030-01-01T10:00:00Z'), TEMPLATE_MODULE_POSITIONS);
     const [entry] = entries['main-bottom'];
     assert.equal(entry.moduleBoxStyle, undefined, `${typeKey}: sem opções do Avançado não há invólucro`);
   }
@@ -282,12 +282,12 @@ export async function runPadraoModulosNativosTests() {
    * §2), então para ele prova-se o papel que o padrão pede — a grade que
    * desenha as células sai dentro do próprio invólucro do Avançado. */
   const ownSettingsOf = (typeKey) => ({
-    'custom-html': { html: '<p>Corpo</p>' },
-    'articles-category': { limit: 3, category: 'news' },
-    menu: { startLevel: 1, endLevel: 0 },
-    breadcrumbs: {}
+    'mod_custom': { html: '<p>Corpo</p>' },
+    'mod_articles_category': { limit: 3, category: 'news' },
+    'mod_menu': { startLevel: 1, endLevel: 0 },
+    'mod_breadcrumbs': {}
   }[typeKey] ?? { limit: 3 });
-  for (const typeKey of types.filter((key) => key !== 'layout-row')) {
+  for (const typeKey of types.filter((key) => key !== 'mod_layout_row')) {
     const ownSettings = ownSettingsOf(typeKey);
     const html = await renderSite({
       instances: [
@@ -324,16 +324,17 @@ export async function runPadraoModulosNativosTests() {
    * `moduleBoxStyle` do item (c): uma regressão no registro que perdesse o
    * invólucro (ou o HTML) seria invisível lá. */
   const registry = createModuleRegistry()
-    .register('menu', menuModule)
-    .register('breadcrumbs', breadcrumbsModule)
-    .register('articles-latest', articlesLatestModule).register('articles-category', articlesCategoryModule)
-    .register('articles-news', articlesNewsModule).register('articles-featured', articlesFeaturedModule)
-    .register('tags-similar', tagsSimilarModule).register('tags-popular', tagsPopularModule)
-    .register('articles-archive', articlesArchiveModule).register('custom-html', customHtmlModule)
-    .register('login', loginModule).register('articles-categories', articlesCategoriesModule)
-    .register('related-items', relatedItemsModule).register('footer', footerModule)
-    .register('articles', articlesModule).register('search', searchModule)
-    .register('layout-row', layoutRowModule);
+    // F1a: o registro usa as chaves canônicas, como o núcleo (index.js).
+    .register('mod_menu', menuModule)
+    .register('mod_breadcrumbs', breadcrumbsModule)
+    .register('mod_articles_latest', articlesLatestModule).register('mod_articles_category', articlesCategoryModule)
+    .register('mod_articles_news', articlesNewsModule).register('mod_articles_featured', articlesFeaturedModule)
+    .register('mod_tags_similar', tagsSimilarModule).register('mod_tags_popular', tagsPopularModule)
+    .register('mod_articles_archive', articlesArchiveModule).register('mod_custom', customHtmlModule)
+    .register('mod_login', loginModule).register('mod_articles_categories', articlesCategoriesModule)
+    .register('mod_related_items', relatedItemsModule).register('mod_footer', footerModule)
+    .register('mod_articles', articlesModule).register('mod_search', searchModule)
+    .register('mod_layout_row', layoutRowModule);
   /* Contexto de módulo mínimo por tipo (mesmos dados do ADAPTER, sem
    * adaptador): artigos prontos, menu, sessão e a grade da Linha de colunas
    * vêm direto; o registry só espalha o contexto e mescla os settings.
@@ -360,17 +361,17 @@ export async function runPadraoModulosNativosTests() {
     layoutRowCells: { 'col-a': '<p>célula a</p>', 'col-b': '' }, layoutRowColumns: ['col-a', 'col-b']
   };
   const ownSettingsForRender = (typeKey) => ({
-    'custom-html': { html: '<p>Corpo</p>' },
-    'articles-category': { limit: 3, category: 'news' },
-    'articles-news': { limit: 3 },
-    'articles-featured': { limit: 3 },
-    'tags-similar': { limit: 5 },
-    'articles-archive': { limit: 12 },
-    'related-items': { limit: 5 },
+    'mod_custom': { html: '<p>Corpo</p>' },
+    'mod_articles_category': { limit: 3, category: 'news' },
+    'mod_articles_news': { limit: 3 },
+    'mod_articles_featured': { limit: 3 },
+    'mod_tags_similar': { limit: 5 },
+    'mod_articles_archive': { limit: 12 },
+    'mod_related_items': { limit: 5 },
     articles: { limit: 5 },
     menu: { startLevel: 1, endLevel: 0 },
     breadcrumbs: {},
-    'layout-row': { columns: 2, column1: 'col-a', column2: 'col-b', gap: 24 }
+    'mod_layout_row': { columns: 2, column1: 'col-a', column2: 'col-b', gap: 24 }
   }[typeKey] ?? { limit: 3 });
   for (const typeKey of types) {
     const entry = (moduleBoxStyle) => ({
@@ -379,7 +380,7 @@ export async function runPadraoModulosNativosTests() {
     });
     /* articles-category lê `items` como artigos (contrato do tipo);
      * breadcrumbs lê `items` como trilha — override por consumidor. */
-    const context = typeKey === 'articles-category'
+    const context = typeKey === 'mod_articles_category'
       ? { ...RENDER_CONTEXT, items: RENDER_CONTEXT.articlesCategoryItems }
       : RENDER_CONTEXT;
     const plainHtml = registry.renderPosition('main-bottom', [entry()], context);

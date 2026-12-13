@@ -14,9 +14,9 @@
  *     descobri-lo) }
  */
 import { ValidationError, ownDataValue } from '../core/contracts.js';
-import { extensionKey, sameSiteModuleUrl, templatePositions, templateStyles } from './extension-input.js';
+import { extensionKey, sameSiteModuleUrl, templatePositions, templateStyles, BUILTIN_MODULE_KEYS as BUILTIN_KEYS } from './extension-input.js';
 import { normalizeParamDefinitions } from './declared-params.js';
-import { BUILTIN_MODULE_KEYS } from './extension-input.js';
+import { isLegacyModuleKey } from './module-keys.js';
 import { BUILTIN_TEMPLATES } from './template-styles.js';
 import { layoutCatalogEntries } from './template-metadata.js';
 
@@ -41,7 +41,10 @@ export function parseExtensionManifest(input) {
   const type = text(manifest.type, 'type');
   if (!['Module', 'Plugin', 'Template'].includes(type)) throw new ValidationError('Manifesto: type deve ser Module, Plugin ou Template.');
   const key = extensionKey(manifest.key);
-  if (type === 'Module' && BUILTIN_MODULE_KEYS.includes(key)) throw new ValidationError('Manifesto: key colide com um módulo nativo.');
+  // F1a: a chave antiga também colide — continua reservada para o nativo
+  // correspondente (um módulo de terceiro não pode fingir ser `search`).
+  if (type === 'Module' && BUILTIN_KEYS.includes(key)) throw new ValidationError('Manifesto: key colide com um módulo nativo.');
+  if (type === 'Module' && isLegacyModuleKey(key)) throw new ValidationError('Manifesto: key colide com um módulo nativo.');
   if (type === 'Template' && BUILTIN_TEMPLATES.includes(key)) throw new ValidationError('Manifesto: key colide com um template integrado.');
   const result = {
     type, key,

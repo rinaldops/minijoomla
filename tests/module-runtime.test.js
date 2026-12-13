@@ -102,14 +102,14 @@ export async function runModuleRuntimeTests() {
   const titledEntries = resolveModuleEntries(instances)['bottom-b'];
   assert.equal(titledEntries[0].title, 'Older Posts');
   assert.deepEqual(titledEntries[0].settings, { limit: 6 });
-  const titledRegistry = createModuleRegistry().register('articles', articlesModule).register('custom-html', customHtmlModule);
+  const titledRegistry = createModuleRegistry().register('mod_articles', articlesModule).register('mod_custom', customHtmlModule);
   const titledHtml = titledRegistry.renderPosition('bottom-b', titledEntries, { articles });
   assert.ok(titledHtml.includes('<h3 class="instance-heading">Older Posts</h3>'));
   assert.ok(titledHtml.includes('<h2>Notícias &lt;&amp;&gt;</h2>'));
   assert.ok(!titledHtml.includes('Hidden instance') && !titledHtml.includes('<h2>Artigos</h2>'));
   assert.equal(JSON.stringify(instances), snapshot, 'rendering must not change saved titles or settings');
   for (const title of [undefined, null, '', '   ', 42]) {
-    const fallback = titledRegistry.renderPosition('sidebar', [{ name: 'articles', position: 'sidebar', title }], { articles, moduleTitle: 'Unrelated context' });
+    const fallback = titledRegistry.renderPosition('sidebar', [{ name: 'mod_articles', position: 'sidebar', title }], { articles, moduleTitle: 'Unrelated context' });
     assert.ok(fallback.includes('<h2>Artigos</h2>'), 'missing/invalid titles preserve the historical type heading, never another instance title');
   }
   const article = { alias: 'example', title: 'Article body', tags: ['tag'], state: 'Published', publishUp: '2026-01-01' };
@@ -127,7 +127,7 @@ export async function runModuleRuntimeTests() {
     assert.ok(module.render({ ...context, moduleTitle: 'Instance <&>' }).includes('<h2>Instance &lt;&amp;&gt;</h2>'), `${module.name} shares the escaped instance-title contract`);
     assert.ok(!module.render({ ...context, moduleTitle: 'Instance <&>', showTitle: false }).includes('Instance'), `${module.name} hides the instance title`);
   }
-  const customInstance = { name: 'custom-html', title: 'Instance title', position: 'sidebar', settings: { html: '<p>Body</p>' } };
+  const customInstance = { name: 'mod_custom', title: 'Instance title', position: 'sidebar', settings: { html: '<p>Body</p>' } };
   assert.ok(titledRegistry.renderPosition('sidebar', [customInstance]).includes('<h2>Instance title</h2>'));
   assert.ok(titledRegistry.renderPosition('sidebar', [{ ...customInstance, settings: { ...customInstance.settings, title: 'Explicit HTML title' } }]).includes('<h2>Explicit HTML title</h2>'), 'custom HTML retains its explicit displayed-title parameter');
   assert.ok(!titledRegistry.renderPosition('sidebar', [{ ...customInstance, settings: { ...customInstance.settings, title: '' } }]).includes('Instance title'), 'an explicitly empty custom HTML title retains its historical suppression behavior');

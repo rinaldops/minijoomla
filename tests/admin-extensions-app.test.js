@@ -440,9 +440,9 @@ export async function runAdminExtensionsAppTests() {
 
   // Novo módulo: seleção de tipo + parâmetros + atribuição
   await app.router.navigate('#/moduleInstances/select');
-  assert.match(html(), /href="#\/moduleInstances\/new\?type=articles-latest"/);
+  assert.match(html(), /href="#\/moduleInstances\/new\?type=mod_articles_latest"/);
   assert.match(html(), /Module X/);
-  await app.router.navigate('#/moduleInstances/new?type=articles-latest');
+  await app.router.navigate('#/moduleInstances/new?type=mod_articles_latest');
   assert.match(html(), /<optgroup label="Template ativo \(cassiopeia\)">/);
   assert.match(html(), /name="param:limit"/);
   assert.match(html(), /name="param:moduleClass"/);
@@ -458,7 +458,7 @@ export async function runAdminExtensionsAppTests() {
   await fake.find('[data-ext-form="module"]').fire('submit');
   const [createdModule] = (await service.moduleInstances.list()).filter((row) => row.title === 'Recentes');
   assert.ok(createdModule, fake.report());
-  assert.equal(createdModule.extensionKey, 'articles-latest');
+  assert.equal(createdModule.extensionKey, 'mod_articles_latest');
   assert.deepEqual(JSON.parse(createdModule.settingsJson), { limit: 7, moduleClass: 'card destaque', headerTag: 'h2', headerClass: '', moduleMarginTop: null, moduleMarginRight: null, moduleMarginBottom: null, moduleMarginLeft: null, moduleAlign: '', moduleWidth: null, moduleButtonBackground: '', moduleButtonText: '', moduleButtonHoverBackground: '', moduleButtonHoverText: '', moduleButtonActiveBackground: '', moduleButtonActiveText: '', moduleButtonBorderColor: '', moduleButtonRadius: null, moduleButtonFontSize: null, moduleButtonFontWeight: '', moduleButtonTextTransform: '' });
   assert.equal(createdModule.showTitle, false);
   assert.equal(createdModule.assignment, 'only');
@@ -676,7 +676,7 @@ export async function runAdminExtensionsAppTests() {
     const failedDocument = extensionDocument();
     const failedApp = createAdminApplication({ adminService: failedService, documentRef: failedDocument.documentRef, autoStart: false });
     try {
-      for (const route of ['#/moduleInstances', '#/moduleInstances/new?type=articles-latest', '#/templates/positions']) {
+      for (const route of ['#/moduleInstances', '#/moduleInstances/new?type=mod_articles_latest', '#/templates/positions']) {
         await failedApp.router.navigate(route);
         const errorHtml = failedDocument.documentRef.body.innerHTML;
         assert.match(errorHtml, /role="alert">Não foi possível carregar os dados administrativos/);
@@ -725,7 +725,7 @@ export async function runAdminExtensionsAppTests() {
       const doc = extensionDocument();
       const failedApp = createAdminApplication({ adminService: createAdminService(repos), documentRef: doc.documentRef, autoStart: false });
       try {
-        await failedApp.router.navigate('#/moduleInstances/new?type=articles-latest');
+        await failedApp.router.navigate('#/moduleInstances/new?type=mod_articles_latest');
         assert.match(doc.documentRef.body.innerHTML, /role="alert">Não foi possível carregar/);
         assert.doesNotMatch(doc.documentRef.body.innerHTML, /data-ext-form|private transport/);
         assert.deepEqual([...repos.moduleInstances.rows.entries()], before);
@@ -791,7 +791,7 @@ export async function runAdminExtensionsAppTests() {
     const doc = extensionDocument();
     const app = createAdminApplication({ adminService: createAdminService(repos), documentRef: doc.documentRef, autoStart: false });
     try {
-      await app.router.navigate('#/moduleInstances/new?type=custom-html');
+      await app.router.navigate('#/moduleInstances/new?type=mod_custom');
       doc.field('title').value = 'New HTML title';
       doc.field('param:html').value = '<p>New body</p>';
       await doc.find('[data-ext-form="module"]').fire('submit');

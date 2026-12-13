@@ -187,7 +187,8 @@ export const TEST_SUITES = Object.freeze([
   ['padrao-modulos-spfx.test.js', 'runPadraoModulosSpfxTests', false, true],
   ['padrao-modulos-camap.test.js', 'runPadraoModulosCamapTests', false, true],
   ['padrao-modulos-verificador.test.js', 'runPadraoModulosVerificadorTests', false, true],
-  ['menu-module-paridade.test.js', 'runMenuModuleParidadeTests']
+  ['menu-module-paridade.test.js', 'runMenuModuleParidadeTests'],
+  ['module-keys.test.js', 'runModuleKeysTests']
 ].map(([file, entryPoint, requiresSPMiddle = false, requiresParserClosure = false]) =>
   Object.freeze({ file, entryPoint, requiresSPMiddle, requiresParserClosure })));
 

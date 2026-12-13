@@ -82,7 +82,7 @@ async function testRowValidation() {
   const repositories = fixture();
   const service = createAdminService(repositories);
   const valid = await createRow(service);
-  assert.equal(valid.extensionKey, 'layout-row');
+  assert.equal(valid.extensionKey, 'mod_layout_row');
   assert.equal(valid.position, 'main-bottom');
 
   // nome vazio, inválido (maiúscula, dígito inicial, 41 caracteres), reservado, repetido na mesma linha
@@ -342,8 +342,8 @@ async function testModuleFormOptgroup() {
   assert.match(commonForm, /<option value="cel-left">cel-left/, 'Outras posições segue com as posições que não são coluna');
 
   const rowForm = renderModuleForm({
-    ...base, isNew: false, typeKey: 'layout-row', type: { key: 'layout-row', title: 'Linha de colunas', params: [] },
-    values: { title: 'Botões', position: 'main-bottom', ordering: 0, showTitle: true, extensionKey: 'layout-row' }
+    ...base, isNew: false, typeKey: 'mod_layout_row', type: { key: 'mod_layout_row', title: 'Linha de colunas', params: [] },
+    values: { title: 'Botões', position: 'main-bottom', ordering: 0, showTitle: true, extensionKey: 'mod_layout_row' }
   });
   assert.doesNotMatch(rowForm, /<optgroup label="Linhas de colunas">/);
   console.log('ok - layout row admin: optgroup do seletor de posição aparece para módulo comum e não aparece para linha');
@@ -387,7 +387,7 @@ async function testPositionsPreviewSection() {
   const positions = await service.moduleInstances.positions();
   const modules = (await service.moduleInstances.list());
   const layoutRows = modules
-    .filter((instance) => instance.extensionKey === 'layout-row' && instance.trashed !== true)
+    .filter((instance) => instance.extensionKey === 'mod_layout_row' && instance.trashed !== true)
     .map((instance) => ({
       row: instance,
       columns: JSON.parse(instance.settingsJson) ? ['cel-left', 'cel-mid', 'cel-right'] : []

@@ -9,6 +9,7 @@ import { sameSiteModuleUrl, templatePositions, templateStyles, extensionKey, TEM
 import { validateTemplateStyles, BUILTIN_TEMPLATES } from './template-styles.js';
 import { COMPONENT_OPTIONS, resolveComponentParams } from './component-options.js';
 import { createConfig } from '../core/config.js';
+import { canonicalModuleKey } from './module-keys.js';
 
 const DOMAINS = Object.freeze(['categories', 'tags', 'articles', 'menu', 'extensions', 'templates', 'moduleInstances', 'siteConfig']);
 const MAX_ROWS = 80;
@@ -161,6 +162,9 @@ function normalizeValues(domain, values) {
     if (own(result, 'styles')) templateStyles(result.styles);
   }
   if (domain === 'moduleInstances') {
+    // F1a (PLANO-PADRONIZACAO-NOMES §4.4e): a importação de pacotes antigos
+    // canoniza a chave do tipo (mod_*) — gravação sempre com a canônica.
+    result.extensionKey = canonicalModuleKey(result.extensionKey);
     if (![...TEMPLATE_POSITIONS.filter((position) => position !== 'component'), 'sidebar', 'content'].includes(result.position)) throw new Error('Posição de módulo inválida.');
     const kind = result.scopeKind ?? 'All';
     const route = result.scopeRoute ?? '';

@@ -94,11 +94,13 @@ export async function runMenuModuleTests() {
     'mesmos parâmetros que o pacote mod_menu sempre declarou');
   const menuPackage = NATIVE_MODULE_PACKAGES.find((module) => module.folder === 'mod_menu');
   assert.ok(menuPackage, 'pacote mod_menu continua em NATIVE_MODULE_PACKAGES');
-  assert.equal(menuPackage.key, 'menu');
+  // F1a: chave canônica mod_menu; a antiga `menu` segue resolvendo pelo catálogo acima.
+  assert.equal(menuPackage.key, 'mod_menu');
   assert.deepEqual(menuPackage.params.map((param) => [param.name, param.type, param.default]), menuType.params.map((param) => [param.name, param.type, param.default]), 'contrato igual ao do pacote');
   assert.equal(NATIVE_MODULE_PACKAGES.filter((module) => module.folder === 'mod_menu').length, 1, 'sem duplicação do pacote');
-  assert.ok(BUILTIN_MODULE_KEYS.includes('menu'), 'chave menu no BUILTIN_MODULE_KEYS');
-  assert.ok(BUILTIN_MODULE_TYPES.some((type) => type.key === 'menu'), 'tipo menu no BUILTIN_MODULE_TYPES');
+  assert.ok(BUILTIN_MODULE_KEYS.includes('mod_menu'), 'chave mod_menu no BUILTIN_MODULE_KEYS');
+  assert.ok(BUILTIN_MODULE_TYPES.some((type) => type.key === 'mod_menu'), 'tipo mod_menu no BUILTIN_MODULE_TYPES');
+  assert.equal(findModuleType(moduleTypeCatalog([]), 'mod_menu')?.key, 'mod_menu', 'a chave canônica também é encontrada no catálogo');
   console.log('ok - catálogo: tipo menu com título, descrição e parâmetros iguais aos do pacote mod_menu');
 
   /* 2. HTML da instância (sem invólucro) é idêntico ao do menu embutido no

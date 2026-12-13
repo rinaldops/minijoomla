@@ -146,7 +146,9 @@ async function provaSemDuplicacao(caso, escopo) {
 
 export async function runMenuModuleParidadeTests() {
   assert.equal(REFERENCIAS.size, 3, 'tres casos fixos de referência');
-  const registry = createModuleRegistry().register('menu', menuModule);
+  // F1a: o núcleo registra o tipo pela chave canônica; a instância da
+  // fixture continua com a chave antiga `menu` e prova a correspondência.
+  const registry = createModuleRegistry().register('mod_menu', menuModule);
   const { Router } = await import('../src/libraries/minijoomla/core/router.js');
   const { canonicalServerRelativeUrl } = await import('../src/libraries/minijoomla/security/server-relative-url.js');
   const { escapeHtml } = await import('../src/libraries/minijoomla/security/sanitize.js');
@@ -180,8 +182,8 @@ export async function runMenuModuleParidadeTests() {
    * autoriza a única substituição feita na comparação com a referência. */
   {
     const caso = CASOS_FIXOS[1];
-    const brutoA = registry.render('menu', { menus: caso.menus, link: LINKS.full, activePath: caso.activePath });
-    const brutoB = registry.render('menu', { menus: caso.menus, link: LINKS.full, activePath: caso.activePath });
+    const brutoA = registry.render('mod_menu', { menus: caso.menus, link: LINKS.full, activePath: caso.activePath });
+    const brutoB = registry.render('mod_menu', { menus: caso.menus, link: LINKS.full, activePath: caso.activePath });
     assert.notEqual(brutoA, brutoB, 'dois renders no mesmo processo diferem só pelo ordinal global');
     assert.equal(normalizarIdOrdinal(brutoA), normalizarIdOrdinal(brutoB), 'a normalização neutraliza exatamente o ordinal');
   }
