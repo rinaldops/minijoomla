@@ -193,7 +193,7 @@ reservados (`emailcloak`/`pagebreak`/`loadmodule`/`pagenavigation`).
 obrigatorio e reaproveita a mesma validacao do mecanismo de template instalado via
 JSON (ver [TEMPLATES.md](TEMPLATES.md) para o contrato completo de manifesto/
 Gap A/B/runtime). Nomes de pasta aceitam hifen (`camap-v3`), diferente de
-modulo/plugin. Builtins (`default`/`cassiopeia`) sao aliases nativos reservados e
+modulo/plugin. Builtins (`default`/`cassiopeia`/`corporativo`/`criativo`) sao aliases nativos reservados e
 nunca sao candidatos de descoberta (`camap` foi removido do nucleo em 11/11/2026).
 O instalador de template e **register-only** (sem upgrade/rollback — gate futuro,
 nao lacuna silenciosa), usando o mesmo `admin.templates.create()` do fluxo de
@@ -391,7 +391,7 @@ considerar a revisao geral de erros encerrada.
 - `/templates`: catalogo, estado, acao **Tornar padrao** (persiste
   `siteConfig.templateKey`). Padrao atual nao pode ser desabilitado/excluido —
   selecionar outro primeiro.
-- `/config`: seletor dos integrados `default`/`cassiopeia` + externos habilitados.
+- `/config`: seletor dos integrados `default`/`cassiopeia`/`corporativo`/`criativo` + externos habilitados.
   Integrados nao exigem registro no catalogo.
 - Descoberta em `/extensions/discover` e `/templates/discover`: le manifestos ja
   publicados; registro exige confirmacao de origem confiavel. Nao envia

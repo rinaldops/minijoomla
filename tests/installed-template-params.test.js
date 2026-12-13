@@ -132,6 +132,6 @@ export function runInstalledTemplateParamsTests() {
     assert.deepEqual(JSON.parse(validateTemplateStyles([builtinStyle]))[0].params.future, { keep: true }, 'persisted unknown values survive even built-in style validation');
     assert.equal(resolveTemplateParams({ templateKey: key, templateStylesJson: [builtinStyle] }).future, undefined, 'built-in runtime retains its historical declared-only contract');
   }
-  assert.equal(resolveTemplateParams({ templateKey: 'cassiopeia', templateStylesJson: [style({ colorName: 'invalid' }, { template: 'cassiopeia' })] }).colorName, 'standard', 'built-in fallback remains unchanged');
+  assert.equal(resolveTemplateParams({ templateKey: 'cassiopeia', templateStylesJson: [style({ colorName: 'invalid' }, { template: 'cassiopeia' })] }).colorName, 'petrobras', 'built-in fallback remains unchanged');
   console.log('ok - installed template params: typed declarations/defaults, strict pure cloning, unknown data preservation and built-in parity');
 }

@@ -69,8 +69,10 @@ export async function runCassiopeiaTemplateTests() {
   assert.deepEqual(TEMPLATE_METADATA.aliases, { content: 'main-top', sidebar: 'sidebar-right' });
   assert.ok(Object.isFrozen(TEMPLATE_POSITIONS));
   assert.ok(Object.isFrozen(TEMPLATE_METADATA));
-  assert.doesNotMatch(JSON.stringify(TEMPLATE_PARAM_DEFINITIONS), /Petrobras/i, 'rótulos padrão descrevem o template neutro, não marca corporativa');
-  assert.deepEqual(TEMPLATE_PARAM_DEFINITIONS.find(p => p.name === 'colorName').options.map(o => o.value), ['standard', 'alternative']);
+  assert.doesNotMatch(JSON.stringify(TEMPLATE_PARAM_DEFINITIONS), /TemplateToaster/i, 'rótulos padrão não referenciam marcas de terceiros');
+  assert.deepEqual(TEMPLATE_PARAM_DEFINITIONS.find(p => p.name === 'colorName').options.map(o => o.value), ['petrobras', 'standard', 'alternative']);
+  assert.equal(TEMPLATE_PARAM_DEFINITIONS.find(p => p.name === 'colorName').default, 'petrobras');
+  assert.deepEqual(TEMPLATE_PARAM_DEFINITIONS.find(p => p.name === 'colorName').options.map(o => o.label), ['Petrobras — identidade institucional', 'Padrão — Cassiopeia azul', 'Alternativo — Cassiopeia bordô']);
   assert.deepEqual(TEMPLATE_PARAM_DEFINITIONS.find(p => p.name === 'useFontScheme').options.map(o => o.value), ['system', 'roboto']);
 
   const menus = menuModule.render({ menus: [{ title: 'Início', path: '/' }], activePath: '/' });
@@ -80,7 +82,8 @@ export async function runCassiopeiaTemplateTests() {
     config: { siteName: '<Portal & equipe>', siteDescription: '<Descrição>' },
     menus, breadcrumbs, content: '<article><h1>Artigo</h1></article>', modules, busy: true
   });
-  assert.match(html, /class="cassiopeia-template site wrapper-static has-sidebar-left has-sidebar-right colors-standard"/);
+  assert.match(html, /class="cassiopeia-template site wrapper-static has-sidebar-left has-sidebar-right colors-petrobras"/);
+  assert.match(html, /data-template="cassiopeia" data-color-name="petrobras"/);
   assert.match(html, /data-template="cassiopeia"/);
   for (const position of expected) {
     assert.equal(occurrences(html, `data-template-region="${position}"`), 1, position);
@@ -299,14 +302,14 @@ export async function runCassiopeiaTemplateTests() {
   assert.ok(TEMPLATE_PARAM_DEFINITIONS.some((def) => def.name === 'brand' && def.type === 'select'), 'brand field is type select');
   assert.equal(TEMPLATE_METADATA.params, TEMPLATE_PARAM_DEFINITIONS);
   assert.ok(TEMPLATE_PARAM_DEFINITIONS.every((definition) => Object.isFrozen(definition) && 'default' in definition));
-  assert.deepEqual({ ...resolveTemplateParams() }, { brand: 'title', logoFile: '', siteTitle: '', siteDescription: '', colorName: 'standard', useFontScheme: 'system', fluidContainer: false, stickyHeader: false, backTop: true });
+  assert.deepEqual({ ...resolveTemplateParams() }, { brand: 'title', logoFile: '', siteTitle: '', siteDescription: '', colorName: 'petrobras', useFontScheme: 'system', fluidContainer: false, stickyHeader: false, backTop: true });
   const warnings = [];
   const collectWarn = (...args) => warnings.push(args);
   const originalWarn = console.warn;
   console.warn = collectWarn;
   try {
     for (const config of [{ templateParams: null }, { templateParams: '{invalid' }, { templateParams: [] }, { styleParams: 42 }, null]) {
-      assert.equal(resolveTemplateParams(config).colorName, 'standard');
+      assert.equal(resolveTemplateParams(config).colorName, 'petrobras');
       assert.doesNotThrow(() => renderShell({ config }));
     }
   } finally { console.warn = originalWarn; }
@@ -322,8 +325,8 @@ export async function runCassiopeiaTemplateTests() {
   resolveTemplateParams({ templateParams: { brand: '', backTop: null, colorName: '  ' } }, capture);
   assert.equal(logged.length, 0, 'absent values use defaults silently');
   const secret = 'segredo-123<script>';
-  const invalid = resolveTemplateParams({ templateParams: `{"colorName":"${secret}","backTop":"${secret}","logoFile":"javascript:${secret}","siteTitle":{"x":1},"useFontScheme":"${secret}","brand":"${secret}"}`, styleParams: { colorName: 'alternative' } }, capture);
-  assert.equal(invalid.colorName, 'standard', 'a valid object in the first source is used, invalid values fall back');
+  const invalid = resolveTemplateParams({ templateParams: `{"colorName":"${secret}","backTop":"${secret}","logoFile":"javascript:${secret}","siteTitle":{"x":1},"useFontScheme":"${secret}","brand":"${secret}","cor":"alternative"}`, styleParams: { colorName: 'alternative' } }, capture);
+  assert.equal(invalid.colorName, 'petrobras', 'valores inválidos na primeira fonte caem no padrão petrobras');
   assert.equal(invalid.backTop, true);
   assert.equal(invalid.brand, 'title');
   assert.equal(logged.length, 1);
@@ -336,6 +339,8 @@ export async function runCassiopeiaTemplateTests() {
   assert.equal(resolveTemplateParams({ styleParams: '{"colorName":"colors_alternative","stickyHeader":"1"}' }).colorName, 'alternative');
   assert.equal(resolveTemplateParams({ templateParams: { colorName: 'default' } }).colorName, 'standard', 'Legacy default alias selects the standard Cassiopeia-inspired scheme');
   assert.equal(resolveTemplateParams({ templateParams: { colorName: 'colors_default' } }).colorName, 'standard');
+  assert.equal(resolveTemplateParams({ templateParams: { colorName: 'petrobras' } }).colorName, 'petrobras');
+  assert.equal(resolveTemplateParams({ templateParams: { colorName: 'neon' } }, capture).colorName, 'petrobras', 'valor inválido cai no padrão petrobras com aviso');
   assert.equal(resolveTemplateParams({ template: { params: { fluidContainer: 1 } } }).fluidContainer, true);
   assert.equal(resolveTemplateParams({ templateParams: { backTop: '' } }).backTop, true);
   assert.equal(resolveTemplateParams({ templateParams: { brand: '' } }).brand, 'title');
@@ -354,6 +359,8 @@ export async function runCassiopeiaTemplateTests() {
   assert.match(styled, /<span class="site-title" title="Portal &amp; Cia">&lt;Meu título&gt;<\/span>/);
   assert.match(styled, /<div class="site-description">Do estilo<\/div>/);
   assert.doesNotMatch(styled, /back-to-top-link|id="back-top"/);
+  const petrobrasShell = renderShell({ config: { templateParams: { colorName: 'petrobras' } }, menus });
+  assert.match(petrobrasShell, /class="cassiopeia-template site wrapper-static colors-petrobras" data-template="cassiopeia" data-color-name="petrobras"/);
   const logo = renderShell({ config: { siteName: 'Portal', templateParams: { logoFile: '/images/logo.png' } } });
   assert.match(logo, /<a class="brand-logo" href="#\/"><img class="logo d-inline-block" src="\/images\/logo.png" alt="Portal" loading="eager" decoding="async"><\/a>/);
   assert.match(renderShell({ config: { templateParams: { brand: 'title', logoFile: '/images/logo.png' } } }), /<span class="site-title">MINIJOOMLA<\/span>/);
@@ -434,6 +441,83 @@ export async function runCassiopeiaTemplateTests() {
 
   const css = await readFile(new URL('../src/media/templates/site/cassiopeia/css/template.css', import.meta.url), 'utf8');
   const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  // Esquema "petrobras": bloco destacado após .colors-alternative, com variáveis
+  // exatas da identidade institucional e restrições de superfície.
+  const petrobrasBlock = rules.match(/\.cassiopeia-template\.colors-petrobras\s*\{([^}]+)\}/)?.[1];
+  assert.ok(petrobrasBlock, 'o bloco .colors-petrobras existe e declara o esquema padrão');
+  for (const [name, value] of Object.entries({
+    '--cassiopeia-color-primary': '#008542',
+    '--cassiopeia-color-link': '#006298',
+    '--cassiopeia-color-hover': '#006298',
+    '--cassiopeia-color-accent': '#FDC82F',
+    '--cassiopeia-font-family-body': '"Petrobras Sans", Arial, sans-serif',
+    '--cassiopeia-body-color': '#000000',
+    '--cassiopeia-muted': '#006298',
+    '--cassiopeia-border-color': '#E3E9ED',
+    '--cassiopeia-control-border': '#75787B',
+    '--cassiopeia-card-cap-bg': '#FFFFFF',
+    '--cassiopeia-state-bg': '#F2F7FA',
+    '--cassiopeia-error-color': '#000000',
+    '--cassiopeia-error-bg': '#FFFFFF',
+    '--cassiopeia-radius': '0',
+    '--cassiopeia-card-radius': '0'
+  })) assert.ok(new RegExp(`${name.replace(/[-]/g, '\\-')}\\s*:\\s*${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\-/g, '-')}(?:\\s|;|$)`).test(petrobrasBlock), `${name} = ${value}`);
+  const alternativeIndex = rules.indexOf('.cassiopeia-template.colors-alternative');
+  const petrobrasIndex = rules.indexOf('.cassiopeia-template.colors-petrobras');
+  assert.ok(alternativeIndex >= 0 && petrobrasIndex > alternativeIndex, 'o bloco .colors-petrobras vem logo depois de .colors-alternative');
+
+  // Toda regra com classe .colors-petrobras usa só hexadecimais da paleta, sem
+  // gradiente, rgba ou sombra diferente de none. Blocos @media aninhados valem
+  // pela varredura do próprio CSS (linhas prefixadas continuam cobertas).
+  const petrobrasRuleText = (styles) => {
+    const out = [];
+    let rest = styles;
+    while (rest.length) {
+      const open = rest.indexOf('{');
+      if (open < 0) break;
+      const close = rest.indexOf('}', open);
+      out.push(rest.slice(open + 1, close < 0 ? rest.length : close));
+      rest = close < 0 ? '' : rest.slice(close + 1);
+    }
+    return out.join('\n');
+  };
+  const petrobrasRules = [];
+  {
+    let rest = rules;
+    while (true) {
+      const index = rest.indexOf('.colors-petrobras');
+      if (index < 0) break;
+      const open = rest.indexOf('{', index);
+      let depth = 0;
+      let cursor = open;
+      while (cursor < rest.length) {
+        if (rest[cursor] === '{') depth += 1;
+        else if (rest[cursor] === '}') { depth -= 1; if (depth === 0) break; }
+        cursor += 1;
+      }
+      petrobrasRules.push(rest.slice(index, cursor + 1));
+      rest = rest.slice(cursor + 1);
+    }
+  }
+  assert.ok(petrobrasRules.length >= 20, `regras .colors-petrobras encontradas (obtido ${petrobrasRules.length})`);
+  const petrobrasDeclarations = petrobrasRules.map(petrobrasRuleText).join('\n');
+  const allowedHex = new Set(['#008542', '#FDC82F', '#FFFFFF', '#000000', '#006298', '#00B2A9', '#75787B', '#ED8B00', '#E3E9ED', '#F2F7FA']);
+  /* Variantes semânticas no esquema petrobras: perigo em laranja com texto preto, nunca vermelho. */
+  assert.match(css, /\.colors-petrobras :is\(\.article-body, \.lead, \.article-card, \.module\) \.btn-danger \{ color: #000000; background-color: #ED8B00; border-color: #ED8B00; \}/, 'petrobras: .btn-danger laranja com texto preto');
+  for (const hex of (petrobrasDeclarations.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [])) {
+    assert.ok(allowedHex.has(hex.toUpperCase()), `hex fora da paleta no esquema petrobras: ${hex}`);
+  }
+  assert.doesNotMatch(petrobrasDeclarations, /gradient\(|rgba\(|hsl\(/i, 'sem gradientes, translucidez ou hsl no esquema petrobras');
+  for (const shadow of (petrobrasDeclarations.match(/box-shadow\s*:\s*[^;}]+/gi) ?? [])) {
+    assert.match(shadow, /box-shadow\s*:\s*none/i, `sombras além de none no esquema petrobras: ${shadow}`);
+  }
+  for (const radius of (petrobrasDeclarations.match(/border-radius\s*:\s*[^;}]+/gi) ?? [])) {
+    assert.match(radius, /border-radius\s*:\s*(?:0|var\(--cassiopeia-(?:card-)?radius\))/i, `cantos retos no esquema petrobras: ${radius}`);
+  }
+  assert.match(petrobrasDeclarations, /background-color: var\(--mj-button-bg, #008542\)/, 'botões petrobras leem --mj-button-bg com reserva verde');
+  assert.match(petrobrasDeclarations, /background-color: var\(--mj-button-hover-bg, #006298\)/, 'hover dos botões petrobras cai no azul da paleta');
+
   for (const block of rules.split('}')) {
     const selectors = block.split('{')[0].trim();
     if (!selectors || selectors.startsWith('@') || /^(from|to|\d+%)$/.test(selectors)) continue;
@@ -446,7 +530,30 @@ export async function runCassiopeiaTemplateTests() {
   }
   // Palette/contrast are checked from the actual tokens in static-ui.test.js.
   // Here keep the shell integration, selector scope and interaction contracts.
-  assert.doesNotMatch(rules, /Petrobras|--(?:camap|atum)-|#(?:008542|006298|FDC82F|ED8B00|00B2A9)\b/i);
+  // The non-petrobras schemes stay brand-neutral: the assertion inspects each
+  // rule outside the `.colors-petrobras` blocks instead of the whole sheet.
+  {
+    /* Regras com o prefixo .colors-petrobras são, por construção, todas do
+     * esquema petrobras: desmonta cada bloco (inclusive dentro de @media) e
+     * cobre o RESTO da folha com a proibição de marca corporativa. */
+    const petrobrasSpans = [...rules.matchAll(/\.colors-petrobras/g)].map((match) => match.index);
+    let withoutScheme = '';
+    let cursor = 0;
+    for (const index of petrobrasSpans) {
+      withoutScheme += rules.slice(cursor, index);
+      let open = rules.indexOf('{', index);
+      let depth = 0;
+      let end = open;
+      while (end < rules.length) {
+        if (rules[end] === '{') depth += 1;
+        else if (rules[end] === '}') { depth -= 1; if (depth === 0) break; }
+        end += 1;
+      }
+      cursor = end + 1;
+    }
+    withoutScheme += rules.slice(cursor);
+    assert.doesNotMatch(withoutScheme, /Petrobras|--(?:camap|atum)-|#(?:008542|006298|FDC82F|ED8B00|00B2A9)\b/i, 'os esquemas standard e alternative continuam neutros fora de .colors-petrobras');
+  }
   for (const selector of ['.container-header', '.container-footer']) {
     const rule = rules.split('}').find((block) => block.split('{')[0].trim() === `.cassiopeia-template ${selector}`) ?? '';
     assert.match(rule, /color: #fff;/, `${selector} uses inverted text`);

@@ -236,7 +236,7 @@ export async function verifyStandaloneSnapshot(root) {
         assert.match(html, /position-sticky sticky-top/);
         assert.doesNotMatch(html, /id="back-top"/);
       } else {
-        assert.match(html, /data-color-name="standard"/);
+        assert.match(html, /data-color-name="petrobras"/);
         assert.doesNotMatch(html, /Marca Cassiopeia salva/);
       }
       const articleHtml = await preview.navigate('#/article/boas-vindas');

@@ -157,7 +157,23 @@ function checkPublicCassiopeia(css) {
   })) assert.equal(standardTokens.get(name), expected, `${name} mantém superfícies neutras`);
   assert.match(root, /--cassiopeia-font-family-system: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,/);
   assert.match(source, /\.font-roboto\s*\{[^}]*--cassiopeia-font-family-body: Roboto, var\(--cassiopeia-font-family-system\)/);
-  assert.doesNotMatch(source, /Petrobras|--(?:camap|atum)-|#(?:008542|006298|FDC82F|ED8B00|00B2A9)\b/i, 'template padrão não depende da marca ou dos tokens corporativos');
+  /* Os esquemas standard e alternative continuam neutros: a folha agora traz
+   * também o esquema petrobras (padrão do colorName), cujo bloco usa as cores
+   * institucionais; a proibição cobre o que está FORA dos blocos .colors-petrobras. */
+  let withoutPetrobras = source;
+  for (const match of source.matchAll(/\.colors-petrobras/g)) {
+    const index = match.index;
+    const open = source.indexOf('{', index);
+    let depth = 0;
+    let end = open;
+    while (end < source.length) {
+      if (source[end] === '{') depth += 1;
+      else if (source[end] === '}') { depth -= 1; if (depth === 0) break; }
+      end += 1;
+    }
+    withoutPetrobras = withoutPetrobras.replace(source.slice(index, end + 1), '');
+  }
+  assert.doesNotMatch(withoutPetrobras, /Petrobras|--(?:camap|atum)-|#(?:008542|006298|FDC82F|ED8B00|00B2A9)\b/i, 'template padrão não depende da marca ou dos tokens corporativos fora do esquema petrobras');
   assert.doesNotMatch(source, /:root\s*\{|@(?:import|font-face)\b|url\(\s*['"]?https?:/i, 'CSS escopado e sem carregamento externo');
   assert.doesNotMatch(source, /forced-color-adjust:\s*none|opacity\s*:/i, 'não reduzir contraste nem bloquear cores do sistema');
   assert.match(source, /\.container-header :focus-visible,\s*\.cassiopeia-template \.container-footer :focus-visible \{ outline-color: #fff;/);

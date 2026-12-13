@@ -25,7 +25,7 @@
       // activates it in demo storage.
       const installedTemplateKeys = (await repositories.templates.findMany()).items
         .filter((row) => row.enabled !== false).map((row) => row.key);
-      if (previewTemplate && !['default', 'cassiopeia', 'camap'].includes(previewTemplate) && !installedTemplateKeys.includes(previewTemplate)) throw new TypeError('Template de demonstração desconhecido.');
+      if (previewTemplate && !['default', 'cassiopeia', 'corporativo', 'criativo', 'camap'].includes(previewTemplate) && !installedTemplateKeys.includes(previewTemplate)) throw new TypeError('Template de demonstração desconhecido.');
       // Preview selects its own saved style/defaults without changing demo storage.
       const siteConfig = toSiteConfigOverrides(previewTemplate ? { ...config, templateKey: previewTemplate } : config);
       const adapter = createSPMiddleAdapter({

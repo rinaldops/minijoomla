@@ -48,6 +48,70 @@
   --cassiopeia-color-link: hsl(207, 49%, 37%);
   --cassiopeia-color-hover: hsl(351, 33%, 44%);
 }
+/* Esquema "petrobras": identidade institucional (docs/IDENTIDADE-PETROBRAS.md).
+ * Superfícies sólidas da paleta, cantos retos, sem sombras, foco visível. */
+.cassiopeia-template.colors-petrobras {
+  --cassiopeia-color-primary: #008542;
+  --cassiopeia-color-link: #006298;
+  --cassiopeia-color-hover: #006298;
+  --cassiopeia-color-accent: #FDC82F;
+  --cassiopeia-font-family-body: "Petrobras Sans", Arial, sans-serif;
+  --cassiopeia-body-color: #000000;
+  --cassiopeia-muted: #006298;
+  --cassiopeia-border-color: #E3E9ED;
+  --cassiopeia-control-border: #75787B;
+  --cassiopeia-card-cap-bg: #FFFFFF;
+  --cassiopeia-state-bg: #F2F7FA;
+  --cassiopeia-error-color: #000000;
+  --cassiopeia-error-bg: #FFFFFF;
+  --cassiopeia-radius: 0;
+  --cassiopeia-card-radius: 0;
+}
+.cassiopeia-template.colors-petrobras .container-header {
+  background-color: #008542;
+  background-image: none;
+  border-bottom: 4px solid #FDC82F;
+}
+.cassiopeia-template.colors-petrobras .container-footer {
+  background-color: #006298;
+  background-image: none;
+}
+.cassiopeia-template.colors-petrobras :is(.container-topbar, .container-below-top) a:not(.btn, .btn-primary):is(:hover, :focus),
+.cassiopeia-template.colors-petrobras .container-footer a:not(.btn, .btn-primary):is(:hover, :focus) { color: #FFFFFF; }
+.cassiopeia-template.colors-petrobras .container-footer a:not(.btn, .btn-primary) { text-decoration: underline; }
+@media (min-width: 992px) {
+  .cassiopeia-template.colors-petrobras .container-menu > nav > ul > li > a:hover::after,
+  .cassiopeia-template.colors-petrobras .container-menu > nav > ul > li > a[aria-current="page"]::after { height: 3px; background: #FDC82F; }
+  .cassiopeia-template.colors-petrobras .container-menu [data-menu-tree-js] li > ul { box-shadow: none; }
+}
+.cassiopeia-template.colors-petrobras :focus-visible { outline: 2px solid #006298; outline-offset: 2px; }
+.cassiopeia-template.colors-petrobras :is(.container-header, .container-footer) :focus-visible { outline-color: #FDC82F; }
+.cassiopeia-template.colors-petrobras :is(.module-error, .error-state) { color: #000000; background-color: #FFFFFF; border-color: #ED8B00; }
+.cassiopeia-template.colors-petrobras .module-error { border-inline-start: 4px solid #ED8B00; }
+.cassiopeia-template.colors-petrobras .error-state > :not(h1) { color: #000000; background-color: #FFFFFF; border: 1px solid #ED8B00; border-inline-start: 4px solid #ED8B00; }
+.cassiopeia-template.colors-petrobras .module-error a,
+.cassiopeia-template.colors-petrobras .error-state a { color: #006298; }
+.cassiopeia-template.colors-petrobras .error-state > h1 { color: #000000; }
+.cassiopeia-template.colors-petrobras :is(input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]), select, textarea) { box-shadow: none; }
+.cassiopeia-template.colors-petrobras :is(.container-top-a, .container-top-b, .container-sidebar-left, .container-sidebar-right, .container-main-top, .container-main-bottom, .container-bottom-a, .container-bottom-b) > .module { box-shadow: none; border: 1px solid #E3E9ED; border-radius: 0; }
+.cassiopeia-template.colors-petrobras :is(.container-top-a, .container-top-b, .container-sidebar-left, .container-sidebar-right, .container-main-top, .container-main-bottom, .container-bottom-a, .container-bottom-b) > .module > :is(h2, h3):first-child { color: #000000; border-bottom: 1px solid #E3E9ED; border-inline-start: 4px solid #008542; padding-inline-start: .75rem; }
+.cassiopeia-template.colors-petrobras :is(button[type="submit"], .btn-primary) { color: var(--mj-button-color, #FFFFFF); background-color: var(--mj-button-bg, #008542); border-color: var(--mj-button-border-color, #008542); }
+.cassiopeia-template.colors-petrobras :is(button[type="submit"], .btn-primary):hover,
+.cassiopeia-template.colors-petrobras :is(button[type="submit"], .btn-primary):focus-visible { color: var(--mj-button-hover-color, #FFFFFF); background-color: var(--mj-button-hover-bg, #006298); border-color: var(--mj-button-hover-color, #006298); }
+.cassiopeia-template.colors-petrobras .container-footer :focus-visible { outline-color: #FDC82F; }
+.cassiopeia-template.colors-petrobras .pagination > a[aria-current="page"] { color: #FFFFFF; background-color: #008542; border-color: #008542; }
+.cassiopeia-template.colors-petrobras mark { color: #000000; background-color: #FDC82F; }
+.cassiopeia-template.colors-petrobras .back-to-top-link { color: #FFFFFF; background-color: #008542; border: 1px solid #008542; border-radius: 0; }
+.cassiopeia-template.colors-petrobras .back-to-top-link:is(:hover, :focus) { color: #FFFFFF; background-color: #008542; border-color: #006298; }
+/* Variantes semânticas de botão (só as cores, regra do padrão de módulos) mapeadas na paleta:
+ * nada de vermelho; erro/perigo usa laranja com texto preto (IDENTIDADE-PETROBRAS.md §3). */
+.cassiopeia-template.colors-petrobras :is(.article-body, .lead, .article-card, .module) .btn-secondary { color: #006298; background-color: #FFFFFF; border-color: #006298; }
+.cassiopeia-template.colors-petrobras :is(.article-body, .lead, .article-card, .module) .btn-success { color: #FFFFFF; background-color: #008542; border-color: #008542; }
+.cassiopeia-template.colors-petrobras :is(.article-body, .lead, .article-card, .module) .btn-info { color: #000000; background-color: #00B2A9; border-color: #00B2A9; }
+.cassiopeia-template.colors-petrobras :is(.article-body, .lead, .article-card, .module) .btn-warning { color: #000000; background-color: #FDC82F; border-color: #FDC82F; }
+.cassiopeia-template.colors-petrobras :is(.article-body, .lead, .article-card, .module) .btn-danger { color: #000000; background-color: #ED8B00; border-color: #ED8B00; }
+.cassiopeia-template.colors-petrobras :is(.article-body, .lead, .article-card, .module) code { color: #006298; }
+
 .cassiopeia-template.font-roboto {
   /* Prefer an installed Roboto; never fetch or embed a font. */
   --cassiopeia-font-family-body: Roboto, var(--cassiopeia-font-family-system);
