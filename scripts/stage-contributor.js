@@ -404,6 +404,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'tests/media-upload-service.test.js',
   'tests/menu-tree.test.js',
   'tests/menu-module.test.js',
+  'tests/breadcrumbs-module.test.js',
   'tests/modules-joomla.test.js',
   'tests/joomla-discovery.test.js',
   'tests/joomla-host.test.js',

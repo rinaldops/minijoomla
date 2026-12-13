@@ -615,6 +615,18 @@ Padrão para todas as equipes: `docs/PADRAO-MODULOS.md`. Plano, decisões do usu
     Sem instância, nada muda.
   - Em produção, a instância "Menu principal" (id 40) fica em `menu-principal`, em todas as páginas.
   - **Rollback:** desativar essa instância **antes** de voltar o núcleo para a 0.21.0.
+- **Breadcrumbs como módulo (0.24.0).** `breadcrumbs` é um tipo nativo selecionável, com os parâmetros do
+  `mod_breadcrumbs`: mostrar início, mostrar último item e separador. O contrato é o mesmo do menu:
+  - **HTML:** a instância desenha a trilha da página atual, com o mesmo HTML do breadcrumbs embutido;
+  - **escopo `full`:** recebe a mesma trilha que o shell passaria ao embutido;
+  - **escopo `header`** (MSE só de cabeçalho): recebe a trilha do item de menu corrente, quando está numa posição de
+    cabeçalho;
+  - **substituição:** se pelo menos uma instância for desenhada, o shell não passa a trilha embutida ao template.
+    Sem instância, nada muda, inclusive a omissão da trilha na home só com módulos;
+  - **layouts (R-01):** `breadcrumbs` segue em `SHELL_MODULE_KEYS`, com o mesmo tratamento do menu;
+  - **template CAMAP-V3:** os estilos da trilha são aplicados pela região `breadcrumbs` do template. Publique a
+    instância nessa posição; numa posição comum, ela aparece sem o visual do CAMAP;
+  - **rollback:** desativar as instâncias de `breadcrumbs` **antes** de voltar o núcleo para a 0.23.0.
 - **Empacotador.** `prepare-xml-module-group.js` aceita `%` no fallback de `var()` só como unidade de número, como em
   `color-mix(in srgb, x 6%, y)`. `%` solto, `url()`, `@import`, comentários e escapes continuam recusados.
 

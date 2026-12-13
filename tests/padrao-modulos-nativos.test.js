@@ -26,7 +26,7 @@ import { layoutRowModule } from '../src/modules/mod_layout_row/mod_layout_row.js
 import { createApplication } from '../src/index.js';
 
 /*
- * Auditoria tipo a tipo dos 16 tipos nativos instanciáveis (fase 2, trilha 1;
+ * Auditoria tipo a tipo dos 17 tipos nativos instanciáveis (fase 2, trilha 1;
  * docs/PADRAO-MODULOS.md): para CADA tipo de BUILTIN_MODULE_TYPES (menu e
  * layout-row incluídos) prova por execução que:
  *   (a) o formulário da instância tem a aba "Avançado" com margens,
@@ -186,6 +186,7 @@ const MARKER = {
   'footer': '<footer class="module module-footer"',
   'articles': '<section class="module module-articles"',
   'search': '<section class="module module-search"',
+  'breadcrumbs': '<nav aria-label="Breadcrumb"',
   'menu': '<nav aria-label="Menu principal"',
   'layout-row': '<div class="mj-layout-row"'
 };
@@ -215,8 +216,9 @@ const NATIVE_BUTTON_KNOWN_VIOLATIONS = []; // Cassiopeia corrigido na fase 2 (le
 
 export async function runPadraoModulosNativosTests() {
   const types = BUILTIN_MODULE_TYPES.map((type) => type.key);
-  assert.equal(types.length, 16, 'os 16 tipos nativos instanciáveis');
-  assert.ok(types.includes('menu') && types.includes('layout-row'), 'menu e layout-row entram na auditoria');
+  // 0.24.0: breadcrumbs entra na auditoria (17 tipos nativos instanciáveis).
+  assert.equal(types.length, 17, 'os 17 tipos nativos instanciáveis');
+  assert.ok(types.includes('menu') && types.includes('layout-row') && types.includes('breadcrumbs'), 'menu, breadcrumbs e layout-row entram na auditoria');
 
   /* (a) Formulário: aba "Avançado" com margens, alinhamento, largura e os 11 de Botões. */
   for (const typeKey of types) {
@@ -231,7 +233,7 @@ export async function runPadraoModulosNativosTests() {
       assert.ok(new RegExp(`id="admin-tab-module-${label === 'Módulo' ? 'module' : label === 'Parâmetros' ? 'params' : 'assignment'}-label"[^>]*>${label}`).test(html), `${typeKey}: aba ${label} presente`);
     }
   }
-  console.log('ok - nativos (a) formulário: aba Avançado com margens, alinhamento, largura e os 11 campos Botões nos 16 tipos');
+  console.log('ok - nativos (a) formulário: aba Avançado com margens, alinhamento, largura e os 11 campos Botões nos 17 tipos');
 
   /* (b) Gravação: salvar com opções do Avançado e ler de volta preserva as chaves. */
   for (const typeKey of types) {
@@ -240,7 +242,8 @@ export async function runPadraoModulosNativosTests() {
     const ownSettings = typeKey === 'layout-row' ? { columns: 2, column1: 'col-a', column2: 'col-b', gap: 24 }
       : typeKey === 'custom-html' ? { html: '<p>Corpo</p>' }
         : typeKey === 'menu' ? { startLevel: 1, endLevel: 0 }
-          : { limit: 3 };
+          : typeKey === 'breadcrumbs' ? { showHome: true, showLast: true }
+            : { limit: 3 };
     const saved = await admin.moduleInstances.create({
       title: `Módulo ${typeKey}`, extensionKey: typeKey, position: typeKey === 'layout-row' ? 'main-bottom' : 'sidebar',
       settings: { ...ownSettings, ...advancedOptions }
@@ -253,7 +256,7 @@ export async function runPadraoModulosNativosTests() {
     const fetched = await admin.moduleInstances.get(saved.id);
     assert.deepEqual(JSON.parse(fetched.settingsJson), readBack, `${typeKey}: leitura do repositório devolve as mesmas chaves`);
   }
-  console.log('ok - nativos (b) gravação: opções do Avançado gravadas e lidas de volta nos 16 tipos');
+  console.log('ok - nativos (b) gravação: opções do Avançado gravadas e lidas de volta nos 17 tipos');
 
   /* (c) Desenho com opções: o HTML do tipo sai dentro do invólucro com as declarações esperadas. */
   for (const typeKey of types) {
@@ -261,7 +264,7 @@ export async function runPadraoModulosNativosTests() {
     const [entry] = entries['main-bottom'];
     assert.equal(entry.moduleBoxStyle, EXPECTED_BOX_STYLE, `${typeKey}: invólucro com as declarações esperadas das opções do Avançado`);
   }
-  console.log('ok - nativos (c) declarações: moduleBoxStyle com margens, largura centralizada e as 11 variáveis Botões nos 16 tipos');
+  console.log('ok - nativos (c) declarações: moduleBoxStyle com margens, largura centralizada e as 11 variáveis Botões nos 17 tipos');
 
   /* (d) Desenho sem opções: o HTML não tem invólucro (byte a byte o anterior). */
   for (const typeKey of types) {
@@ -271,7 +274,7 @@ export async function runPadraoModulosNativosTests() {
     const [entry] = entries['main-bottom'];
     assert.equal(entry.moduleBoxStyle, undefined, `${typeKey}: sem opções do Avançado não há invólucro`);
   }
-  console.log('ok - nativos (d) sem opções: nenhuma chave moduleBoxStyle nos 16 tipos');
+  console.log('ok - nativos (d) sem opções: nenhuma chave moduleBoxStyle nos 17 tipos');
 
   /* (e) Coluna: dentro de uma coluna de Linha de colunas, o módulo aparece
    * na célula. O tipo layout-row é o caso estrutural: uma Linha de colunas
@@ -281,7 +284,8 @@ export async function runPadraoModulosNativosTests() {
   const ownSettingsOf = (typeKey) => ({
     'custom-html': { html: '<p>Corpo</p>' },
     'articles-category': { limit: 3, category: 'news' },
-    menu: { startLevel: 1, endLevel: 0 }
+    menu: { startLevel: 1, endLevel: 0 },
+    breadcrumbs: {}
   }[typeKey] ?? { limit: 3 });
   for (const typeKey of types.filter((key) => key !== 'layout-row')) {
     const ownSettings = ownSettingsOf(typeKey);
@@ -311,16 +315,17 @@ export async function runPadraoModulosNativosTests() {
     assert.ok(gridIndex > gridStart && gridStart >= 0, 'layout-row: a grade da linha fica dentro do invólucro do próprio Avançado');
     assert.ok(html.slice(gridStart, gridStart + 400).includes('margin-top:10px') && html.slice(gridStart, gridStart + 400).includes('--mj-button-bg:#0b6e4f'), 'layout-row: declarações do Avançado no invólucro da linha');
   }
-  console.log('ok - nativos (e) coluna: o módulo aparece na célula com o invólucro do Avançado nos 15 tipos; a Linha de colunas (nunca dentro de coluna) desenhou as células dentro do próprio invólucro');
+  console.log('ok - nativos (e) coluna: o módulo aparece na célula com o invólucro do Avançado nos 16 tipos; a Linha de colunas (nunca dentro de coluna) desenhou as células dentro do próprio invólucro');
 
   /* (c2) Revisão, importante 3: o desenho de VERDADE, pelo
-   * registry.renderPosition (o caminho que o shell usa), para os 16 tipos:
+   * registry.renderPosition (o caminho que o shell usa), para os 17 tipos:
    * sem opções o HTML do tipo sai sem invólucro; com margens e Botões sai
    * dentro de `div.mj-module-box` com as declarações esperadas. Não basta o
    * `moduleBoxStyle` do item (c): uma regressão no registro que perdesse o
    * invólucro (ou o HTML) seria invisível lá. */
   const registry = createModuleRegistry()
     .register('menu', menuModule)
+    .register('breadcrumbs', breadcrumbsModule)
     .register('articles-latest', articlesLatestModule).register('articles-category', articlesCategoryModule)
     .register('articles-news', articlesNewsModule).register('articles-featured', articlesFeaturedModule)
     .register('tags-similar', tagsSimilarModule).register('tags-popular', tagsPopularModule)
@@ -331,11 +336,21 @@ export async function runPadraoModulosNativosTests() {
     .register('layout-row', layoutRowModule);
   /* Contexto de módulo mínimo por tipo (mesmos dados do ADAPTER, sem
    * adaptador): artigos prontos, menu, sessão e a grade da Linha de colunas
-   * vêm direto; o registry só espalha o contexto e mescla os settings. */
+   * vêm direto; o registry só espalha o contexto e mescla os settings.
+   * Breadcrumbs (0.24.0): `items` é a trilha da página — no RENDER_CONTEXT,
+   * uma trilha mínima serve para o desenho (articles-category sobrepõe items
+   * com a categoria; breadcrumbs lê a trilha do contexto). */
   const RENDER_CONTEXT = {
     menus: MENUS.map((item) => ({ ...item })), activePath: '/',
     articles: [ARTICLE, { ...ARTICLE, alias: 'relacionado', title: 'Relacionado' }],
-    featuredArticles: [{ ...ARTICLE, featured: true }], items: [ARTICLE],
+    featuredArticles: [{ ...ARTICLE, featured: true }],
+    /* 0.24.0 (17 tipos): dois consumidores distintos leem `items` —
+     * articles-category lista artigos; breadcrumbs (nativo) desenha a
+     * trilha. No RENDER_CONTEXT do c2, articles-category recebe a lista
+     * de artigos via override por tipo abaixo; `items` base é a trilha
+     * mínima para breadcrumbs. */
+    items: [{ label: 'Início', href: '#/' }, { label: 'Artigo' }],
+    articlesCategoryItems: [ARTICLE, { ...ARTICLE, alias: 'relacionado', title: 'Relacionado' }],
     tags: [{ name: 'tag', count: 2 }], months: [{ year: 2026, month: 1, count: 1 }],
     categories: [{ id: 1, title: 'News', alias: 'news' }],
     similarArticles: [{ ...ARTICLE, alias: 'relacionado', title: 'Relacionado' }],
@@ -354,6 +369,7 @@ export async function runPadraoModulosNativosTests() {
     'related-items': { limit: 5 },
     articles: { limit: 5 },
     menu: { startLevel: 1, endLevel: 0 },
+    breadcrumbs: {},
     'layout-row': { columns: 2, column1: 'col-a', column2: 'col-b', gap: 24 }
   }[typeKey] ?? { limit: 3 });
   for (const typeKey of types) {
@@ -361,21 +377,26 @@ export async function runPadraoModulosNativosTests() {
       name: typeKey, title: `Módulo ${typeKey}`, position: 'main-bottom', order: 1,
       settings: ownSettingsForRender(typeKey), showTitle: false, ...(moduleBoxStyle ? { moduleBoxStyle } : {})
     });
-    const plainHtml = registry.renderPosition('main-bottom', [entry()], RENDER_CONTEXT);
+    /* articles-category lê `items` como artigos (contrato do tipo);
+     * breadcrumbs lê `items` como trilha — override por consumidor. */
+    const context = typeKey === 'articles-category'
+      ? { ...RENDER_CONTEXT, items: RENDER_CONTEXT.articlesCategoryItems }
+      : RENDER_CONTEXT;
+    const plainHtml = registry.renderPosition('main-bottom', [entry()], context);
     assert.ok(plainHtml.includes(MARKER[typeKey]), `${typeKey}: renderPosition desenha o HTML do tipo (sem invólucro)`);
     assert.ok(!plainHtml.includes('mj-module-box'), `${typeKey}: sem opções do Avançado, renderPosition não envolve em mj-module-box`);
-    const boxedHtml = registry.renderPosition('main-bottom', [entry(EXPECTED_BOX_STYLE)], RENDER_CONTEXT);
+    const boxedHtml = registry.renderPosition('main-bottom', [entry(EXPECTED_BOX_STYLE)], context);
     assert.ok(boxedHtml.startsWith(`<div class="mj-module-box" style="${EXPECTED_BOX_STYLE}">`), `${typeKey}: com margens e Botões, o HTML sai dentro de div.mj-module-box com as declarações`);
     assert.ok(boxedHtml.includes(MARKER[typeKey]), `${typeKey}: o HTML do tipo está dentro do invólucro`);
 
     /* (e2) dentro da célula: a mesma marcação `data-mj-cell` do tmpl do
      * layout-row (o conteúdo da célula é o HTML da posição, pronto). */
     const cellEntry = { ...entry(EXPECTED_BOX_STYLE), position: 'col-a' };
-    const cellHtml = `<div class="mj-layout-row__cell" data-mj-cell="col-a">${registry.renderPosition('col-a', [cellEntry], RENDER_CONTEXT)}</div>`;
+    const cellHtml = `<div class="mj-layout-row__cell" data-mj-cell="col-a">${registry.renderPosition('col-a', [cellEntry], context)}</div>`;
     assert.ok(cellHtml.startsWith('<div class="mj-layout-row__cell" data-mj-cell="col-a">') && cellHtml.includes(MARKER[typeKey]), `${typeKey}: o HTML do tipo aparece dentro da célula da Linha de colunas`);
     assert.ok(cellHtml.includes('mj-module-box'), `${typeKey}: o invólucro acompanha o tipo dentro da célula`);
   }
-  console.log('ok - nativos (c2)+(e2) renderPosition: os 16 tipos renderizados sem invólucro, dentro de div.mj-module-box e dentro da célula, com o HTML próprio de cada tipo');
+  console.log('ok - nativos (c2)+(e2) renderPosition: os 17 tipos renderizados sem invólucro, dentro de div.mj-module-box e dentro da célula, com o HTML próprio de cada tipo');
 
   /* (f) Botões dos tipos com botão (revisão, importante 3): busca (o
    * `<button type="submit">` do formulário do tipo search), menu (o
@@ -464,7 +485,7 @@ export async function runPadraoModulosNativosTests() {
   assert.deepEqual(MODULE_ADVANCED_PARAMS.map((definition) => definition.name), ADVANCED_FIELD_NAMES, 'catálogo: MODULE_ADVANCED_PARAMS é a lista auditada, sem campos a mais nem a menos');
   console.log('ok - nativos: catálogo MODULE_ADVANCED_PARAMS coincide com a lista auditada');
   console.log(parserClosurePresent
-    ? 'padrao modulos nativos: 7 grupos de testes aprovados (16 tipos x itens a-e, c2/e2 e f da revisão)'
+    ? 'padrao modulos nativos: 7 grupos de testes aprovados (17 tipos x itens a-e, c2/e2 e f da revisão)'
     : 'padrao modulos nativos: 6 grupos de testes aprovados (a-e, c2/e2); auditoria (f) de botões INCOMPLETA sem a closure de parsers');
 }
 

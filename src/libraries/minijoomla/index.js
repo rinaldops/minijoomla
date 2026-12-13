@@ -347,6 +347,9 @@ export function createApplication({
     // assumiu o lugar do menu embutido — o shell então não passa `menus` ao
     // template (substituição sem duplicar, fullPath e escopos híbridos).
     let menuInstanceDrawn = false;
+    // 0.24.0: o mesmo contrato para `breadcrumbs` — qualquer instância
+    // desenhada com HTML não vazio assume o lugar da trilha embutida.
+    let breadcrumbsInstanceDrawn = false;
     let activeExtensions = [];
     let selectedTemplate;
     let similarArticles = [];
@@ -407,6 +410,19 @@ export function createApplication({
         }, new Date(), manifestPositions);
         await extensionLoader.ensurePluginsRegistered(plugins, extensions, {});
         if (navigationId !== latestNavigation) return;
+        // activeItem/breadcrumbs: nó mais profundo marcado como corrente pela
+        // rota de activeRoute (itens de URL externa comparam a string inteira).
+        // 0.24.0: a trilha é calculada ANTES do laço dos módulos para que uma
+        // instância de `breadcrumbs` em posição de cabeçalho desenhe a MESMA
+        // trilha que o embutido desenharia (valor idêntico ao de antes).
+        const menuForest = buildMenuTree(menus);
+        menuForest.forEach((node) => markActive(node, menuActivePath));
+        const trail = activeMenuTrail(menuForest);
+        const activeNode = trail.at(-1);
+        const activeItem = activeNode ? { title: activeNode.item.title, path: activeNode.item.path } : undefined;
+        const breadcrumbItems = [{ label: 'Início', href: routeLink('/') },
+          ...trail.slice(0, -1).map((node) => ({ label: node.item.title, href: /^https?:\/\//i.test(node.item.path) ? node.item.path : routeLink(node.item.path) }))];
+        const headerBreadcrumbItems = activeItem ? [...breadcrumbItems, { label: activeItem.title }] : breadcrumbItems;
         const moduleContext = {
           menus: menuRows, activePath: menuActivePath, sanitizeEditorHtml, webUrl,
           // 0.19.0 — `context.icon` (docs/CONTRATOS.md "Ícones"): renderIcon
@@ -435,26 +451,30 @@ export function createApplication({
         // atribuídas (instâncias instaladas elegíveis na primeira navegação).
         const headerLayoutIndex = moduleLayoutScope(selectedTemplate);
         for (const position of headerPositions) {
-          const rendered = modules.renderPosition(position, headerAvailable[position], moduleContext, headerLayoutIndex ? { index: headerLayoutIndex } : undefined);
+          // 0.24.0: a trilha da página (context.items) vai SÓ para as instâncias
+          // de breadcrumbs — cada instância é desenhada com o próprio contexto,
+          // como o escopo full faz; outro módulo da mesma posição (ex.:
+          // articles-category, que também lê `items`) não vê o override.
+          // A ordem e o filtro são os do renderPosition (order crescente).
+          const layoutOption = headerLayoutIndex ? { index: headerLayoutIndex } : undefined;
+          const rendered = headerAvailable[position].some((entry) => entry.name === 'breadcrumbs')
+            ? [...headerAvailable[position]].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+              .map((entry) => modules.renderPosition(position, [entry], entry.name === 'breadcrumbs' ? { ...moduleContext, items: headerBreadcrumbItems } : moduleContext, layoutOption))
+              .join('')
+            : modules.renderPosition(position, headerAvailable[position], moduleContext, layoutOption);
           // Qualquer instância de menu com HTML não vazio assume o lugar do
           // menu embutido (substituição sem duplicar).
           if (!menuInstanceDrawn && headerAvailable[position].some((entry) => entry.name === 'menu') && rendered.trim()) menuInstanceDrawn = true;
+          // 0.24.0: o mesmo contrato para os breadcrumbs embutidos.
+          if (!breadcrumbsInstanceDrawn && headerAvailable[position].some((entry) => entry.name === 'breadcrumbs') && rendered.trim()) breadcrumbsInstanceDrawn = true;
           headerModules[position] = rendered;
         }
         const menuHtml = menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
         externalStyles.apply([...headerModuleKeys], extensions);
-        // activeItem/breadcrumbs: nó mais profundo marcado como corrente pela
-        // rota de activeRoute (itens de URL externa comparam a string inteira).
-        const menuForest = buildMenuTree(menus);
-        menuForest.forEach((node) => markActive(node, menuActivePath));
-        const trail = activeMenuTrail(menuForest);
-        const activeNode = trail.at(-1);
-        const activeItem = activeNode ? { title: activeNode.item.title, path: activeNode.item.path } : undefined;
-        const breadcrumbItems = [{ label: 'Início', href: routeLink('/') },
-          ...trail.slice(0, -1).map((node) => ({ label: node.item.title, href: /^https?:\/\//i.test(node.item.path) ? node.item.path : routeLink(node.item.path) }))];
         // R-01: breadcrumbs embutidos no shell — override `default` do template.
-        const breadcrumbsHtml = shellModuleDraw(selectedTemplate, 'breadcrumbs', (context) => modules.render('breadcrumbs', context))({
-          items: activeItem ? [...breadcrumbItems, { label: activeItem.title }] : breadcrumbItems
+        // 0.24.0: instância desenhada assume o lugar (substituição sem duplicar).
+        const breadcrumbsHtml = breadcrumbsInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'breadcrumbs', (context) => modules.render('breadcrumbs', context))({
+          items: headerBreadcrumbItems
         });
         activeRenderer = selectedTemplate.render;
         templateRuntime.applyStyles(selectedTemplate);
@@ -731,6 +751,10 @@ export function createApplication({
             const category = await content.category(entry.settings.category, { pageSize: entry.settings.limit });
             context = { ...moduleContext, items: category?.items ?? [] };
           }
+          // 0.24.0: instâncias de `breadcrumbs` desenham a trilha da página
+          // atual — a MESMA (`crumbs`) que o shell passa ao embutido. O
+          // override é só da instância: nenhum outro módulo vê `items` mudar.
+          if (entry.name === 'breadcrumbs') context = { ...moduleContext, items: crumbs };
           if(entry.name==='articles-featured'&&featuredOwnership==='native'){
             const selected=selectFeaturedArticles(moduleContext.featuredArticles,entry.settings);
             const prepared=await prepareCards({items:selected},moduleContext,{},false);
@@ -745,6 +769,8 @@ export function createApplication({
           // 0.22.0: qualquer instância de `menu` desenhada (HTML não vazio)
           // assume o lugar do menu embutido do shell nesta página.
           if (!menuInstanceDrawn && entry.name === 'menu' && fragment.trim()) menuInstanceDrawn = true;
+          // 0.24.0: o mesmo contrato para `breadcrumbs` (substituição sem duplicar).
+          if (!breadcrumbsInstanceDrawn && entry.name === 'breadcrumbs' && fragment.trim()) breadcrumbsInstanceDrawn = true;
           fragments.push(fragment);
         }
         renderedModules[position] = fragments.join('');
@@ -782,7 +808,10 @@ export function createApplication({
         // R-01: menu/breadcrumbs embutidos no shell — override `default` do
         // template quando declarado (fallback intacto para builtins).
         menus: menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'menu', (context) => modules.render('menu', context))({ menus, link: (path) => router.link(path), activePath: menuActivePath }),
-        breadcrumbs: componentVisible ? shellModuleDraw(selectedTemplate, 'breadcrumbs', (context) => modules.render('breadcrumbs', context))({ items: crumbs }) : '',
+        // 0.24.0: instância de breadcrumbs desenhada assume o lugar
+        // (substituição sem duplicar); sem instância, o embutido segue
+        // exatamente como antes, inclusive omitido com componentVisible:false.
+        breadcrumbs: componentVisible && !breadcrumbsInstanceDrawn ? shellModuleDraw(selectedTemplate, 'breadcrumbs', (context) => modules.render('breadcrumbs', context))({ items: crumbs }) : '',
         content: body, modules: renderedModules, busy: false, componentVisible
       });
       const cleanupTemplate = selectedTemplate?.bind?.(documentRef.body) ?? (() => {});

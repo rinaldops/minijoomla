@@ -176,6 +176,7 @@ export const TEST_SUITES = Object.freeze([
   ['module-positioning.test.js', 'runModulePositioningTests'],
   ['module-button-style.test.js', 'runModuleButtonStyleTests'],
   ['menu-module.test.js', 'runMenuModuleTests'],
+  ['breadcrumbs-module.test.js', 'runBreadcrumbsModuleTests'],
   ['layout-row-site.test.js', 'runLayoutRowSiteTests'],
   ['generic-installation-host-assertions.test.js', 'runGenericInstallationHostAssertionsTests'],
   ['update-hybrid-pages-cli.test.js', 'runUpdateHybridPagesCliTests'],

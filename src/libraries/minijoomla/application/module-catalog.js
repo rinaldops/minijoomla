@@ -32,6 +32,14 @@ export const BUILTIN_MODULE_TYPES = Object.freeze([
     { name: 'endLevel', type: 'number', label: 'Nível final', min: 0, default: 0 },
     { name: 'showAllChildren', type: 'checkbox', label: 'Mostrar todos os filhos', default: true }
   ] },
+  // 0.24.0: os breadcrumbs viram tipo selecionável, com o mesmo desenho que
+  // o menu ganhou na 0.22.0. Os parâmetros são os mesmos do pacote
+  // mod_breadcrumbs de sempre.
+  { key: 'breadcrumbs', title: 'Breadcrumbs', description: 'Trilha de navegação do site.', params: [
+    { name: 'showHome', type: 'checkbox', label: 'Mostrar início', default: true },
+    { name: 'showLast', type: 'checkbox', label: 'Mostrar último item', default: true },
+    { name: 'separator', type: 'text', label: 'Separador', default: '' }
+  ] },
   // Linha de colunas (0.21.0): divide a posição em 2 a 4 colunas iguais; cada coluna vira uma posição
   // com o nome escolhido. Contrato em ../modules/layout-row.js e docs/PLANO-LINHA-DE-COLUNAS.md.
   { key: 'layout-row', title: 'Linha de colunas', description: 'Divide a largura da posição em 2 a 4 colunas iguais; cada coluna vira uma posição nova, com o nome escolhido, onde outros módulos podem ser publicados.', params: [
@@ -45,16 +53,12 @@ export const BUILTIN_MODULE_TYPES = Object.freeze([
 ].map((type) => Object.freeze({ ...type, builtin: true, params: normalizeParamDefinitions(type.params) })));
 
 // Package names are independent of the persisted module keys (custom-html, etc.).
-// Menu (0.22.0) is selectable as an admin type AND a package here — the entry
-// comes from BUILTIN_MODULE_TYPES now, with folder mod_menu; the number of
-// generated native manifests does not change. Breadcrumbs stay shell-only.
+// Menu (0.22.0) and breadcrumbs (0.24.0) are selectable admin types AND
+// packages here — the entries come from BUILTIN_MODULE_TYPES now, with
+// folders mod_menu/mod_breadcrumbs; the number of generated native
+// manifests does not change.
 export const NATIVE_MODULE_PACKAGES = Object.freeze([
-  ...BUILTIN_MODULE_TYPES.map((type) => Object.freeze({ ...type, folder: `mod_${type.key === 'custom-html' ? 'custom' : type.key.replaceAll('-', '_')}` })),
-  Object.freeze({ key: 'breadcrumbs', folder: 'mod_breadcrumbs', title: 'Breadcrumbs', description: 'Trilha de navegação do site.', params: normalizeParamDefinitions([
-    { name: 'showHome', type: 'checkbox', label: 'Mostrar início', default: true },
-    { name: 'showLast', type: 'checkbox', label: 'Mostrar último item', default: true },
-    { name: 'separator', type: 'text', label: 'Separador', default: '' }
-  ]) })
+  ...BUILTIN_MODULE_TYPES.map((type) => Object.freeze({ ...type, folder: `mod_${type.key === 'custom-html' ? 'custom' : type.key.replaceAll('-', '_')}` }))
 ]);
 
 /*
