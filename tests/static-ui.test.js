@@ -163,7 +163,7 @@ function checkPublicCassiopeia(css) {
   assert.match(source, /\.container-header :focus-visible,\s*\.cassiopeia-template \.container-footer :focus-visible \{ outline-color: #fff;/);
   assert.match(source, /:is\(input, select, textarea\):focus-visible \{ outline-color: var\(--link-color\); outline-offset: -4px;/, 'foco de campo branco fica interno ao campo no cabeçalho escuro');
   assert.match(source, /\.article-tags a:focus-visible \{ outline-color: #fff; outline-offset: -4px;/);
-  assert.match(source, /:is\(button\[type="submit"\], \.btn-primary\) \{ border-color: #fff;/, 'botão de busca mantém borda distinguível sobre cabeçalho escuro');
+  assert.match(source, /:is\(button\[type="submit"\], \.btn-primary\) \{ border-color: (?:#fff|var\(--mj-button-border-color, #fff\));/, 'botão de busca mantém borda distinguível sobre cabeçalho escuro (padrão 0.22.0: o grupo Botões pode mudar a borda; sem opção, a reserva continua #fff)');
   assert.match(source, /\.container-menu \[data-menu-tree-js\] li > ul :focus-visible \{ outline-color: var\(--link-color\); outline-offset: -2px;/);
   assert.match(source, /\.container-footer :focus-visible \{ outline-color: Highlight;/);
   assert.match(source, /\.site-description \{ color: CanvasText; background: Canvas;/, 'descrição branca acompanha a superfície em cores forçadas');

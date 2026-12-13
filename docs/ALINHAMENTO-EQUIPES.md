@@ -78,6 +78,14 @@ arquivo; quem muda uma regra registra aqui a data e o motivo.
 
 ### Trilha 1: agora, sem tocar o núcleo
 
+**Situação: concluída e no ar em 12/12/2026** (`main` em `f9fc69d`).
+- **exemplos-spfx 0.5.0** publicado: os 15 módulos estão registrados na 0.5.0, a raiz 0.4.0 saiu e há 10 de 10 raízes.
+  A assinatura das 11 rotas ficou idêntica antes e depois.
+- **Verificador comum:** `scripts/padrao-modulos-check.mjs` (`checkModuleStandard`), com auditorias por renderização em
+  `tests/padrao-modulos-{nativos,spfx,camap}.test.js`. Módulo novo das duas equipes deve passar por ele.
+- **Cassiopeia lendo `--mj-button-*`:** a mudança está no `main`, mas só chega ao site com a próxima versão do núcleo
+  (0.24.0, trilha 2).
+
 **Arquivos:**
 - `extensions/exemplos-spfx/**` e `tests/exemplos-spfx/**`;
 - testes novos de auditoria em `tests/padrao-modulos-*.test.js`, registrados em `tests/run-tests.js` e

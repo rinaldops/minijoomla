@@ -27,7 +27,7 @@ const descriptor = parseJoomlaManifest(xmlText, {
 test('XML valido no parser real', () => {
   assert.equal(descriptor.key, 'mod_mj_content_rollup');
   assert.equal(descriptor.type, 'Module');
-  assert.equal(descriptor.version, '0.4.0');
+  assert.equal(descriptor.version, '0.5.0');
   assert.ok(descriptor.requiredFiles.some((file) => file.endsWith('modules/mod_mj_content_rollup/module.js')));
 });
 
@@ -40,7 +40,6 @@ test('defaults do XML = settings do module.js', () => {
   assert.equal(byName.get('layout'), modMjContentRollup.settings.layout);
   assert.equal(String(byName.get('maxItems')), String(modMjContentRollup.settings.maxItems));
   // radio 0/1 no XML vira booleano no parser; o settings do modulo compara coerido
-  assert.equal(byName.get('showTitle') ? '1' : '0', String(modMjContentRollup.settings.showTitle));
   assert.equal(byName.get('showBorder') ? '1' : '0', String(modMjContentRollup.settings.showBorder));
   assert.equal(byName.get('backgroundMode'), modMjContentRollup.settings.backgroundMode);
   assert.equal(byName.get('backgroundColor'), modMjContentRollup.settings.backgroundColor);
@@ -117,8 +116,6 @@ test('render com cada layout e opcao', () => {
     assert.ok(html.includes('<ul class="mod-mj-content-rollup__list">'));
     assert.ok(html.includes('data-mj-module="mod_mj_content_rollup"'));
   }
-  const noTitle = renderContentRollup({ settings: { ...modMjContentRollup.settings, showTitle: '0' }, articles: fixtureArticles(), ...CONTEXT });
-  assert.ok(!noTitle.includes('<h2'));
   const compact = renderContentRollup({ settings: { ...modMjContent_rollup_settings(), maxItems: '1' }, articles: fixtureArticles(), ...CONTEXT });
   const matches = compact.match(/mod-mj-content-rollup__item"/g);
   assert.equal(matches ? matches.length : 0, 1, 'maxItems limita os itens renderizados');
@@ -131,6 +128,31 @@ function modMjContent_rollup_settings() {
 test('render sem artigos devolve string vazia', () => {
   assert.equal(renderContentRollup({ settings: modMjContentRollup.settings, articles: [], ...CONTEXT }), '');
   assert.equal(renderContentRollup({ settings: { ...modMjContentRollup.settings, categoryAlias: 'inexistente' }, articles: fixtureArticles(), ...CONTEXT }), '');
+});
+
+// ---------- cabeçalho pela nova regra (padronização, fase 2) ----------
+test('cabeçalho próprio aparece só com "Título da seção" preenchido; showTitle antigo é ignorado', () => {
+  // Com título preenchido, o cabeçalho aparece.
+  const titled = renderContentRollup({ settings: { ...modMjContentRollup.settings }, articles: fixtureArticles(), ...CONTEXT });
+  assert.ok(titled.includes('<h2 class="mod-mj-content-rollup__heading">Notícias da organização</h2>'), 'título preenchido ⇒ cabeçalho');
+  // Com título vazio, não há cabeçalho.
+  const empty = renderContentRollup({ settings: { ...modMjContentRollup.settings, title: '' }, articles: fixtureArticles(), ...CONTEXT });
+  assert.ok(!empty.includes('<h2'), 'título vazio ⇒ sem cabeçalho');
+  assert.ok(empty.includes('<ul class="mod-mj-content-rollup__list">'), 'a lista continua');
+  // settings antigo com showTitle é ignorado sem quebrar: a nova regra decide
+  // (o parâmetro saiu do módulo; quem tinha showTitle desligado é migrado
+  // pelo coordenador esvaziando title).
+  const legacyOff = renderContentRollup({ settings: { ...modMjContentRollup.settings, showTitle: '0' }, articles: fixtureArticles(), ...CONTEXT });
+  assert.ok(legacyOff.includes('<h2 class="mod-mj-content-rollup__heading">'), 'showTitle antigo desligado não decide mais: título preenchido ⇒ cabeçalho');
+  const legacyOffEmpty = renderContentRollup({ settings: { ...modMjContentRollup.settings, showTitle: '0', title: '' }, articles: fixtureArticles(), ...CONTEXT });
+  assert.ok(!legacyOffEmpty.includes('<h2'), 'showTitle antigo com título vazio ⇒ sem cabeçalho');
+});
+
+test('showTitle saiu do XML e do module.js', () => {
+  assert.ok(!xmlText.includes('showTitle'), 'o parâmetro saiu do XML');
+  assert.ok(!('showTitle' in modMjContentRollup.settings), 'saiu de settings');
+  assert.ok(!modMjContentRollup.settingsSchema.some((definition) => definition.name === 'showTitle'), 'saiu de settingsSchema');
+  assert.ok(!readFileSync(join(moduleDir, 'module.js'), 'utf8').includes('showTitle'), 'não há mais leitura de showTitle no module.js');
 });
 
 test('escape de titulo com <script> e bloqueio de javascript: no Link A', () => {
