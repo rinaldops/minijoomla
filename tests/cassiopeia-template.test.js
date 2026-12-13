@@ -69,7 +69,7 @@ export async function runCassiopeiaTemplateTests() {
   assert.deepEqual(TEMPLATE_METADATA.aliases, { content: 'main-top', sidebar: 'sidebar-right' });
   assert.ok(Object.isFrozen(TEMPLATE_POSITIONS));
   assert.ok(Object.isFrozen(TEMPLATE_METADATA));
-  assert.doesNotMatch(JSON.stringify(TEMPLATE_PARAM_DEFINITIONS), /TemplateToaster/i, 'rótulos padrão não referenciam marcas de terceiros');
+  assert.doesNotMatch(JSON.stringify(TEMPLATE_PARAM_DEFINITIONS), /https?:\/\//i, 'rótulos padrão não trazem links externos');
   assert.deepEqual(TEMPLATE_PARAM_DEFINITIONS.find(p => p.name === 'colorName').options.map(o => o.value), ['petrobras', 'standard', 'alternative']);
   assert.equal(TEMPLATE_PARAM_DEFINITIONS.find(p => p.name === 'colorName').default, 'petrobras');
   assert.deepEqual(TEMPLATE_PARAM_DEFINITIONS.find(p => p.name === 'colorName').options.map(o => o.label), ['Petrobras — identidade institucional', 'Padrão — Cassiopeia azul', 'Alternativo — Cassiopeia bordô']);

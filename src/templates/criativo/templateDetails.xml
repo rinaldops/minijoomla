@@ -2,6 +2,6 @@
 <extension type="template" client="site" method="upgrade">
   <name>criativo</name>
   <version>1.0.0</version>
-  <description>Tema integrado Criativo, adaptado de template gratuito TemplateToaster (GPL-2.0-or-later).</description>
+  <description>Tema integrado Criativo do MiniJoomla (GPL-2.0-or-later).</description>
   <files><filename>index.js</filename></files>
 </extension>

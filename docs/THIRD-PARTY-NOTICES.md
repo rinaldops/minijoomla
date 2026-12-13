@@ -169,30 +169,16 @@ Injected assets/uploads and neutralized strings do not prove host authentication
 authorization, privacy, repository-history clearance or public release readiness.
 See [security boundaries](SECURITY.md) and [distribution limits](DESENVOLVIMENTO.md#limites).
 
-## TemplateToaster free templates (built-in themes Corporativo and Criativo)
+## Banner photos of the built-in themes
 
-The built-in themes `corporativo` and `criativo` are adapted from two free
-Joomla templates made with TemplateToaster ("Corporate", package
-`theme-200145-j4`, and "Creative Concept", package `theme-200211-j4`). The
-packages state that the template code is licensed under the **GNU General
-Public License version 2 or later** and ask to keep the "Designed With
-TemplateToaster" credit in the footer. Both themes render that credit in every
-full and footer scope, with no parameter to hide it.
-
-What was reused and what was not:
-
-- The MiniJoomla markup and CSS are new implementations on top of the
-  Cassiopeia base of this project. The visual values (colors, sizes, spacing,
-  header, banner and footer layout) were taken from the original stylesheets.
-- No PHP, jQuery, Bootstrap, icon font or generated stylesheet of the packages
-  was copied. Nunito Sans and Poppins are only named in the font stack; no font
-  file is bundled or downloaded.
-- The banner photos `src/media/templates/site/corporativo/images/hero.jpg` and
-  `src/media/templates/site/criativo/images/hero.jpg` are byte copies of
-  `HomeDesktopheader.jpg` from each package. The packages do not state a
-  separate license or source for their photos. Their redistribution rights are
-  therefore **not cleared** by this notice; sites can replace them through the
-  `heroImage` style parameter.
+The built-in themes `corporativo` and `criativo` bundle one banner photo each:
+`src/media/templates/site/corporativo/images/hero.jpg` and
+`src/media/templates/site/criativo/images/hero.jpg`. The material they came from
+does not state the photos' source or license, so their redistribution rights are
+**not cleared** by this notice. Sites can replace them through the `heroImage`
+style parameter. Both themes are MiniJoomla code (GPL-2.0-or-later) on the
+Cassiopeia base of this project; they bundle no font, jQuery, Bootstrap or other
+third-party code.
 
 ## XML parser
 

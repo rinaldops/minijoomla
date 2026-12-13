@@ -170,9 +170,9 @@ export async function runTemplateCorporativoTests() {
   assert.doesNotMatch(footerScope, /site-top/, 'corporativo: escopo footer sem o cabeçalho');
   assert.match(footerScope, /corp-footer__widgets/, 'corporativo: escopo footer com módulo renderiza os widgets');
 
-  /* 6. Crédito: exatamente 1 no escopo full, com link e rel. */
+  /* 6. Crédito: exatamente 1 no escopo full, sem link externo. */
   assert.equal(occurrences(html, 'data-template-credit'), 1, 'corporativo: exatamente um crédito no escopo full');
-  assert.match(html, /<p class="corporativo-credit" data-template-credit>Designed With <a href="https:\/\/templatetoaster.com" target="_blank" rel="noopener noreferrer">TemplateToaster<\/a><\/p>/, 'corporativo: crédito com link templatetoaster e rel noopener noreferrer');
+  assert.match(html, /<p class="corporativo-credit" data-template-credit>Designed for SharePoint<\/p>/, 'corporativo: crédito "Designed for SharePoint"');
   assert.equal(occurrences(footerScope, 'data-template-credit'), 1, 'corporativo: exatamente um crédito no escopo footer');
 
   /* Rodapé: cópia com footerText ou nome do site, widgets só com módulo. */

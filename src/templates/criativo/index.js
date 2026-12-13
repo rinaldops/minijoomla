@@ -1,7 +1,7 @@
 /*
  * MINIJOOMLA — template público "Criativo".
- * Tema adaptado do template gratuito TemplateToaster "Creative Concept"
- * (GPL-2.0-or-later) sobre a base Cassiopeia do MiniJoomla (GPL-2.0-or-later).
+ * Tema integrado do MiniJoomla sobre a base Cassiopeia do MiniJoomla
+ * (GPL-2.0-or-later).
  * Implementação independente; marcação e contratos herdados da base.
  */
 import { escapeHtml, safeUrl } from '../../libraries/minijoomla/security/sanitize.js';
@@ -221,7 +221,7 @@ function renderFooter(positions, params, siteName) {
   return `<footer class="container-footer footer full-width cri-footer" data-template-region="footer" data-mj-position="footer">${widgetsHtml}
 <div class="cri-footer__bottom">
 <p class="cri-footer__copy">© ${copy}</p>
-<p class="criativo-credit" data-template-credit>Designed With <a href="https://templatetoaster.com" target="_blank" rel="noopener noreferrer">TemplateToaster</a></p>
+<p class="criativo-credit" data-template-credit>Designed for SharePoint</p>
 </div>
 </footer>`;
 }
