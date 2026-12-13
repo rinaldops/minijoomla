@@ -1,13 +1,12 @@
 # Roadmap: o que falta do Joomla no MiniJoomla
 
-Situação: **proposta**, com o escopo decidido pelo usuário em 11/12/2026. Cada item exige plano próprio e aprovação
-antes de virar código. Itens independentes devem avançar em paralelo sempre que isso não interferir em outras frentes.
+Situação: roadmap de paridade aprovado; R-01 teve implementação/publicação em 0.23.0 e validação visual/funcional complementar isolada concluída, com **aceite integral em produção/Fiori e integração/fechamento Git ainda pendentes**. Os demais itens mantêm o requisito de plano próprio e aprovação antes de virar código. Itens independentes devem avançar em paralelo sempre que isso não interferir em outras frentes.
 
 ## 1. Base da comparação
 
 - **Joomla:** cópia de referência em `web-devs/JOOMLA` (6.2.1). Tem 36 componentes no painel, 25 módulos de site e 23
   grupos de plugins.
-- **MiniJoomla:** 0.21.0, com a Linha de colunas. Tem:
+- **MiniJoomla na base original desta comparação:** 0.21.0, com a Linha de colunas; a implementação R-01 foi publicada depois na 0.23.0 (situação atual descrita no item R-01). Tem:
   - 11 componentes no painel: `com_categories`, `com_config`, `com_content`, `com_installer`, `com_media`,
     `com_menus`, `com_minijoomla`, `com_modules`, `com_plugins`, `com_tags` e `com_templates`;
   - 17 módulos nativos;
@@ -72,7 +71,7 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
 
 | Id | Item | Joomla | Esforço | Depende de |
 | --- | --- | --- | --- | --- |
-| R-01 | Sobreposição de layouts e layouts alternativos | overrides em `html/` do template | G | — |
+| R-01 | Sobreposição de layouts e layouts alternativos — implementado em 0.23.0; validação visual complementar isolada concluída, aceite integral Fiori/produção e fechamento Git pendentes | overrides em `html/` do template | G | — |
 | R-02 | Templates filhos | child templates | M | R-01 (desejável) |
 | R-03 | Histórico de versões | `com_contenthistory` | M | — |
 | R-04 | Campos personalizados | `com_fields` + plugins de campos | G | — |
@@ -93,24 +92,88 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
 | R-19 | RSS do próprio site | `mod_syndicate` | M | — |
 | R-20 | Acessibilidade na edição e na navegação | plugins `jooa11y` e `skipto` | P | — |
 
-### R-01 — Sobreposição de layouts e layouts alternativos
+### R-01 — Sobreposição de layouts e layouts alternativos — implementação em 0.23.0, aceite aberto
 
 - **No Joomla:** o template pode trocar o HTML de qualquer componente ou módulo pondo um arquivo em `html/`. Também
   pode oferecer **layouts alternativos**, que o administrador escolhe por módulo ou por item de menu.
-- **Hoje no MiniJoomla:** para mudar o HTML de um componente é preciso mexer no núcleo ou contornar com CSS no
+- **Antes do R-01:** para mudar o HTML de um componente era preciso mexer no núcleo ou contornar com CSS no
   template.
-- **Proposta:**
+- **Desenho do R-01 (implementado em 0.23.0):**
   - o pacote do template declara sobreposições, cada uma uma função de desenho para uma view de componente ou um
     módulo;
   - o núcleo consulta a sobreposição antes do desenho padrão;
   - layouts alternativos aparecem como opção "Layout" no formulário do módulo e no item de menu.
-- **Justificativa:** é a continuação direta da Linha de colunas. O template passa a adaptar a apresentação sem nova
-  versão do núcleo, e cada layout alternativo é escolhido no painel.
+- **Justificativa:** continuação direta da Linha de colunas: o template adapta a apresentação por pacote e cada layout
+  alternativo pode ser escolhido no painel, sem alterar o renderer padrão.
 - **Riscos:**
   - a sobreposição recebe os mesmos dados do desenho padrão e precisa seguir o mesmo contrato de escape. Os testes
     devem provar que uma sobreposição não escapa texto do painel de forma diferente do padrão;
   - a revisão de template pelo painel não aceita mudança de parâmetros. Sobreposições novas exigem nova versão do
     template, a menos que o plano decida de outra forma.
+
+- **Estado e evidências (13/12/2026):** núcleo/painel R-01 publicados na
+  0.23.0. `tmp/roadmap/validacao-final-temas/REVISAO.md` registra no topo
+  `fd73a1c`/árvore `df43114` `npm test` com 178 aprovados, 0 ignorados, 0
+  falhas e exemplos-spfx 218/218. Após integrar os créditos dos temas em
+  `6061e06`, `CREDITOS-VALIDACAO.md` registra revisão sem alterações funcionais
+  no runtime R-01 e 3 suítes de temas seletivas em 3 aprovados, 0 ignorados, 0
+  falhas. Esses testes limitados pós-merge não equivalem a uma nova suíte
+  completa. O candidato `r01demo` 0.1.1 foi validado/revisado sem mudar o
+  template global `camap-v3`.
+- **Validação visual/funcional isolada complementar concluída:** a execução
+  Orca em `tmp/demo-r01-aceite/aceite-definitivo/capturas/2026-12-13T12-48-04-279Z/`
+  produziu PNGs A/B/C/D/E distintos em 1920×1080/DPR1, com markers/assertions
+  aprovados e screenshot associado ao único frame visível. Runtime veio do
+  stage real 0.23.0, candidato 0.1.1; respostas de listas, catálogo/config,
+  menu #20, módulo #41 e artigo #96 foram snapshots em memória com adapter
+  GET-only, 40 GETs por cenário e zero escritas. Isso verifica seleção/composição
+  nos clones, sem claim de persistência/readback adicional ou aceite Fiori em
+  produção. Header/footer híbridos foram montados e tiveram critérios/markers
+  verificados em frames separados. A captura D contém rótulo sobreposto para
+  identificar o fallback de catálogo clonado.
+- **Evidência funcional e visual:** os recibos iniciais A/C/D/E/híbridos
+  continham verificações DOM, não prova por imagem. A forense
+  `tmp/demo-r01-aceite/aceite-final-011/verificacao-capturas/causa-e-plano.md`
+  confirmou que cinco PNGs históricos de B/C/D/E/híbrido tinham exatamente
+  42.720 bytes e o mesmo SHA-256; mostravam uma captura de categoria e foram
+  rejeitados como provas visuais dos cenários alegados. O problema foi o
+  pipeline de captura não vincular o screenshot ao frame/estado DOM, não uma
+  repetição de conteúdo por runtime.
+- **B e baseline:** o diagnóstico `tmp/roadmap/diagnostico-grade/README.md`
+  mostra que no cenário original #20 é filho de #19 Draft e por isso a
+  composição filtra #20; causa de elegibilidade operacional, não defeito do
+  seletor. Um novo B foi capturado com clone temporário de menu elegível
+  (`parentId:null`, path com `viewLayout=grade`) e query hostil; sidecar comprova
+  grade, grid, menu raiz, módulo compacto, frame visível e screenshot ligado ao
+  frame. A captura foi read-only em janela com escolhas temporárias por
+  contrato, depois restauradas; não representa persistência do valor. O
+  harness local GET-only anterior falhou antes dos cenários, conforme seu
+  `STATUS-EXECUCAO.md`; a nova execução datada acima é a captura funcional/
+  visual isolada concluída com clones em memória.
+  Não se alterou o template global nem #19. TimeClaude confirmou por
+  leitura, sem nova escrita, o baseline #20 `parentId:19`/`/category/teste`
+  (ETag 17) e #41 vazio (ETag 16). A confirmação foi leitura, não restauração
+  feita pelo TimeClaude; escolhas prévias foram tratadas por recibos separados.
+- **Diagnóstico ModuleLayout:** `diagnostico-modulelayout/diagnostico-final.md`
+  não reproduziu defeito do mapper; distingue os valores em ETags `,10` e
+  `,11`. `adendo-origem-etag.md` identifica a origem programática do token
+  curto `"1"` no harness antigo, ressalvando que o payload bruto daquela
+  execução não foi preservado.
+- **Assinatura e limites:** a comparação externa
+  `assinatura-pos-incidente-20` vs `pad-pos-r01-011` foi conferida diretamente
+  e registrou 11/11 medidas iguais; a validação isolada acima cobre as imagens
+  A–E do candidato. O cartão estreito e o resultado CSS do demo são propriedades
+  do pacote de demonstração, não defeito de runtime nem alegação de acabamento
+  estético final do CAMAP-V3. Não houve overflow global na página-base anterior.
+  A validação funcional/visual complementar isolada está concluída, mas não é
+  validação independente do Fiori real nem prova de gravação/persistência dos
+  clones. O aceite integral em produção/Fiori e fechamento Git/integração no
+  `main` seguem pendentes; recibos/readbacks remotos e a assinatura continuam
+  como evidência complementar separada.
+- **Contrato/rollback:** layout de módulo usa coluna `ModuleLayout`, nunca
+  `settingsJson`; a versão de rollback anterior é 0.22.0 e conserva a coluna
+  aditiva. Apenas rollback até 0.21.0 requer desativar antes a instância
+  "Menu principal" id 40, como registrado em `docs/ALINHAMENTO-EQUIPES.md`.
 
 ### R-02 — Templates filhos
 

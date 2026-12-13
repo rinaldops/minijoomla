@@ -1,10 +1,17 @@
 # MINIJOOMLA — Manual de layouts (R-01)
 
-> **Estado desta seção da documentação:** descreve **apenas comportamento
-> confirmado por leitura e testes focados na worktree R-01** (branch
-> `r01-layouts`), sujeito a **revisão final após as frentes de painel e
-> módulos**. **Não** afirma implementação completa do PLANO-R-01, aceite
-> visual ou publicação; nada aqui autoriza operação em produção.
+> **Estado:** runtime, painel e persistência R-01 foram implementados na
+> release 0.23.0. A validação integrada mais recente registrada foi no topo
+> `fd73a1c` (178/0/0 no núcleo e 218/218 SPFX); após o merge de créditos em
+> `6061e06`, três suítes seletivas dos temas passaram (3/0/0). Evidências em
+> `tmp/roadmap/validacao-final-temas/`. A validação visual/funcional
+> complementar isolada A/B/C/D/E e os markers híbridos foi concluída no Orca
+> com runtime 0.23.0,
+> candidato 0.1.1, snapshots clonados em memória e fetch GET-only. Não afirma
+> nova persistência/aceite em produção ou validação independente do Fiori, nem
+> acabamento visual final do CAMAP-V3. Cinco PNGs históricos idênticos foram
+> rejeitados como prova dos cenários rotulados. Integração/fechamento Git ainda
+> pendentes; este manual não declara aceite integral em produção.
 
 O que um template registrado pode desenhar por cima das views públicas do
 MINIJOOMLA e como a escolha de um layout alternativo por item de menu
@@ -13,7 +20,7 @@ persiste no `Path` canônico. O desenho das views está ligado ao site
 contratuais ficam em `src/libraries/minijoomla/application/template-layouts.js`
 e no envelope de metadados ([Templates](TEMPLATES.md)).
 
-## O que já funciona (evidência hoje)
+## Contrato implementado e evidências de validação
 
 - **Oito alvos de view** (`PLANO-R-01 §2.2`): `com_content.article`,
   `com_content.category`, `com_content.categories`, `com_content.featured`,
@@ -36,9 +43,11 @@ e no envelope de metadados ([Templates](TEMPLATES.md)).
 - **Persistência canônica** (`§2.3`): `viewLayout=<nome>` no `Path` do item
   (round-trip estrito, chave separada do legado `layout=list`); **links
   derivados** — paginação, ordenação, filtro, formulários roteados e busca —
-  **não carregam `viewLayout`** (o desenho permanece correto porque a fonte é
-  o item de menu, mas o endereço diverge do `Path` persistido; decisão de
-  contrato em aberto — ver “Pendências”).
+  **não carregam `viewLayout`**, por contrato final: a seleção continua
+  vindo exclusivamente do item de menu correspondente, de modo que o desenho
+  permanece correto e o `Path` canônico preserva o parâmetro; o endereço
+  derivado diverge do `Path` persistido e isso é o comportamento esperado,
+  não um defeito.
 - **Catálogo declarativo** (`§2.1`): manifesto declara `layouts` como lista
   `{ target, name, label }`; descoberta, revisão e envelope (`Styles`)
   gravam/leem o catálogo como **dado**, sem executar o entrypoint. Pacote
@@ -107,13 +116,81 @@ e no envelope de metadados ([Templates](TEMPLATES.md)).
   interface é responsabilidade do seletor do painel (implementado: os
   seletores de item de menu e de instância de módulo escapam os rótulos).
 
-## Pendências de contrato (decisão do coordenador)
+## Histórico de contrato (decisões do coordenador)
 
-1. **Links derivados sem `viewLayout`**: confirmado em `index.js`
-   (paginação/`listLink`/busca/arquivo/home) — o endereço canônico diverge do
-   `Path` persistido. Proposta da investigação: propagar a escolha do item
-   de menu corrente nos links derivados, sem inventar layout quando não há
-   item.
+1. **Links derivados sem `viewLayout`** — **decidido em 12/12/2026**: os
+   links derivados **não propagam** `viewLayout`; a escolha continua
+   **exclusivamente do item de menu** e o `Path` canônico preserva o
+   parâmetro (round-trip estrito). Comportamento confirmado em `index.js`
+   (paginação/`listLink`/busca/arquivo/home): o desenho permanece correto
+   pela fonte do item de menu, e a divergência do endereço derivado em
+   relação ao `Path` persistido é o comportamento esperado, não um defeito.
+   A proposta anterior de propagar a escolha nos links derivados foi
+   recusada (decisão registrada). Cobertura existente, validada por leitura
+   (nenhuma verificação nova foi criada): query de navegação `?viewLayout`
+   — inclusive hostil — não seleciona (`tests/r01-site-views.test.js`) e o
+   round-trip do `Path` canônico com o parâmetro é garantido em
+   `tests/menu-path-view-layout.test.js`; o contrato segue o comportamento
+   já implementado e testado.
+
+## Estado do aceite R-01
+
+- O candidato de demonstração `r01demo` 0.1.1 foi validado, publicado no
+  diretório imutável e revisado no registro de template #7 sem chamar
+  `setDefault`; a configuração global continuou `camap-v3`. A execução
+  complementar `tmp/demo-r01-aceite/aceite-definitivo/capturas/2026-12-13T12-48-04-279Z/`
+  mostra cinco PNGs distintos A/B/C/D/E em 1920×1080/DPR1, com frame visível
+  único, markers e assertions aprovadas; header/footer híbridos também tiveram
+  composições e critérios verificados em frames próprios. A leitura visual
+  confirmou a diferença entre default, grade, compacto, fallback e artigo no
+  demo. Isto encerra a validação visual isolada complementar de cenários, sem
+  alegar persistência ou aceite visual em Fiori/produção.
+- A auditoria anterior
+  `tmp/demo-r01-aceite/aceite-final-011/verificacao-capturas/causa-e-plano.md`
+  constatou que os PNGs nomeados B/C/D/E/híbrido eram idênticos e mostravam a
+  mesma categoria; esses arquivos foram preservados, porém rejeitados como
+  evidência visual dos respectivos cenários.
+- O diagnóstico em `tmp/roadmap/diagnostico-grade/README.md` explica o B
+  original: menu #20 tem pai #19 em estado Draft, e a composição elimina
+  filhos cuja cadeia contém ancestral não publicado. Isso é uma condição de
+  elegibilidade do cenário, não defeito do seletor. Um harness/captura
+  posterior usou clone temporário elegível de #20 (`parentId:null`, caminho
+  canônico com `viewLayout=grade`) e recebeu query hostil
+  `viewLayout=lixo`; a captura isolada do diretório `aceite-definitivo` mostra
+  grade e markers esperados com #20/Path clonados em memória. A rodada é
+  GET-only, usa clone do registro de menu elegível sem publicar #19, e não
+  afirma escrita nem estado persistido; a leitura atual/baseline e os ETags
+  vêm dos recibos remotos independentes descritos abaixo. Assim, a causa do B
+  original continua sendo hierarquia Draft, não falha do seletor; a validação
+  nova demonstra comportamento do runtime no cenário elegível isolado.
+- Os recibos de `tmp/demo-r01-aceite/aceite-final-011/evidencias/operacao/`
+  confirmam restauração do caminho de #20 para `/category/teste`, da instância
+  #41 para layout vazio (readback bruto `null`) e preservação da configuração
+  global. O diagnóstico ModuleLayout em
+  `tmp/roadmap/diagnostico-modulelayout/diagnostico-final.md` não reproduziu
+  defeito do mapper: os valores `compacto` e `null` vêm de ETags distintos
+  (`...,10` e `...,11`). O adendo `adendo-origem-etag.md` identifica a via do
+  token curto `"1"` no harness antigo, mas o payload bruto daquela execução
+  não foi preservado.
+- A comparação externa de rotas foi conferida diretamente: `assinatura-pos-incidente-20`
+  vs `pad-pos-r01-011` registra 11/11 medidas iguais. Essa comparação e os
+  readbacks remotos/restauração complementam a prova isolada, mas não são
+  alegação de nova persistência pelos cenários clonados nem validação Fiori
+  independente. A rodada visual do Orca usou stage real 0.23.0 e candidato
+  0.1.1, porém snapshots em memória para listas/config, menu #20, instância #41
+  e artigo #96, com zero escritas; suas imagens são específicas do harness e
+  do CSS do candidato. Leitura direta de TimeClaude confirmou baseline #20
+  `parentId:19`, `/category/teste` (ETag 17) e #41 vazio (ETag 16); isso foi
+  leitura somente, não restauração por TimeClaude nem nova escrita.
+- A execução isolada complementar concluiu PNGs distintos para default/grade/
+  compacto/fallback/artigo, e composição de header/footer. O layout de
+  categoria grade aparece estreito e um cartão pode quebrar palavra por causa
+  do estilo do pacote demo; esse é um limite visual do candidato/harness, não
+  indicação de defeito no resolvedor/runtime nem afirmação sobre o acabamento
+  final do CAMAP-V3. Não houve estouro global na tela base comparada. Portanto
+  aceite visual/funcional complementar isolado concluído, enquanto aceite
+  integral em produção/Fiori independente e fechamento Git permanecem
+  pendentes.
 
 ---
 Referências: [Contratos](CONTRATOS.md) (persistência `viewLayout` no item de
