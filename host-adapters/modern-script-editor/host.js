@@ -5,7 +5,7 @@
  * O painel é escolhido pelo contêiner da página, nunca pela URL.
  */
 import { resolveInstallationContext } from './installation-context.js';
-import { prepareMseLayout } from './mse-layout.js';
+import { prepareMseLayout, bindMseLayoutLifecycle } from './mse-layout.js';
 import { createMountWindow, createSharedExtensionsReader, disableSpaInterception } from './roots-window.js';
 import { createInstallationPreflight } from './installation-preflight.js';
 const PRECONFIGURED = /* MINIJOOMLA_CONFIG */ null;
@@ -278,7 +278,6 @@ async function mountGenericInstallation(root, layoutControllerRef) {
 }
 
 const layoutControllers = [];
-const disposeLayouts = () => { for (const controller of layoutControllers.splice(0)) controller.dispose(); };
 
 // Monta uma raiz com o próprio prepareMseLayout e a própria montagem; a falha
 // isolada em uma raiz não impede as outras.
@@ -290,7 +289,9 @@ async function mountRoot(root) {
     // SharePoint as raízes da página nova não seriam montadas.
     disableSpaInterception({ root });
     layoutController = await prepareMseLayout({ root, documentRef: document });
-    if (layoutController) { layoutControllers.push(layoutController); globalThis.addEventListener?.('pagehide', disposeLayouts, { once: true }); }
+    // Voltar pelo navegador restaura a página do cache (bfcache): o layout não é
+    // desfeito ao sair para o cache e é remedido ao voltar (bindMseLayoutLifecycle).
+    if (layoutController) { layoutControllers.push(layoutController); bindMseLayoutLifecycle(globalThis, layoutControllers); }
     if (!CONFIG.lists) {
       await mountGenericInstallation(root, layoutController);
     } else {

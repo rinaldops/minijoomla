@@ -29,3 +29,24 @@ export async function prepareMseLayout({root,documentRef=root?.ownerDocument,hos
   let disposed=false;
   return Object.freeze({refresh(){if(!disposed)return controller.refresh();},dispose(){if(disposed)return;disposed=true;controller.dispose();}});
 }
+
+/**
+ * Ciclo de vida dos controladores de layout diante do cache de ida e volta (bfcache).
+ * - `pagehide` com `persisted:true`: a página vai para o cache e pode voltar intacta.
+ *   NÃO desfaz o layout; desfazer deixava a página restaurada sem largura total
+ *   (margens do SharePoint) até um F5.
+ * - `pagehide` sem `persisted`: descarte definitivo, desfaz como antes.
+ * - `pageshow` com `persisted:true`: a página voltou do cache; remede (a janela pode ter
+ *   mudado de tamanho enquanto estava fora).
+ * Liga os ouvintes uma única vez por alvo; devolve a função que desliga.
+ */
+const lifecycleTargets=new WeakSet();
+export function bindMseLayoutLifecycle(target,controllers){
+  if(!target?.addEventListener||!Array.isArray(controllers)||lifecycleTargets.has(target))return()=>{};
+  lifecycleTargets.add(target);
+  const hide=(event)=>{if(event?.persisted===true)return;for(const controller of controllers.splice(0))controller.dispose?.();};
+  const show=(event)=>{if(event?.persisted!==true)return;for(const controller of controllers)controller.refresh?.();};
+  target.addEventListener('pagehide',hide);
+  target.addEventListener('pageshow',show);
+  return()=>{target.removeEventListener('pagehide',hide);target.removeEventListener('pageshow',show);lifecycleTargets.delete(target);};
+}

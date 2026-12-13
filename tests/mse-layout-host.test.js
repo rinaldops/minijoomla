@@ -84,6 +84,29 @@ export async function runMseLayoutHostTests() {
   const multi=fixture();multi.documentRef.querySelectorAll=()=>[{...multi.link,href:stylesheetHref+'.old'},multi.link];
   (await prepareMseLayout(multi)).dispose();assert.deepEqual(multi.calls,['apply','dispose']);
   const hung=fixture();hung.hostApi.ready=new Promise(()=>{});await assert.rejects(prepareMseLayout({...hung,timeoutMs:1}),/prazo/);assert.deepEqual(hung.calls,[]);
+
+  /* Voltar pelo navegador (bfcache): sair para o cache não desfaz o layout de largura
+   * total; voltar do cache remede; descarte definitivo desfaz como antes. */
+  const { bindMseLayoutLifecycle } = await import('../host-adapters/modern-script-editor/mse-layout.js');
+  const target = new EventTarget();
+  const log = [];
+  const controllers = [{ refresh: () => log.push('refresh'), dispose: () => log.push('dispose') }];
+  const pageEvent = (type, persisted) => Object.assign(new Event(type), { persisted });
+  const unbind = bindMseLayoutLifecycle(target, controllers);
+  assert.equal(typeof bindMseLayoutLifecycle(target, controllers), 'function', 'bfcache: segunda ligação no mesmo alvo é inerte');
+  target.dispatchEvent(pageEvent('pagehide', true));
+  assert.deepEqual(log, [], 'bfcache: pagehide persisted NÃO desfaz o layout');
+  target.dispatchEvent(pageEvent('pageshow', true));
+  assert.deepEqual(log, ['refresh'], 'bfcache: pageshow persisted remede uma vez (ouvinte único)');
+  target.dispatchEvent(pageEvent('pageshow', false));
+  assert.deepEqual(log, ['refresh'], 'bfcache: carga normal não remede de novo');
+  target.dispatchEvent(pageEvent('pagehide', false));
+  assert.deepEqual(log, ['refresh', 'dispose'], 'bfcache: descarte definitivo desfaz o layout');
+  assert.equal(controllers.length, 0, 'bfcache: descarte esvazia a lista de controladores');
+  unbind();
+  assert.equal(typeof bindMseLayoutLifecycle(target, []), 'function');
+  assert.equal(typeof bindMseLayoutLifecycle(null, []), 'function', 'bfcache: alvo ausente é inerte');
+  console.log('ok - layout MSE: volta pelo navegador (bfcache) mantém e remede a largura total');
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
