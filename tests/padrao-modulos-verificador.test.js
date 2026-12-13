@@ -58,6 +58,12 @@ export async function runPadraoModulosVerificadorTests() {
   assert.ok((await templateRules('.tpl-template .x .btn-primary { border-block-color:#123456 }')).includes('button-rule-reads-var'), 'border-block-color fixo é acusado');
   assert.ok((await templateRules('.tpl-template .x .btn-primary { border-inline:1px solid #123456 }')).includes('button-rule-reads-var'), 'border-inline fixo é acusado');
   assert.ok(!(await templateRules('.tpl-template .x .btn-primary { border-block:1px solid var(--mj-button-border-color,#000) }')).includes('button-rule-reads-var'), 'border-block lendo a variável passa');
+  /* Sugestão da revisão de fechamento: cada atalho e longhand lógico direcional, um a um. */
+  for (const lado of ['block-start', 'block-end', 'inline-start', 'inline-end']) {
+    assert.ok((await templateRules(`.tpl-template .x .btn-primary { border-${lado}-color:#123456 }`)).includes('button-rule-reads-var'), `border-${lado}-color fixo é acusado`);
+    assert.ok((await templateRules(`.tpl-template .x .btn-primary { border-${lado}:1px solid #123456 }`)).includes('button-rule-reads-var'), `border-${lado} fixo é acusado`);
+    assert.ok(!(await templateRules(`.tpl-template .x .btn-primary { border-${lado}:1px solid var(--mj-button-border-color,#000) }`)).includes('button-rule-reads-var'), `border-${lado} lendo a variável passa`);
+  }
   assert.ok((await probeRules(':root { --x: 1 } .mod-probe .mod-probe__btn { background: var(--mj-button-bg, red) }')).includes('css-declares-var'), 'em módulo, declarar variável continua acusado');
   /* ---- Bloqueante 1: cada propriedade fixa é acusada; a variável é aceita. ---- */
   const propertyCases = [

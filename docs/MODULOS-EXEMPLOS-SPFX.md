@@ -228,6 +228,11 @@ _Origem: `samples/react-news-banner`._
 Portê do exemplo SPFx `react-custom-links`: lista vertical de links com ícone,
 exibida num bloco colorido com rolagem própria.
 
+**Cores e o padrão de módulos.** As cores próprias (`backgroundColor` e `color`, emitidas como `--mod-bg` e
+`--mod-fg`) são do **cartão de conteúdo** (fundo do bloco, texto e ícones), não de botão: o link não tem cor
+própria de botão. Por isso não duplicam o grupo Botões da aba Avançado e seguem permitidas pelo
+`docs/PADRAO-MODULOS.md`; a auditoria `tests/padrao-modulos-spfx.test.js` registra essa classificação.
+
 **O que faz.** Mostra os artigos publicados de uma categoria como links (ícone +
 rótulo). O bloco tem cor de fundo, cor de texto, tamanho de fonte e dimensões
 máximas configuráveis, aplicados por custom properties inline na raiz — nunca CSS
