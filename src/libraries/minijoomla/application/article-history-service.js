@@ -84,22 +84,104 @@ function equal(left, right) {
   const a = Object.keys(left).sort(), b = Object.keys(right).sort();
   return a.length === b.length && a.every((key, index) => key === b[index] && equal(left[key], right[key]));
 }
-function normalizedValuePreservesHistory(key, original, normalized) {
-  if (['publishUp', 'publishDown', 'featuredUp', 'featuredDown'].includes(key) && original === '' && normalized === null) return true;
-  if (original === null || normalized === null) return original === normalized;
-  if (equal(original, normalized)) return true;
-  if (['publishUp', 'publishDown', 'featuredUp', 'featuredDown'].includes(key) && typeof original === 'string' && typeof normalized === 'string') {
-    const originalTime = Date.parse(original), normalizedTime = Date.parse(normalized);
-    return Number.isFinite(originalTime) && originalTime === normalizedTime;
+const OPTIONAL_TEXT_FIELDS = new Set([
+  'author', 'authorAlias', 'language', 'note', 'versionNote',
+  'metaDescription', 'metaKeywords', 'introtext', 'fulltext'
+]);
+const JSON_MAX_DEPTH = 32;
+const JSON_MAX_NODES = 50000;
+function cloneSafeJsonData(value, seen = new Set(), depth = 0, budget = { nodes: 0 }) {
+  if (depth > JSON_MAX_DEPTH || ++budget.nodes > JSON_MAX_NODES) return { valid: false };
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return { valid: true, value };
+  if (typeof value === 'number') return { valid: Number.isFinite(value), value };
+  if (typeof value !== 'object' || seen.has(value)) return { valid: false };
+
+  const prototype = Object.getPrototypeOf(value);
+  const isArray = Array.isArray(value);
+  if (isArray ? prototype !== Array.prototype : ![Object.prototype, null].includes(prototype)) return { valid: false };
+  seen.add(value);
+  const keys = Reflect.ownKeys(value);
+  if (keys.length > JSON_MAX_NODES - budget.nodes) return { valid: false };
+  if (keys.some(key => typeof key !== 'string')) return { valid: false };
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const result = isArray ? [] : Object.create(null);
+  if (isArray) {
+    const lengthDescriptor = descriptors.length;
+    if (!lengthDescriptor || !Object.hasOwn(lengthDescriptor, 'value') || !Number.isSafeInteger(lengthDescriptor.value)
+      || lengthDescriptor.value < 0 || keys.length !== lengthDescriptor.value + 1) return { valid: false };
+    for (let index = 0; index < lengthDescriptor.value; index++) {
+      const key = String(index), descriptor = descriptors[key];
+      if (!descriptor || !descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) return { valid: false };
+      const child = cloneSafeJsonData(descriptor.value, seen, depth + 1, budget);
+      if (!child.valid) return { valid: false };
+      result.push(child.value);
+    }
+    if (keys.some(key => key !== 'length' && (!/^(?:0|[1-9]\d*)$/.test(key) || Number(key) >= lengthDescriptor.value))) return { valid: false };
+  } else {
+    for (const key of keys) {
+      const descriptor = descriptors[key];
+      if (!descriptor.enumerable || !Object.hasOwn(descriptor, 'value')) return { valid: false };
+      const child = cloneSafeJsonData(descriptor.value, seen, depth + 1, budget);
+      if (!child.valid) return { valid: false };
+      Object.defineProperty(result, key, { value: child.value, enumerable: true, configurable: true, writable: true });
+    }
   }
-  if (key === 'categoryId' && (typeof original === 'number' || typeof original === 'string') && (typeof normalized === 'number' || typeof normalized === 'string')) {
-    const originalNumber = Number(original), normalizedNumber = Number(normalized);
-    return Number.isFinite(originalNumber) && originalNumber === normalizedNumber;
+  seen.delete(value);
+  return { valid: true, value: result };
+}
+function safeJsonData(value) {
+  try { return cloneSafeJsonData(value); } catch { return { valid: false }; }
+}
+function isSafePlainDataObject(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const cloned = safeJsonData(value);
+  return cloned.valid && cloned.value !== null && !Array.isArray(cloned.value);
+}
+function safeJsonObject(value) {
+  let candidate = value;
+  if (typeof candidate === 'string') {
+    try { candidate = JSON.parse(candidate); } catch { return { valid: false }; }
   }
-  if (key === 'attribsJson' && typeof original === 'string' && typeof normalized === 'string') {
-    try { return equal(JSON.parse(original), JSON.parse(normalized)); } catch { return false; }
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)
+    || typeof value === 'string' && !isSafePlainDataObject(candidate)) return { valid: false };
+  const cloned = safeJsonData(candidate);
+  return cloned.valid ? cloned : { valid: false };
+}
+function attribsJsonObject(value) {
+  if (value === null || value === '') return { valid: true, value: Object.create(null) };
+  return safeJsonObject(value);
+}
+function validHistoricalAttribsJson(value) {
+  return value === null || value === '' || typeof value === 'string' && safeJsonObject(value).valid
+    || typeof value === 'object' && isSafePlainDataObject(value);
+}
+function semanticEqualForField(key, left, right) {
+  if (key === 'attribsJson') {
+    const leftObject = attribsJsonObject(left), rightObject = attribsJsonObject(right);
+    return leftObject.valid && rightObject.valid && equal(leftObject.value, rightObject.value);
+  }
+  if (equal(left, right)) return true;
+  if (['publishUp', 'publishDown', 'featuredUp', 'featuredDown'].includes(key)) {
+    if (left === '' && right === null) return true;
+    if (typeof left === 'string' && typeof right === 'string') {
+      const leftTime = Date.parse(left), rightTime = Date.parse(right);
+      return Number.isFinite(leftTime) && leftTime === rightTime;
+    }
+    return false;
+  }
+  if (key === 'categoryId' && (typeof left === 'number' || typeof left === 'string') && (typeof right === 'number' || typeof right === 'string')) {
+    const leftNumber = Number(left), rightNumber = Number(right);
+    return Number.isFinite(leftNumber) && leftNumber === rightNumber;
+  }
+  if (OPTIONAL_TEXT_FIELDS.has(key)) return left === null && right === '' || left === '' && right === null;
+  if (key === 'tags') {
+    const empty = (value) => value === null || value === '' || Array.isArray(value) && value.length === 0;
+    return empty(left) && empty(right);
   }
   return false;
+}
+function normalizedValuePreservesHistory(key, original, normalized) {
+  return semanticEqualForField(key, original, normalized);
 }
 function failure(error) {
   if (error instanceof HistoryFailure) return { status: error.status, reason: error.status, message: error.message, ...(error.cause ? { cause: error.cause } : {}) };
@@ -198,6 +280,9 @@ export function createArticleHistoryService({ articles, versions, normalizeArtic
         patchData[key] = values[key];
       }
       if (!Object.keys(patchData).length) fail('validation-failed', 'A versão não contém campos de artigo restauráveis.');
+      if (Object.hasOwn(patchData, 'attribsJson') && !validHistoricalAttribsJson(patchData.attribsJson)) {
+        fail('validation-failed', 'attribsJson da versão deve ser um objeto JSON de dados válido.');
+      }
       let normalized;
       try { normalized = normalizeArticleInput(patchData, { partial: true, preserveNulls: true }); }
       catch (cause) { fail('validation-failed', 'A validação normal do artigo recusou os valores da versão.', cause); }
@@ -224,7 +309,7 @@ export function createArticleHistoryService({ articles, versions, normalizeArtic
       try { readback = await observedArticle(articles, articleId); }
       catch (error) { fail('uncertain', 'A gravação foi enviada, mas o readback não pôde confirmar o resultado; não repita automaticamente.', error); }
       const observed = editableRecord(readback.record, editableFields);
-      if (!writeError && readback.etag !== expectedEtag && restoreKeys.every(key => Object.hasOwn(observed, key) && equal(observed[key], patch[key]))) {
+      if (!writeError && readback.etag !== expectedEtag && restoreKeys.every(key => Object.hasOwn(observed, key) && semanticEqualForField(key, observed[key], patch[key]))) {
         return { status: 'restored', articleId, versionId: selected, previousEtag: expectedEtag, etag: readback.etag, patch: { ...patch }, acknowledgment: ack === null || ack === undefined ? 'bodyless' : 'received', verification: 'readback-match-not-causal-proof' };
       }
       fail('uncertain', 'Readback não confirmou a restauração; não repita automaticamente.', writeError);

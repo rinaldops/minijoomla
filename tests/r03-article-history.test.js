@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createArticleHistoryService, ARTICLE_HISTORY_EDITABLE_FIELDS } from '../src/libraries/minijoomla/application/article-history-service.js';
+import { createAdminService } from '../src/libraries/minijoomla/application/admin-service.js';
 import sanitizedVersions from './fixtures/r03/r03-versions-fixture.sanitized.json' with { type: 'json' };
 import typedFixture from './fixtures/r03/r03-typed-fixture.sanitized.json' with { type: 'json' };
 
 const ARTICLE_ID = 41;
 const TAG = n => `"article-${n}"`;
-const ARTICLE = Object.fromEntries(ARTICLE_HISTORY_EDITABLE_FIELDS.map(({ key }) => [key, key === 'state' ? 'Published' : key === 'featured' ? false : key === 'categoryId' ? 3 : key === 'tags' ? '' : 'value']));
+const ARTICLE = Object.fromEntries(ARTICLE_HISTORY_EDITABLE_FIELDS.map(({ key }) => [key, key === 'state' ? 'Published' : key === 'featured' ? false : key === 'categoryId' ? 3 : key === 'tags' ? '' : key === 'attribsJson' ? '{}' : 'value']));
 
 function fixture({ pages, historyFields = {}, readback, updateError, updateAck = null, normalizeArticleInputOverride } = {}) {
   const state = { etag: TAG(1), writes: [], reads: 0, listCalls: 0, fieldCalls: [], data: { ...ARTICLE }, pages: pages ?? [{ items: [{ id: '2.0', label: '<script>alert(1)</script>', author: '<img onerror=x>' }] }] };
@@ -57,6 +58,57 @@ function fixtureFromTypedValues({ omitFeatured = false } = {}) {
   const versions = { async list() { return { items: [] }; }, async fields() { return wire; } };
   const normalizeArticleInput = (input) => Object.fromEntries(Object.entries(input));
   return { service: createArticleHistoryService({ articles, versions, normalizeArticleInput, fieldMappings: { title: 'Title', featured: 'Featured', categoryId: 'CategoryId', publishUp: 'PublishUp', attribsJson: 'AttribsJson', alias: 'Alias' } }), writes };
+}
+
+function realNormalizerFixture({ versionOverrides = {}, currentOverrides = {}, updateError, readbackFailure, omitReadbackKeyAfterWrite } = {}) {
+  const state = {
+    etag: TAG(1),
+    writes: [],
+    reads: 0,
+    readsAfterWrite: 0,
+    writeAttempted: false,
+    current: Object.fromEntries(ARTICLE_HISTORY_EDITABLE_FIELDS.map(({ key }) => [key,
+      key === 'title' ? 'Current title' : key === 'alias' ? 'current-alias' : key === 'state' ? 'Published'
+        : key === 'featured' ? false : key === 'categoryId' ? 3 : key === 'tags' ? null : null]))
+  };
+  Object.assign(state.current, { id: ARTICLE_ID }, currentOverrides);
+  const versionFields = Object.fromEntries(ARTICLE_HISTORY_EDITABLE_FIELDS.map(({ key, internalName }) => [internalName,
+    key === 'title' ? 'Historical title' : key === 'alias' ? 'historical-alias' : key === 'state' ? 'Published'
+      : key === 'featured' ? false : key === 'categoryId' ? 3
+        : key === 'introtext' ? '<p>Historical intro</p>' : key === 'fulltext' ? '<p>Historical body</p>' : null]));
+  Object.assign(versionFields, versionOverrides);
+  const repository = {
+    async findMany() { return { items: [] }; },
+    async findById(id) {
+      assert.equal(Number(id), ARTICLE_ID);
+      state.reads++;
+      if (state.writeAttempted) state.readsAfterWrite++;
+      if (readbackFailure && state.writeAttempted) throw new Error('sanitized readback failure');
+      const result = { ...state.current, id: ARTICLE_ID, etag: state.etag };
+      if (omitReadbackKeyAfterWrite && state.writeAttempted) delete result[omitReadbackKeyAfterWrite];
+      return result;
+    },
+    async update(id, patch, options) {
+      state.writeAttempted = true;
+      state.writes.push({ id, patch: { ...patch }, options });
+      if (updateError) throw updateError;
+      Object.assign(state.current, patch);
+      // Emulate SharePoint Text/MultilineText empty-value canonicalization in readback.
+      for (const key of ['author', 'authorAlias', 'language', 'note', 'versionNote', 'metaDescription', 'metaKeywords', 'introtext', 'fulltext', 'attribsJson', 'tags']) {
+        if (state.current[key] === '') state.current[key] = null;
+      }
+      state.etag = TAG(2);
+      return null;
+    },
+    async create() { throw new Error('unexpected create'); },
+    async delete() { throw new Error('unexpected delete'); }
+  };
+  const articleVersionsPort = {
+    async list() { return { items: [] }; },
+    async fields() { return versionFields; }
+  };
+  const admin = createAdminService({ articles: repository }, { articleVersionsPort });
+  return { service: admin.articles, state };
 }
 
 export async function runR03ArticleHistoryTests() {
@@ -178,8 +230,166 @@ export async function runR03ArticleHistoryTests() {
     });
     const result = await f.service.restore({ id: ARTICLE_ID, versionId: '2.0', confirm: true, expectedEtag: TAG(1) });
     assert.equal(result.status, 'validation-failed');
-    assert.match(result.message, /featured, attribsJson/);
+    assert.match(result.message, /featured/);
     assert.equal(f.state.writes.length, 0);
+  }
+  {
+    const f = fixture({
+      historyFields: { '2.0': { Title: 'old', Alias: 'old', Tags: null } },
+      normalizeArticleInputOverride(input) { return { ...input, tags: [] }; }
+    });
+    const result = await f.service.restore({ id: ARTICLE_ID, versionId: '2.0', confirm: true, expectedEtag: TAG(1) });
+    assert.equal(result.status, 'restored', 'null tags and an empty form selection represent no tags');
+    assert.deepEqual(f.state.writes[0].patch.tags, []);
+  }
+  {
+    const f = realNormalizerFixture();
+    const restored = await f.service.restore({ id: ARTICLE_ID, versionId: '512', confirm: true, expectedEtag: TAG(1) });
+    assert.equal(restored.status, 'restored', JSON.stringify({ status: restored.status, message: restored.message }));
+    assert.equal(f.state.writes.length, 1);
+    assert.deepEqual(f.state.writes[0].options, { etag: TAG(1) });
+    assert.deepEqual(Object.keys(f.state.writes[0].patch).sort(), ARTICLE_HISTORY_EDITABLE_FIELDS.map(({ key }) => key).sort());
+    for (const key of ['author', 'authorAlias', 'language', 'note', 'versionNote', 'metaDescription', 'metaKeywords', 'attribsJson', 'tags']) {
+      assert.equal(f.state.writes[0].patch[key], '');
+    }
+    assert.equal(restored.acknowledgment, 'bodyless');
+    assert.equal(restored.verification, 'readback-match-not-causal-proof');
+    assert.notEqual(restored.etag, TAG(1));
+  }
+  {
+    const fields = { Title: 'Historical title', Alias: 'historical-alias', Introtext: null, Fulltext: null };
+    for (const { key, internalName } of ARTICLE_HISTORY_EDITABLE_FIELDS) {
+      if (!['title', 'alias', 'introtext', 'fulltext'].includes(key)) continue;
+      if (key === 'title' || key === 'alias') continue;
+      fields[internalName] = null;
+    }
+    const current = { ...ARTICLE, title: 'Current title', alias: 'current-alias', introtext: '', fulltext: '' };
+    let etag = TAG(1);
+    const writes = [];
+    const articles = {
+      async get() { const record = { ...current }; Object.defineProperty(record, 'etag', { value: etag }); return record; },
+      async update(_id, patch, options) { writes.push({ patch: { ...patch }, options }); Object.assign(current, patch); etag = TAG(2); return { ...current }; }
+    };
+    const versions = { async list() { return { items: [] }; }, async fields() { return fields; } };
+    const result = await createArticleHistoryService({ articles, versions, normalizeArticleInput: (input) => ({ ...input }) })
+      .restore({ id: ARTICLE_ID, versionId: '512', confirm: true, expectedEtag: TAG(1) });
+    assert.equal(result.status, 'restored');
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].patch.introtext, null);
+    assert.equal(writes[0].patch.fulltext, null);
+  }
+  {
+    const f = realNormalizerFixture({ versionOverrides: { Featured: null } });
+    const result = await f.service.restore({ id: ARTICLE_ID, versionId: '512', confirm: true, expectedEtag: TAG(1) });
+    assert.equal(result.status, 'validation-failed'); // production Boolean(null) -> false is not history-preserving
+    assert.equal(f.state.writes.length, 0);
+  }
+  {
+    const f = realNormalizerFixture({ versionOverrides: { Language: null } });
+    const result = await f.service.restore({ id: ARTICLE_ID, versionId: '512', confirm: true, expectedEtag: TAG(1) });
+    assert.equal(result.status, 'restored'); // production optionalText null -> '' preserves no language override
+    assert.equal(f.state.writes.length, 1);
+    assert.equal(f.state.writes[0].patch.language, '');
+  }
+  {
+    const scenarios = [
+      { name: 'featured null to false', fields: { Featured: null }, key: 'featured', changed: false },
+      { name: 'language null to fallback', fields: { Language: null }, key: 'language', changed: 'pt-BR' },
+      { name: 'tags null to non-empty', fields: { Tags: null }, key: 'tags', changed: ['historic-tag'] },
+      { name: 'json null to non-empty', fields: { AttribsJson: null }, key: 'attribsJson', changed: '{"enabled":true}' },
+      { name: 'date null to concrete', fields: { PublishUp: null }, key: 'publishUp', changed: '2026-12-13T19:00:00Z' }
+    ];
+    for (const scenario of scenarios) {
+      const f = fixture({
+        historyFields: { '2.0': { Title: 'old', Alias: 'old', ...scenario.fields } },
+        normalizeArticleInputOverride(input) { return { ...input, [scenario.key]: scenario.changed }; }
+      });
+      const result = await f.service.restore({ id: ARTICLE_ID, versionId: '2.0', confirm: true, expectedEtag: TAG(1) });
+      assert.equal(result.status, 'validation-failed', scenario.name);
+      assert.equal(f.state.writes.length, 0, scenario.name);
+    }
+  }
+  {
+    const jsonScenarios = [
+      { input: '{ "enabled" : true, "count": 1 }', normalized: '{"count":1,"enabled":true}', shouldRestore: true },
+      { input: '{}', normalized: '', shouldRestore: true },
+      { input: '', normalized: '{}', shouldRestore: true },
+      { input: null, normalized: '{}', shouldRestore: true },
+      { input: '{"enabled":true}', normalized: '{"enabled":false}', shouldRestore: false },
+      { input: '{"enabled":true}', normalized: '{"enabled":1}', shouldRestore: false },
+      { input: '{"enabled":true}', normalized: '{"enabled":true,"extra":0}', shouldRestore: false },
+      { input: '{}', normalized: '{"enabled":true}', shouldRestore: false },
+      { input: 'null', normalized: '', shouldRestore: false },
+      { input: '[]', normalized: '', shouldRestore: false },
+      { input: '1', normalized: '', shouldRestore: false }
+    ];
+    for (const scenario of jsonScenarios) {
+      const f = fixture({
+        historyFields: { '2.0': { Title: 'old', Alias: 'old', AttribsJson: scenario.input } },
+        normalizeArticleInputOverride(input) { return { ...input, attribsJson: scenario.normalized }; }
+      });
+      const result = await f.service.restore({ id: ARTICLE_ID, versionId: '2.0', confirm: true, expectedEtag: TAG(1) });
+      assert.equal(result.status === 'restored', scenario.shouldRestore, 'JSON equivalence classification');
+      assert.equal(f.state.writes.length, scenario.shouldRestore ? 1 : 0);
+    }
+  }
+  {
+    const hiddenData = {};
+    Object.defineProperty(hiddenData, 'hiddenValue', { value: 'non-empty data', enumerable: false });
+    const symbolData = { visible: true, [Symbol('hidden')]: 'non-json data' };
+    const accessorData = {};
+    let getterCalls = 0;
+    Object.defineProperty(accessorData, 'value', { enumerable: true, get() { getterCalls++; throw new Error('must not invoke accessor'); } });
+    const cyclicData = {};
+    cyclicData.self = cyclicData;
+    const customPrototypeData = Object.assign(Object.create({ inherited: true }), { own: true });
+    const scenarios = [
+      { name: 'non-enumerable own data', value: hiddenData, normalized: '{}' },
+      { name: 'symbol own data', value: symbolData },
+      { name: 'accessor own property', value: accessorData },
+      { name: 'cyclic object', value: cyclicData },
+      { name: 'unexpected prototype', value: customPrototypeData }
+    ];
+    for (const scenario of scenarios) {
+      const historyValue = scenario.value;
+      const f = fixture({
+        historyFields: { '2.0': { Title: 'old', Alias: 'old', AttribsJson: '"sanitized-json-carrier"' } },
+        normalizeArticleInputOverride(input) { return { ...input, attribsJson: scenario.normalized ?? historyValue }; }
+      });
+      const result = await f.service.restore({ id: ARTICLE_ID, versionId: '2.0', confirm: true, expectedEtag: TAG(1) });
+      assert.equal(result.status, 'validation-failed', scenario.name);
+      assert.equal(f.state.writes.length, 0, scenario.name);
+    }
+    assert.equal(getterCalls, 0, 'descriptor validation must not execute JSON accessors');
+  }
+  {
+    const f = fixture({
+      historyFields: { '2.0': { Title: 'old', Alias: 'old' } },
+      normalizeArticleInputOverride(input) { return { ...input, language: 'pt-BR' }; }
+    });
+    const result = await f.service.restore({ id: ARTICLE_ID, versionId: '2.0', confirm: true, expectedEtag: TAG(1) });
+    assert.equal(result.status, 'validation-failed');
+    assert.equal(f.state.writes.length, 0);
+  }
+  {
+    const f = realNormalizerFixture({ omitReadbackKeyAfterWrite: 'language' });
+    const result = await f.service.restore({ id: ARTICLE_ID, versionId: '512', confirm: true, expectedEtag: TAG(1) });
+    assert.equal(result.status, 'uncertain');
+    assert.equal(f.state.writes.length, 1);
+  }
+  {
+    const f = realNormalizerFixture({ readbackFailure: true });
+    const result = await f.service.restore({ id: ARTICLE_ID, versionId: '512', confirm: true, expectedEtag: TAG(1) });
+    assert.equal(result.status, 'uncertain');
+    assert.equal(f.state.writes.length, 1);
+  }
+  {
+    const f = realNormalizerFixture({ updateError: Object.assign(new Error('stale'), { status: 412 }) });
+    const result = await f.service.restore({ id: ARTICLE_ID, versionId: '512', confirm: true, expectedEtag: TAG(1) });
+    assert.equal(result.status, 'concurrency-conflict');
+    assert.equal(f.state.writes.length, 1);
+    assert.equal(f.state.readsAfterWrite, 0); // stale ETag has no post-conflict readback
+    assert.deepEqual(f.state.writes[0].options, { etag: TAG(1) });
   }
   {
     const f = fixture({

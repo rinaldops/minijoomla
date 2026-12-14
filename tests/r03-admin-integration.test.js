@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createAdminApplication } from '../src/administrator/components/com_minijoomla/app.js';
 import { createAdminService } from '../src/libraries/minijoomla/application/admin-service.js';
-import { ARTICLE_HISTORY_EDITABLE_FIELDS } from '../src/libraries/minijoomla/application/article-history-service.js';
+import { ARTICLE_HISTORY_EDITABLE_FIELDS, createArticleHistoryService } from '../src/libraries/minijoomla/application/article-history-service.js';
 import { createMiniJoomlaAdminApp } from '../src/libraries/minijoomla/composition/createMiniJoomlaAdminApp.js';
 
 function makeRoot() {
@@ -13,14 +13,24 @@ function makeRoot() {
 }
 
 const article = { id: 41, title: 'Current', alias: 'current', introtext: 'now', fulltext: '', categoryId: null, state: 'Published', featured: false, etag: '"etag-original"' };
-function repositories() {
+function repositories({ canonicalizeEmptyText = false } = {}) {
   const writes = [], hooks = [];
   let etag = article.etag;
   const data = { ...article };
   const articles = {
     async findMany() { return { items: [{ ...data }] }; },
     async findById() { return { ...data, etag }; },
-    async update(id, patch, options) { writes.push({ id, patch: { ...patch }, options }); Object.assign(data, patch); etag = '"etag-next"'; return { ...data, etag }; },
+    async update(id, patch, options) {
+      writes.push({ id, patch: { ...patch }, options });
+      Object.assign(data, patch);
+      if (canonicalizeEmptyText) {
+        for (const key of ['introtext', 'fulltext', 'author', 'authorAlias', 'language', 'note', 'versionNote', 'metaDescription', 'metaKeywords', 'attribsJson', 'tags']) {
+          if (data[key] === '') data[key] = null;
+        }
+      }
+      etag = '"etag-next"';
+      return { ...data, etag };
+    },
     async create() { throw new Error('unexpected create'); }, async delete() {}
   };
   return { repo: { articles, categories: { findMany: async () => ({ items: [] }), findById: async () => null } }, writes, hooks };
@@ -28,6 +38,24 @@ function repositories() {
 
 function completeVersion(articleValues = article) {
   return Object.fromEntries(ARTICLE_HISTORY_EDITABLE_FIELDS.map(({ key, internalName }) => [internalName, articleValues[key] === undefined ? (key === 'featured' ? false : key === 'state' ? 'Published' : '') : articleValues[key]]));
+}
+
+async function adversarialRestore({ field, internalName, historicalValue, normalizedValue }) {
+  const writes = [];
+  let etag = article.etag;
+  const current = { title: article.title, alias: article.alias, [field]: 'current-value' };
+  const articles = {
+    async get() { const result = { ...current }; Object.defineProperty(result, 'etag', { value: etag }); return result; },
+    async update(_id, patch, options) { writes.push({ patch: { ...patch }, options }); Object.assign(current, patch); etag = '"etag-next"'; return null; }
+  };
+  const service = createArticleHistoryService({
+    articles,
+    versions: { async list() { return { items: [] }; }, async fields() { return { Title: 'Historical title', Alias: 'historical-alias', [internalName]: historicalValue }; } },
+    normalizeArticleInput(input) { return { ...input, [field]: normalizedValue }; },
+    fieldMappings: { title: 'Title', alias: 'Alias', [field]: internalName }
+  });
+  const result = await service.restore({ id: article.id, versionId: '1', confirm: true, expectedEtag: article.etag });
+  return { result, writes };
 }
 
 export async function runR03AdminIntegrationTests() {
@@ -49,13 +77,18 @@ export async function runR03AdminIntegrationTests() {
     assert.ok(!Object.hasOwn(fixture.writes[0].patch, 'etag'));
   }
   {
-    const fixture = repositories();
+    const fixture = repositories({ canonicalizeEmptyText: true });
     const versions = { list: async () => ({ items: [] }), fields: async () => ({ Title: 'Null snapshot title', Alias: 'null-snapshot', Introtext: null, Fulltext: 'restored text' }) };
     const admin = createAdminService(fixture.repo, { articleVersionsPort: versions });
     const result = await admin.articles.restore({ id: 41, versionId: '2.0', confirm: true, expectedEtag: article.etag });
-    assert.equal(result.status, 'validation-failed'); // editorial normalizer collapses text null to empty string
-    assert.match(result.message, /introtext/);
-    assert.equal(fixture.writes.length, 0);
+    assert.equal(result.status, 'restored', JSON.stringify({ status: result.status, message: result.message }));
+    assert.equal(fixture.writes.length, 1);
+    assert.deepEqual(fixture.writes[0].options, { etag: article.etag });
+    assert.equal(fixture.writes[0].patch.introtext, ''); // optional text null normalizes to empty form value
+    assert.equal(fixture.writes[0].patch.fulltext, 'restored text');
+    assert.equal(result.acknowledgment, 'received');
+    assert.equal(result.etag, '"etag-next"');
+    assert.equal(result.verification, 'readback-match-not-causal-proof'); // readback canonicalized empty string back to null
   }
   {
     const fixture = repositories();
@@ -74,8 +107,20 @@ export async function runR03AdminIntegrationTests() {
     const result = await admin.articles.restore({ id: 41, versionId: '2.0', confirm: true, expectedEtag: article.etag });
     assert.equal(result.status, 'validation-failed');
     assert.match(result.message, /featured/);
-    assert.match(result.message, /attribsJson/);
-    assert.equal(fixture.writes.length, 0); // real normalizer would collapse null to false/empty string
+    assert.equal(fixture.writes.length, 0); // null boolean -> false remains a hard rejection
+  }
+  {
+    const scenarios = [
+      { field: 'featured', internalName: 'Featured', historicalValue: null, normalizedValue: false },
+      { field: 'attribsJson', internalName: 'AttribsJson', historicalValue: null, normalizedValue: '{"enabled":true}' },
+      { field: 'language', internalName: 'Language', historicalValue: null, normalizedValue: 'pt-BR' },
+      { field: 'publishUp', internalName: 'PublishUp', historicalValue: null, normalizedValue: '2026-12-13T19:00:00Z' }
+    ];
+    for (const scenario of scenarios) {
+      const rejected = await adversarialRestore(scenario);
+      assert.equal(rejected.result.status, 'validation-failed', scenario.field);
+      assert.equal(rejected.writes.length, 0, scenario.field);
+    }
   }
   {
     const calls = [];
