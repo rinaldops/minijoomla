@@ -1,0 +1,140 @@
+/*
+ * CSS do módulo `mod-mj-org-chart`.
+ * Todos os seletores começam pela raiz .mod-mj-org-chart.
+ * Sem urls externas, imports nem prioridade forçada.
+ */
+
+.mod-mj-org-chart{
+  font-family:var(--mj-font,inherit);
+  color:var(--mj-ink,#1f2933);
+  max-width:320px;
+  border:1px solid var(--mj-line,#d9dee5);
+  background:var(--mj-surface,#ffffff);
+}
+
+.mod-mj-org-chart__title{
+  margin:0;
+  padding:12px 14px;
+  font-size:18px;
+  font-weight:600;
+}
+
+.mod-mj-org-chart__content{
+  padding:4px 14px 16px;
+}
+
+.mod-mj-org-chart__loading,
+.mod-mj-org-chart__error{
+  margin:0;
+  padding:8px 0;
+  font-size:14px;
+  color:var(--mj-muted,#5f6b7a);
+}
+
+.mod-mj-org-chart__chain{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  border-left:2px solid var(--mj-line,#d9dee5);
+  border-bottom:2px solid var(--mj-line,#d9dee5);
+  padding-left:10px;
+  padding-bottom:12px;
+  margin-left:4px;
+}
+
+.mod-mj-org-chart__person{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:6px 8px;
+  min-width:0;
+  color:var(--mj-ink,#1f2933);
+  text-decoration:none;
+  border:1px solid transparent;
+}
+
+.mod-mj-org-chart a.mod-mj-org-chart__person:hover{
+  border-color:var(--mj-line,#d9dee5);
+  background:color-mix(in srgb,var(--mj-line,#d9dee5) 25%,var(--mj-surface,#ffffff));
+}
+
+.mod-mj-org-chart a.mod-mj-org-chart__person:focus-visible{
+  outline:2px solid var(--mj-accent,#0b6e4f);
+  outline-offset:2px;
+}
+
+.mod-mj-org-chart__person--manager{
+  margin-left:0;
+}
+
+.mod-mj-org-chart__you .mod-mj-org-chart__person{
+  margin-left:14px;
+}
+
+.mod-mj-org-chart__person--current{
+  background:color-mix(in srgb,var(--mj-accent,#0b6e4f) 8%,var(--mj-surface,#ffffff));
+  border-color:var(--mj-line,#d9dee5);
+}
+
+.mod-mj-org-chart__photo{
+  flex:none;
+  width:40px;
+  height:40px;
+  border-radius:50%;
+  border:2px solid var(--mj-surface,#ffffff);
+  box-shadow:0 0 0 1px var(--mj-line,#d9dee5);
+  background:var(--mj-surface,#ffffff);
+  object-fit:cover;
+}
+
+.mod-mj-org-chart__photo--initials{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  font-size:15px;
+  font-weight:600;
+  color:var(--mj-muted,#5f6b7a);
+  background:var(--mj-line,#d9dee5);
+}
+
+.mod-mj-org-chart__info{
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+}
+
+.mod-mj-org-chart__name{
+  font-size:14px;
+  font-weight:500;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.mod-mj-org-chart__person--current .mod-mj-org-chart__name{
+  font-weight:700;
+}
+
+.mod-mj-org-chart__job{
+  font-size:12px;
+  color:var(--mj-muted,#5f6b7a);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.mod-mj-org-chart__reports-header{
+  margin:10px 0 6px 22px;
+  font-size:12px;
+  font-weight:500;
+  color:var(--mj-muted,#5f6b7a);
+}
+
+.mod-mj-org-chart__reports{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  margin-left:22px;
+  padding-left:14px;
+  border-left:2px solid var(--mj-line,#d9dee5);
+}

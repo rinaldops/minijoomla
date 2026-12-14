@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native module metadata; no PHP installer is provided. -->
+<extension type="module" client="site" method="upgrade" xmlns:mj="urn:minijoomla:runtime:1" mj:order="36" mj:key="mod_button">
+  <name>mod_button</name>
+  <version>1.0.0</version>
+  <description>Botão único configurável (rótulo, link, comportamento, alinhamento, dimensões, raio e estilos livres por allowlist), no estilo do exemplo SPFx react-enhanced-button.</description>
+  <files>
+    <filename module="mod_button">mod_button.js</filename>
+  </files>
+  <config>
+    <fields name="params">
+      <fieldset name="basic" label="Botão">
+        <field name="label" type="text" label="Texto do botão" default="" />
+        <field name="link" type="text" label="Link (URL https:, caminho relativo ou #hash)" default="" />
+        <field name="linkBehaviour" type="list" label="Comportamento do link" default="_blank">
+          <option value="_blank">Abrir em nova aba</option>
+          <option value="_self">Abrir na mesma aba</option>
+        </field>
+        <field name="buttonAlignment" type="list" label="Alinhamento do botão" default="flex-start">
+          <option value="flex-start">Esquerda</option>
+          <option value="center">Centro</option>
+          <option value="flex-end">Direita</option>
+        </field>
+        <field name="borderRadius" type="list" label="Formato dos cantos (4px segue o raio do grupo Botões, na aba Avançado)" default="4px">
+          <option value="0">Nenhum</option>
+          <option value="4px">Pequeno</option>
+          <option value="9999px">Médio</option>
+          <option value="100%">Cheio</option>
+        </field>
+        <field name="width" type="text" label="Largura (px, %, em ou rem; vazio usa auto)" default="" />
+        <field name="height" type="text" label="Altura (px, %, em ou rem; vazio usa auto)" default="" />
+        <field name="icon" type="icon" label="Ícone do botão (vazio não mostra ícone)" default="" />
+        <field name="iconPosition" type="list" label="Posição do ícone em relação ao texto" default="left">
+          <option value="left">À esquerda</option>
+          <option value="right">À direita</option>
+          <option value="top">Acima</option>
+          <option value="bottom">Abaixo</option>
+        </field>
+        <field name="iconSize" type="number" label="Tamanho do ícone em px (8 a 64)" default="20" min="8" max="64" />
+        <field name="containerStyles" type="textarea" label="Estilos do container (CSS livre filtrado por allowlist)" default="" />
+        <field name="buttonStyles" type="textarea" label="Estilos do botão (CSS livre filtrado por allowlist)" default="" />
+        <field name="buttonOnHoverStyles" type="textarea" label="Estilos do botão no hover (CSS livre filtrado por allowlist)" default="" />
+      </fieldset>
+      <fieldset name="advanced" label="Avançado">
+        <field name="moduleClass" type="text" label="Classe CSS do módulo" default="" />
+        <field name="headerTag" type="list" label="Tag do título" default="h2">
+          <option value="h1">h1</option>
+          <option value="h2">h2</option>
+          <option value="h3">h3</option>
+          <option value="h4">h4</option>
+          <option value="h5">h5</option>
+          <option value="h6">h6</option>
+          <option value="div">div</option>
+          <option value="span">span</option>
+          <option value="p">p</option>
+        </field>
+        <field name="headerClass" type="text" label="Classe CSS do título" default="" />
+        <field name="moduleMarginTop" type="number" label="Margem superior (px)" min="0" max="400" />
+        <field name="moduleMarginRight" type="number" label="Margem direita (px)" min="0" max="400" />
+        <field name="moduleMarginBottom" type="number" label="Margem inferior (px)" min="0" max="400" />
+        <field name="moduleMarginLeft" type="number" label="Margem esquerda (px)" min="0" max="400" />
+        <field name="moduleAlign" type="list" label="Alinhamento na posição">
+          <option value="">Padrão</option>
+          <option value="left">Esquerda</option>
+          <option value="center">Centralizado</option>
+          <option value="right">Direita</option>
+        </field>
+        <field name="moduleWidth" type="number" label="Largura na posição (%)" min="10" max="100" />
+        <field name="moduleButtonBackground" type="color" label="Botões — cor de fundo" />
+        <field name="moduleButtonText" type="color" label="Botões — cor do texto" />
+        <field name="moduleButtonHoverBackground" type="color" label="Botões — fundo ao passar o mouse" />
+        <field name="moduleButtonHoverText" type="color" label="Botões — texto ao passar o mouse" />
+        <field name="moduleButtonActiveBackground" type="color" label="Botões — fundo do botão ativo ou selecionado" />
+        <field name="moduleButtonActiveText" type="color" label="Botões — texto do botão ativo ou selecionado" />
+        <field name="moduleButtonBorderColor" type="color" label="Botões — cor da borda" />
+        <field name="moduleButtonRadius" type="number" label="Botões — raio dos cantos (px)" min="0" max="40" />
+        <field name="moduleButtonFontSize" type="number" label="Botões — tamanho da letra (px)" min="10" max="32" />
+        <field name="moduleButtonFontWeight" type="list" label="Botões — peso da letra">
+          <option value="">Padrão</option>
+          <option value="normal">Normal</option>
+          <option value="bold">Negrito</option>
+        </field>
+        <field name="moduleButtonTextTransform" type="list" label="Botões — caixa da letra">
+          <option value="">Padrão</option>
+          <option value="none">Normal</option>
+          <option value="uppercase">MAIÚSCULAS</option>
+        </field>
+      </fieldset>
+    </fields>
+  </config>
+</extension>

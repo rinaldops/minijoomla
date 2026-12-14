@@ -1,0 +1,85 @@
+/* mod_mj_custom_links — todos os seletores nascem da raiz .mod-mj-custom-links */
+.mod-mj-custom-links {
+  font-family: var(--mj-font, inherit);
+}
+
+.mod-mj-custom-links__container {
+  background-color: var(--mod-bg, var(--mj-accent, #0b6e4f));
+  color: var(--mod-fg, #ffffff);
+  max-width: var(--mod-max-width, 280px);
+  max-height: var(--mod-max-height, 400px);
+  min-height: 280px;
+  padding: 25px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.mod-mj-custom-links__title {
+  color: var(--mod-fg, #ffffff);
+  font-size: calc(var(--mod-font-size, 16px) + 8px);
+  font-weight: 600;
+  margin: 0 0 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.mod-mj-custom-links__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.mod-mj-custom-links__item {
+  margin: 0;
+}
+
+.mod-mj-custom-links__link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  color: var(--mod-fg, #ffffff);
+  font-size: var(--mod-font-size, 16px);
+  text-decoration: none;
+  min-width: 0;
+}
+
+.mod-mj-custom-links__link:hover,
+.mod-mj-custom-links__link:focus,
+.mod-mj-custom-links__link:active,
+.mod-mj-custom-links__link:visited {
+  color: var(--mod-fg, #ffffff);
+}
+
+.mod-mj-custom-links__link:hover {
+  text-decoration: underline;
+}
+
+.mod-mj-custom-links__icon {
+  width: calc(var(--mod-font-size, 16px) + 8px);
+  height: calc(var(--mod-font-size, 16px) + 8px);
+  font-size: calc(var(--mod-font-size, 16px) + 8px);
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.mod-mj-custom-links__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mod-mj-custom-links__description {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -7,7 +7,7 @@ import { prepareDiscoveryEntries } from '../src/administrator/components/com_ins
 /*
  * Evolução compatível de parâmetros no upgrade/rollback XML — 0.17.29.
  *
- * O caso real da Missão (camap-v3-mission 0.2.0 → 0.3.0) cresceu o
+ * O caso real da Missão (third-party-mission 0.2.0 → 0.3.0) cresceu o
  * manifesto: label/text igual, quote textarea→editor, e os acréscimos
  * labelAlign + margens (number 0–600). O contrato deixa de exigir
  * identidade e passa a exigir compatibilidade: parâmetros presentes nas
@@ -17,14 +17,14 @@ import { prepareDiscoveryEntries } from '../src/administrator/components/com_ins
  */
 
 export const MISSION_XML_020 = `<?xml version="1.0" encoding="utf-8"?>
-<extension type="module" method="upgrade" xmlns:mini="urn:minijoomla:runtime:1" mini:key="camap-v3-mission">
-  <name>CAMAP V3 — Missão</name>
+<extension type="module" method="upgrade" xmlns:mini="urn:minijoomla:runtime:1" mini:key="third-party-mission">
+  <name>Terceiro — Missão (carga de teste de parâmetros)</name>
   <description>Faixa de citação institucional (rótulo + texto), sem exigir HTML do editor. Substitui o antigo mecanismo de parâmetro fixo do template — agora é um módulo instalável de verdade, com posição configurável, habilitar/desabilitar e múltiplas instâncias pelo painel.</description>
   <version>0.2.0</version>
   <files>
-    <filename module="mod_camap_v3_mission">module.js</filename>
+    <filename module="mod_third_party_mission">module.js</filename>
   </files>
-  <media destination="mod_camap_v3_mission">
+  <media destination="mod_third_party_mission">
     <filename>css/mission.css</filename>
   </media>
   <config>
@@ -36,14 +36,14 @@ export const MISSION_XML_020 = `<?xml version="1.0" encoding="utf-8"?>
 </extension>`;
 
 export const MISSION_XML_030 = `<?xml version="1.0" encoding="utf-8"?>
-<extension type="module" method="upgrade" xmlns:mini="urn:minijoomla:runtime:1" mini:key="camap-v3-mission">
+<extension type="module" method="upgrade" xmlns:mini="urn:minijoomla:runtime:1" mini:key="third-party-mission">
   <name>CAMAP V3 — Missão</name>
   <description>Faixa de citação institucional (rótulo + texto formatado no editor TinyMCE do painel), com as quatro margens (superior, direita, inferior e esquerda) configuráveis uma a uma e o alinhamento do rótulo. Módulo instalável de verdade, com posição configurável, habilitar/desabilitar e múltiplas instâncias pelo painel.</description>
   <version>0.3.0</version>
   <files>
-    <filename module="mod_camap_v3_mission">module.js</filename>
+    <filename module="mod_third_party_mission">module.js</filename>
   </files>
-  <media destination="mod_camap_v3_mission">
+  <media destination="mod_third_party_mission">
     <filename>css/mission.css</filename>
   </media>
   <config>
@@ -63,10 +63,10 @@ export const MISSION_XML_030 = `<?xml version="1.0" encoding="utf-8"?>
   </config>
 </extension>`;
 
-const KEY = 'camap-v3-mission';
-const xmlPath = 'modules/mod_camap_v3_mission/mod_camap_v3_mission.xml';
-const entryPath = 'modules/mod_camap_v3_mission/module.js';
-const cssPath = 'media/mod_camap_v3_mission/css/mission.css';
+const KEY = 'third-party-mission';
+const xmlPath = 'modules/mod_third_party_mission/mod_third_party_mission.xml';
+const entryPath = 'modules/mod_third_party_mission/module.js';
+const cssPath = 'media/mod_third_party_mission/css/mission.css';
 
 /** Pacote imutável no formato real, com inventário e inventário-hash. */
 async function missionPackage(id, xml) {
@@ -75,13 +75,13 @@ async function missionPackage(id, xml) {
     [entryPath, new TextEncoder().encode('export default { render: () => "" };\n')],
     [cssPath, new TextEncoder().encode('.mission{color:#006298}\n')]
   ]);
-  const inventory = { format: 'minijoomla-joomla-package-v1', moduleKeys: { mod_camap_v3_mission: KEY }, moduleStyles: { [KEY]: [cssPath] },
+  const inventory = { format: 'minijoomla-joomla-package-v1', moduleKeys: { mod_third_party_mission: KEY }, moduleStyles: { [KEY]: [cssPath] },
     files: await Promise.all([...files].map(async ([path, bytes]) => ({ path, bytes: bytes.byteLength, sha256: await sha256(bytes) }))) };
   const inventoryBytes = new TextEncoder().encode(JSON.stringify(inventory));
   files.set('MANIFEST-SHA256.json', inventoryBytes);
   const root = { id, baseUrl: `/sites/camap/SiteAssets/packages/${id}`, inventoryHash: await sha256(inventoryBytes), immutable: true, discover: true,
     files: {
-      async listFolders({ folderPath }) { return { data: { value: folderPath === 'modules' ? [{ Name: 'mod_camap_v3_mission' }, { Name: 'mod_custom' }] : [] } }; },
+      async listFolders({ folderPath }) { return { data: { value: folderPath === 'modules' ? [{ Name: 'mod_third_party_mission' }, { Name: 'mod_custom' }] : [] } }; },
       async downloadFile({ folderPath, fileName }) {
         const path = [folderPath, fileName].filter(Boolean).join('/');
         if (!files.has(path)) throw new Error(`missing file: ${path}`);

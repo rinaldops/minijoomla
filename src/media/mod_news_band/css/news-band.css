@@ -1,0 +1,241 @@
+/*
+ * Extensao `camap-v3-news-band` - CAMAP V3.
+ *
+ * CSS PROPRIO da extensao (diretriz de arquitetura modular, 22/11/2026).
+ * Paridade estrutural com `.news-section` / `.news-grid` / `.featured-news` /
+ * `.small-news-list` do prototipo (docs/referencia-prototipo/prototipo-index.css
+ * L152-167), conforme docs/ESPEC-PARIDADE-VISUAL.md secao 6.
+ *
+ * Tokens: SOMENTE a tabela 2, com fallback identico ao valor da spec.
+ * Literais dados pelo prototipo para AQUELE elemento:
+ * rgba(255,255,255,.22) na divisoria da lista lateral, #fff no cartao
+ * principal e nos titulos sobre a faixa escura.
+ *
+ * LISTA LATERAL SEM CARTAO: os itens secundarios nao tem fundo, borda lateral
+ * nem filete teal - apenas a divisoria rgba(255,255,255,.22) do prototipo.
+ * O numero e gerado por CONTADOR CSS (o module.js nao emite __number).
+ *
+ * O markup do card e <article class="camap-v3-news-band__card"> com variantes
+ * --lead e --media; label/titulo/resumo vivem no __body.
+ *
+ * NENHUM seletor do shell.
+ */
+
+/* NEWS-01 (28/11/2026): o padrão aprovado da home é o conteúdo alinhado em
+ * x=153, como hero/missão/menu/gerências/agenda. A raiz ganhou o MESMO recuo
+ * do category-cards 0.3.0 (commit 132569d): `padding-inline` clamp com
+ * `box-sizing:border-box`. Os contêineres internos (cabeçalho, grade, estado
+ * vazio) PERDERAM `width:min(1180px,…)`, `max-width:1180px` e
+ * `margin-inline:auto`: o conteúdo ocupa a largura toda do bloco, dentro do
+ * recuo da raiz. O restante (grade 1.35fr .8fr com gap de 50, destaque com
+ * foto e texto lado a lado, lista lateral com número amarelo e divisórias)
+ * não muda. */
+
+.camap-v3-news-band{
+  box-sizing:border-box;
+  background:var(--camap-navy,#003b52);
+  color:#fff;
+  padding-block:95px;
+  padding-inline:clamp(24px,5vw,72px)
+}
+.camap-v3-news-band__head{
+  display:flex;
+  flex-direction:column;
+  gap:4px
+}
+.camap-v3-news-band__eyebrow{
+  color:var(--camap-teal-light,#65d1bd);
+  font-family:Manrope,Arial,sans-serif;
+  font-size:0.75rem;
+  font-weight:700;
+  line-height:1;
+  letter-spacing:0.16em;
+  text-transform:uppercase
+}
+.camap-v3-news-band__heading{
+  margin:0;
+  color:#fff;
+  font-family:Manrope,Arial,sans-serif;
+  font-size:clamp(32px,4vw,48px);
+  font-weight:600;
+  line-height:1.08;
+  letter-spacing:-0.035em
+}
+.camap-v3-news-band__grid{
+  display:grid;
+  grid-template-columns:1.35fr .8fr;
+  column-gap:50px;
+  row-gap:0;
+  margin-top:50px;
+  counter-reset:camap-news
+}
+/*
+ * Grade da base (.news-grid do prototipo, L156): 1.35fr .8fr com gap:50px e o
+ * destaque ocupando a coluna 1 em toda a altura. No prototipo isso vale SEM
+ * media query; e por isso que a abordagem anterior por `min-width:960px`
+ * sobrepunha as queries exatamente em 960px.
+ */
+.camap-v3-news-band__card--lead{
+  grid-column:1;
+  grid-row:1 / span 12
+}
+
+/* --- Cartao principal (--lead) --- */
+/*
+ * Destaque (.featured-news do prototipo, L157): o CARTAO tem min-height:350px
+ * na base; a foto nao tem min-height nenhum na base (o prototipo so a limita
+ * em <=720), apenas height:100% + object-fit:cover.
+ */
+.camap-v3-news-band__card--lead{
+  display:flex;
+  flex-direction:column;
+  min-height:350px;
+  background:#fff;
+  color:var(--camap-ink,#173e4c)
+}
+/*
+ * Destaque com midia (.featured-news do prototipo, L157): DUAS colunas na
+ * base, foto e texto lado a lado. O prototipo so troca para uma coluna em
+ * <=720 (L325); nao existe regra de destaque em <=960.
+ */
+.camap-v3-news-band__card--lead.camap-v3-news-band__card--media{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  grid-template-rows:1fr
+}
+.camap-v3-news-band__card--lead .camap-v3-news-band__media{
+  display:block;
+  overflow:hidden
+}
+.camap-v3-news-band__card--lead .camap-v3-news-band__image{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover
+}
+.camap-v3-news-band__card--lead .camap-v3-news-band__body{
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  padding:35px
+}
+.camap-v3-news-band__card--lead .camap-v3-news-band__label{
+  align-self:flex-start;
+  color:var(--camap-green,#00866b);
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:0.08em;
+  text-transform:uppercase
+}
+.camap-v3-news-band__card--lead .camap-v3-news-band__title{
+  margin:22px 0 0;
+  color:var(--camap-navy,#003b52);
+  font-size:25px;
+  line-height:1.25
+}
+.camap-v3-news-band__card--lead .camap-v3-news-band__link{
+  color:inherit;
+  text-decoration:none
+}
+.camap-v3-news-band__card--lead .camap-v3-news-band__summary{
+  margin:0;
+  color:var(--camap-muted,#627a82);
+  font-size:14px;
+  line-height:1.5
+}
+
+/* --- Itens laterais: sem cartao, sem fundo, sem filete --- */
+.camap-v3-news-band__card:not(.camap-v3-news-band__card--lead){
+  display:grid;
+  grid-template-columns:38px minmax(0,1fr);
+  align-items:start;
+  gap:18px;
+  min-height:160px;
+  padding:22px 0;
+  background:none;
+  border:0;
+  border-top:1px solid rgba(255,255,255,.22);
+  color:#fff;
+  counter-increment:camap-news
+}
+.camap-v3-news-band__card:not(.camap-v3-news-band__card--lead):last-child{
+  border-bottom:1px solid rgba(255,255,255,.22)
+}
+.camap-v3-news-band__card:not(.camap-v3-news-band__card--lead)::before{
+  content:counter(camap-news,decimal-leading-zero);
+  color:var(--camap-yellow,#f9c623);
+  font-family:Manrope,Arial,sans-serif;
+  font-size:14px;
+  font-weight:600;
+  line-height:1.3
+}
+/* O prototipo nao exibe foto na lista lateral. */
+.camap-v3-news-band__card:not(.camap-v3-news-band__card--lead) .camap-v3-news-band__media{
+  display:none
+}
+.camap-v3-news-band__card:not(.camap-v3-news-band__card--lead) .camap-v3-news-band__body{
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  padding:0
+}
+.camap-v3-news-band__card:not(.camap-v3-news-band__card--lead) .camap-v3-news-band__label{
+  align-self:flex-start;
+  color:var(--camap-teal-light,#65d1bd);
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:0.16em;
+  text-transform:uppercase
+}
+.camap-v3-news-band__card:not(.camap-v3-news-band__card--lead) .camap-v3-news-band__title{
+  margin:14px 0 0;
+  color:#fff;
+  font-size:20px;
+  line-height:1.3
+}
+.camap-v3-news-band__card:not(.camap-v3-news-band__card--lead) .camap-v3-news-band__link{
+  color:inherit;
+  text-decoration:none
+}
+.camap-v3-news-band__card:not(.camap-v3-news-band__card--lead) .camap-v3-news-band__summary{
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+  margin:0;
+  color:var(--camap-hero-sub,#c0d3d6);
+  font-size:14px;
+  line-height:1.5
+}
+
+.camap-v3-news-band__link:focus-visible{
+  outline:3px solid rgba(249,198,35,.7);
+  outline-offset:3px
+}
+.camap-v3-news-band__empty{
+  margin:0;
+  color:var(--camap-hero-sub,#c0d3d6)
+}
+
+/*
+ * <=720 repete o bloco do prototipo L323-327: faixa com padding-block:70px,
+ * grade em coluna unica com gap:30px, destaque em coluna unica, foto e texto
+ * com altura minima.
+ */
+@media (max-width:720px){
+  .camap-v3-news-band{padding-block:70px}
+  .camap-v3-news-band__grid{
+    grid-template-columns:minmax(0,1fr);
+    gap:30px
+  }
+  .camap-v3-news-band__card--lead{grid-column:auto}
+  .camap-v3-news-band__card--lead.camap-v3-news-band__card--media{
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto 1fr
+  }
+  .camap-v3-news-band__card--lead.camap-v3-news-band__card--media .camap-v3-news-band__image{
+    min-height:240px
+  }
+  .camap-v3-news-band__card--lead .camap-v3-news-band__body{min-height:280px}
+  .camap-v3-news-band__heading{font-size:34px}
+}

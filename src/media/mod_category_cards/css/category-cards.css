@@ -1,0 +1,311 @@
+/*
+ * Extensao `camap-v3-category-cards` - CAMAP V3.
+ *
+ * CSS PROPRIO da extensao (diretriz de arquitetura modular, 22/11/2026).
+ * Paridade estrutural com `.management` / `.manager-card` e `.events` /
+ * `.event-card` do prototipo (docs/referencia-prototipo/prototipo-index.css
+ * L138-151 e L168-177), conforme docs/ESPEC-PARIDADE-VISUAL.md secao 6.
+ *
+ * CARDS-02 (03/12/2026): o resumo do card e o texto INTEGRAL do introtext,
+ * renderizado em `__summary` com paragrafos (`<p>`) e listas (`<ul>`/`<ol>`);
+ * os seletores `span:not(...)` do resumo cortado foram trocados pela
+ * classe. A grade ganhou `grid-auto-rows:1fr`: o card cresce para caber no
+ * texto e TODOS os cards da linha ficam com a mesma altura; a seta segue
+ * `margin-top:auto`, alinhando os rodapes.
+ *
+ * Tokens: SOMENTE a tabela 2, com fallback identico ao valor da spec.
+ * Literais apenas onde 4/6 ou o prototipo dao aquele literal para AQUELE
+ * elemento: #f4f9f8 (fundo do cartao de gerencia), #d8e6e3 (borda do cartao
+ * de evento), #c4d6d9 (paragrafo no hover), #fff.
+ *
+ * SEM FUNDO PROPRIO: a raiz nao pinta superficie (o prototipo .management nao
+ * declara background); a faixa pintada vinha de --camap-hover e criava a
+ * mancha adjacente a Missao - removida.
+ *
+ * COMPOSICAO DOS SELETORES DE AGENDA: o module.js marca a propria raiz como
+ * camap-v3-category-cards camap-v3-agenda, ou seja as DUAS classes caem no
+ * MESMO elemento; os seletores sao COMPOSTOS.
+ *
+ * O markup do card e <a> com __number + <strong> (titulo) +
+ * __summary (texto integral com p/ul/ol, CARDS-02) + __arrow; nao ha h3,
+ * entao o papel de titulo da spec aplica-se ao <strong>.
+ *
+ * EXCECAO UNICA E DOCUMENTADA a Regra 1: --camap-v3-cards-margin NAO e token
+ * de design. E parametro de INSTANCIA gravado inline pelo proprio module.js
+ * DESTA extensao (module.js, style="--camap-v3-cards-margin:<valor>") e a
+ * regra apenas le o valor publicado - nunca inventa token de cor. A checagem
+ * automatizada (scripts/validate-extension-css.mjs) prova a excecao lendo o
+ * module.js da extensao e extraindo os nomes "--x:" gravados em style; nao ha
+ * lista fixa a mao. O parametro tambem nao pode ser cor: a checagem falha se
+ * ele aparecer em color, background*, border-color, outline ou fill.
+ *
+ * O antigo alias --camap-cards-margin foi REMOVIDO (token inventado); a
+ * declaracao fica apenas na classe --margined:
+ *   margin-inline:var(--camap-v3-cards-margin,24px)
+ *
+ * NENHUM seletor do shell.
+ */
+
+.camap-v3-category-cards{
+  box-sizing:border-box;
+  padding-block:90px 105px;
+  padding-inline:clamp(24px,5vw,72px)
+}
+.camap-v3-category-cards.camap-v3-cards--margined{
+  margin-inline:var(--camap-v3-cards-margin,24px)
+}
+.camap-v3-category-cards__eyebrow{
+  display:block;
+  margin-bottom:8px;
+  color:var(--camap-green-dark,#006f5a);
+  font-family:Manrope,Arial,sans-serif;
+  font-size:0.75rem;
+  font-weight:700;
+  letter-spacing:0.16em;
+  text-transform:uppercase
+}
+.camap-v3-category-cards__heading{
+  margin:0 0 24px;
+  color:var(--camap-navy,#003b52);
+  font-family:Manrope,Arial,sans-serif;
+  font-size:clamp(32px,4vw,48px);
+  font-weight:600;
+  line-height:1.08;
+  letter-spacing:-0.035em
+}
+.camap-v3-category-cards__grid{
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  grid-auto-rows:1fr;
+  gap:12px;
+  margin-top:50px
+}
+.camap-v3-category-cards__card{
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  min-height:310px;
+  padding:22px;
+  border:0;
+  border-top:4px solid var(--camap-teal,#00a98f);
+  background:#f4f9f8;
+  color:var(--camap-ink,#173e4c);
+  text-decoration:none;
+  transition:0.25s
+}
+.camap-v3-category-cards__card:hover,
+.camap-v3-category-cards__card:focus-visible{
+  border-top-color:var(--camap-navy,#003b52);
+  background:var(--camap-navy,#003b52);
+  color:#fff;
+  transform:translateY(-8px)
+}
+.camap-v3-category-cards__card:hover .camap-v3-category-cards__number,
+.camap-v3-category-cards__card:focus-visible .camap-v3-category-cards__number{
+  color:var(--camap-yellow,#f9c623)
+}
+.camap-v3-category-cards__card:hover .camap-v3-category-cards__summary,
+.camap-v3-category-cards__card:focus-visible .camap-v3-category-cards__summary{
+  color:#c4d6d9
+}
+.camap-v3-category-cards__card:focus-visible{
+  outline:3px solid rgba(249,198,35,.7);
+  outline-offset:3px
+}
+.camap-v3-category-cards__card--highlight{border-top-color:var(--camap-yellow,#f9c623)}
+.camap-v3-category-cards__number{
+  color:var(--camap-green,#00866b);
+  font-family:Manrope,Arial,sans-serif;
+  font-size:28px;
+  font-weight:500;
+  letter-spacing:0.02em
+}
+.camap-v3-category-cards__card strong{
+  margin:40px 0 0;
+  color:inherit;
+  font-family:Manrope,Arial,sans-serif;
+  font-size:19px;
+  font-weight:600;
+  line-height:1.2
+}
+/*
+ * Resumo do cartao (CARDS-02): texto INTEGRAL do introtext em paragrafos e
+ * listas. Sem line-clamp: o cartao cresce e a grade equaliza as alturas
+ * (grid-auto-rows:1fr). Os filhos herdam a cor do card; o marcador da lista
+ * tambem (list-style e heranca padrao).
+ *
+ * O espaco ENTRE blocos usa :is(p,ul,ol) + :is(p,ul,ol), especificidade
+ * (0,1,2); `> * + *` valeria (0,1,0) e PERDERIA para o margin:0 dos blocos
+ * (0,1,1), colando os blocos (achado do coordenador, 03/12/2026).
+ */
+.camap-v3-category-cards__summary{
+  margin-top:12px;
+  color:var(--camap-lead,#365b64);
+  font-size:14px;
+  line-height:1.5
+}
+.camap-v3-category-cards__summary > :is(p,ul,ol){
+  margin:0
+}
+.camap-v3-category-cards__summary > :is(p,ul,ol) + :is(p,ul,ol){
+  margin-top:8px
+}
+.camap-v3-category-cards__summary > :is(ul,ol){
+  padding-left:1.15em
+}
+.camap-v3-category-cards__summary > ul{
+  list-style:disc
+}
+.camap-v3-category-cards__summary > :is(ul,ol) > li + li{
+  margin-top:4px
+}
+/*
+ * Seta do rodape de cada cartao (CARDS-01): o modelo traz o link visual de
+ * acao ao fim, verde no repouso e amarelo no hover/foco. `margin-top:auto`
+ * cola a seta na base do cartao flex (`__card` e display:flex;flex-
+ * direction:column), alinhando os rodapes mesmo com resumos de alturas
+ * diferentes. O texto da seta vem do parametro `actionIcon` do module.js,
+ * nao do CSS.
+ */
+.camap-v3-category-cards__arrow{
+  margin-top:auto;
+  padding-top:18px;
+  color:var(--camap-green,#00866b);
+  font:700 18px/1 "DM Sans",Arial,sans-serif;
+}
+.camap-v3-category-cards__card:hover .camap-v3-category-cards__arrow,
+.camap-v3-category-cards__card:focus-visible .camap-v3-category-cards__arrow{
+  color:var(--camap-yellow,#f9c623)
+}
+
+/*
+ * Cabecalho da secao (.section-heading do prototipo, L139-140): titulo a
+ * esquerda, texto de apoio a direita, alinhados pela base. O module.js so
+ * emite o cabecalho quando existe eyebrow, heading ou intro.
+ */
+.camap-v3-category-cards__header{
+  display:flex;
+  justify-content:space-between;
+  align-items:end;
+  gap:50px
+}
+.camap-v3-category-cards__titles{min-width:0}
+.camap-v3-category-cards__intro{
+  max-width:420px;
+  margin:0;
+  color:var(--camap-muted,#627a82);
+  font-size:16px;
+  line-height:1.65
+}
+/*
+ * Agenda: a faixa tem padding PROPRIO (o prototipo declara 95px em .events,
+ * L168) e nao herda o 90px 105px da secao de gerencias. A grade repete o
+ * margin-top:45px de .event-grid (L169).
+ */
+.camap-v3-category-cards.camap-v3-agenda{padding-block:95px}
+.camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__heading{
+  color:var(--camap-navy,#003b52);
+  font-weight:600
+}
+.camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__grid{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:18px;
+  justify-content:initial;
+  margin-top:45px
+}
+.camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__card{
+  min-height:185px;
+  padding:25px;
+  background:#fff;
+  border:1px solid #d8e6e3;
+  border-top-width:1px;
+  border-top-color:#d8e6e3
+}
+.camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__card:hover,
+.camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__card:focus-visible{
+  border-color:var(--camap-green,#00866b);
+  background:#fff;
+  color:var(--camap-ink,#173e4c);
+  transform:none
+}
+.camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__card:hover .camap-v3-category-cards__number,
+.camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__card:focus-visible .camap-v3-category-cards__number{
+  color:var(--camap-green,#00866b)
+}
+.camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__card:focus-visible{
+  outline:3px solid rgba(249,198,35,.7);
+  outline-offset:3px
+}
+/*
+ * Rotulo de categoria do cartao (.event-card > div:nth-child(2) > span,
+ * L175 do prototipo). O module.js NAO emite o elemento: o contrato de artigo
+ * do host so entrega `categoryId` e o alias resolvido, nunca o NOME da
+ * categoria (MINIJOOMLA src/libraries/minijoomla/index.js:322 +
+ * infrastructure/spmiddle-repositories.js:33-58). A regra fica pronta para
+ * quando o nome existir; hoje nenhum cartao a alcanca.
+ */
+.camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__label{
+  display:block;
+  color:var(--camap-green,#00866b);
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:0.08em;
+  text-transform:uppercase
+}
+/*
+ * Titulo do cartao da agenda (.event-card h3 do prototipo, L176): 18px com
+ * margin-top:12px, menor que os 19px da grade de category-cards.
+ */
+.camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__card strong{
+  margin-top:12px;
+  font-size:18px;
+  line-height:1.25
+}
+/*
+ * A "meta" do prototipo: o texto que vem LOGO DEPOIS do <strong> (o resumo do
+ * cartao, agora `__summary`, CARDS-02). O combinador `strong +
+ * .camap-v3-category-cards__summary` atinge so o irmao imediatamente
+ * seguinte, entao um futuro `__label` (emitido ANTES do <strong>) fica fora.
+ */
+.camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__card > strong + .camap-v3-category-cards__summary{
+  margin-top:14px;
+  color:var(--camap-muted,#627a82);
+  font-size:12px;
+  line-height:1.5
+}
+
+@media (max-width:960px){
+  .camap-v3-category-cards__grid{grid-template-columns:repeat(2,1fr)}
+  .camap-v3-category-cards__grid > :last-child{grid-column:span 2}
+  .camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__grid{
+    grid-template-columns:minmax(0,1fr)
+  }
+  .camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__grid > :last-child{
+    grid-column:auto
+  }
+  .camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__card{min-height:140px}
+}
+/*
+ * <=720 repete o bloco do prototipo L295-327: largura util min(100% - 32px,
+ * 1180px), h2 em 34px, faixas com padding-block:70px, cabecalho empilhado e
+ * grade em coluna unica.
+ */
+@media (max-width:720px){
+  .camap-v3-category-cards{
+    padding-block:70px;
+    width:min(100% - 32px,1180px)
+  }
+  .camap-v3-category-cards__grid{
+    grid-template-columns:minmax(0,1fr);
+    width:min(100% - 32px,1180px)
+  }
+  .camap-v3-category-cards__grid > :last-child{grid-column:auto}
+  .camap-v3-category-cards__card{min-height:250px}
+  .camap-v3-category-cards__heading{font-size:34px}
+  .camap-v3-category-cards__header{display:block}
+  .camap-v3-category-cards__intro{margin-top:25px}
+  .camap-v3-category-cards.camap-v3-agenda{padding-block:70px}
+  .camap-v3-category-cards.camap-v3-agenda .camap-v3-category-cards__grid{
+    width:min(100% - 32px,1180px)
+  }
+}

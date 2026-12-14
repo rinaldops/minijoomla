@@ -1,0 +1,133 @@
+/*
+ * Estilos próprios da extensão camap-v3-hero. Todo seletor começa na raiz do
+ * módulo e os tokens usam fallback literal para permitir uso em qualquer template.
+ *
+ * HERO-02 (01/12/2026, 0.3.0): título e palavra rotativa com o mesmo font-size
+ * dos títulos de seção da home (clamp(32px,4vw,48px)); altura mínima, padding
+ * vertical e coluna escalados por 1,2, com o conteúdo centralizado na vertical.
+ */
+.camap-v3-hero{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  isolation:isolate;
+  box-sizing:border-box;
+  min-height:clamp(336px,32vw,504px);
+  padding:clamp(38px,6vw,77px) clamp(24px,5vw,72px);
+  background:var(--camap-navy,#003b52);
+  color:#fff;
+  font-family:var(--camap-font-body,'DM Sans',Arial,sans-serif);
+  font-size:1rem;
+  line-height:1.5
+}
+.camap-v3-hero .camap-v3-hero__media{
+  position:absolute;
+  inset:0;
+  z-index:0;
+  min-width:0;
+  width:auto;
+  max-width:none;
+  pointer-events:none
+}
+.camap-v3-hero .camap-v3-hero__image{
+  display:block;
+  width:100%;
+  height:100%;
+  max-width:none;
+  object-fit:cover
+}
+.camap-v3-hero::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:1;
+  pointer-events:none;
+  background:linear-gradient(90deg,rgba(0,45,64,.97) 0%,rgba(0,61,79,.82) 39%,rgba(0,38,54,.05) 72%),linear-gradient(0deg,rgba(0,31,43,.5),rgba(0,0,0,0) 50%)
+}
+.camap-v3-hero .camap-v3-hero__copy{
+  position:relative;
+  z-index:2;
+  min-width:0;
+  max-width:41rem
+}
+.camap-v3-hero .camap-v3-hero__kicker{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin:0 0 12px;
+  color:#fff;
+  font-size:.75rem;
+  font-weight:800;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  font-family:var(--camap-font-display,Manrope,Arial,sans-serif)
+}
+.camap-v3-hero .camap-v3-hero__kicker::before{
+  content:"";
+  flex:0 0 auto;
+  width:34px;
+  height:3px;
+  background:var(--camap-yellow,#f9c623)
+}
+.camap-v3-hero .camap-v3-hero__title{
+  margin:0;
+  color:#fff;
+  font-family:var(--camap-font-display,Manrope,Arial,sans-serif);
+  font-size:clamp(32px,4vw,48px);
+  font-weight:800;
+  line-height:1.15;
+  letter-spacing:-.035em
+}
+.camap-v3-hero .camap-v3-hero__rotating{margin:0 0 12px}
+.camap-v3-hero .camap-v3-hero__rotating-wrap{display:inline-block;overflow:hidden;vertical-align:bottom}
+.camap-v3-hero .camap-v3-hero__rotating-word{
+  display:inline-block;
+  color:var(--camap-yellow,#f9c623);
+  font-family:var(--camap-font-display,Manrope,Arial,sans-serif);
+  font-size:clamp(32px,4vw,48px);
+  font-weight:800;
+  line-height:1.15;
+  letter-spacing:-.035em
+}
+.camap-v3-hero .camap-v3-hero__rotating-word--out{animation:camap-v3-hero-slide-out 340ms cubic-bezier(.4,0,.2,1) forwards}
+.camap-v3-hero .camap-v3-hero__rotating-word--in{animation:camap-v3-hero-slide-in 420ms cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes camap-v3-hero-slide-out{to{transform:translateY(-100%);opacity:0}}
+@keyframes camap-v3-hero-slide-in{from{transform:translateY(100%);opacity:0}to{transform:translateY(0);opacity:1}}
+.camap-v3-hero .camap-v3-hero__lead{
+  margin:12px 0 0;
+  max-width:36rem;
+  color:#fff;
+  font-family:var(--camap-font-body,'DM Sans',Arial,sans-serif)
+}
+.camap-v3-hero .camap-v3-hero__divider{display:none}
+.camap-v3-hero .camap-v3-hero__actions{margin:28px 0 0}
+.camap-v3-hero .camap-v3-hero__action{
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  padding:8px 14px;
+  border:1px solid var(--mj-button-border-color,var(--camap-yellow,#f9c623));
+  border-radius:var(--mj-button-radius,2px);
+  background:var(--mj-button-bg,var(--camap-yellow,#f9c623));
+  color:var(--mj-button-color,#183a3f);
+  font-size:var(--mj-button-font-size,.8125rem);
+  font-weight:var(--mj-button-font-weight,700);
+  line-height:18px;
+  text-transform:var(--mj-button-text-transform,none);
+  text-decoration:none
+}
+.camap-v3-hero .camap-v3-hero__action:hover,
+.camap-v3-hero .camap-v3-hero__action:focus-visible{
+  border-color:var(--mj-button-border-color,#fff);
+  background:var(--mj-button-hover-bg,#fff);
+  color:var(--mj-button-hover-color,#183a3f)
+}
+.camap-v3-hero .camap-v3-hero__action:focus-visible{
+  outline:3px solid rgba(249,198,35,.7);
+  outline-offset:3px
+}
+@media(max-width:920px){
+  .camap-v3-hero{min-height:clamp(320px,58vw,460px);padding:32px 24px}
+  .camap-v3-hero .camap-v3-hero__copy{width:100%;max-width:34rem}
+}

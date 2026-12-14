@@ -168,6 +168,10 @@ export function createPluginManager() {
       return this;
     },
     has(name) { return plugins.some((plugin) => plugin.name === name); },
+    /* `true` quando há ALGUM plugin habilitado com handler do evento — usado
+     * pelo núcleo para preparar, antes do pipeline, o que o contrato do
+     * evento exige sincronamente (ex.: renderModule de onContentPrepare). */
+    handles(event) { return plugins.some((plugin) => plugin.enabled !== false && typeof plugin.events?.[event] === 'function'); },
     unregister(name) {
       for (let index = plugins.length - 1; index >= 0; index -= 1) {
         if (plugins[index].name === name) plugins.splice(index, 1);

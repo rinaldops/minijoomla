@@ -8,23 +8,9 @@ import { resolveTemplateParams, resolveTemplateStyleId, BUILTIN_TEMPLATES } from
 import { createModuleStyles } from './application/module-styles.js';
 import { createModuleRegistry, menuModule } from './modules/registry.js';
 import { breadcrumbsModule } from '../../modules/mod_breadcrumbs/mod_breadcrumbs.js';
-import { searchModule } from '../../modules/mod_search/mod_search.js';
 import { bindMenuTree, buildMenuTree, markActive, activeMenuTrail } from '../../modules/mod_menu/tmpl/default.js';
-import { articlesLatestModule } from '../../modules/mod_articles_latest/mod_articles_latest.js';
-import { articlesCategoryModule } from '../../modules/mod_articles_category/mod_articles_category.js';
-import { articlesNewsModule } from '../../modules/mod_articles_news/mod_articles_news.js';
-import { articlesFeaturedModule } from '../../modules/mod_articles_featured/mod_articles_featured.js';
 import { selectFeaturedArticles } from '../../modules/mod_articles_featured/tmpl/default.js';
-import { tagsSimilarModule } from '../../modules/mod_tags_similar/mod_tags_similar.js';
-import { tagsPopularModule } from '../../modules/mod_tags_popular/mod_tags_popular.js';
-import { articlesArchiveModule } from '../../modules/mod_articles_archive/mod_articles_archive.js';
-import { customHtmlModule } from '../../modules/mod_custom/mod_custom.js';
-import { loginModule } from '../../modules/mod_login/mod_login.js';
-import { articlesCategoriesModule } from '../../modules/mod_articles_categories/mod_articles_categories.js';
-import { relatedItemsModule } from '../../modules/mod_related_items/mod_related_items.js';
-import { footerModule } from '../../modules/mod_footer/mod_footer.js';
-import { articlesModule } from '../../modules/mod_articles/mod_articles.js';
-import { layoutRowModule } from '../../modules/mod_layout_row/mod_layout_row.js';
+import { createNativeModuleLoader, isNativeModuleKey, NATIVE_MODULE_KEYS, NATIVE_MODULE_STYLES } from './modules/native-module-loader.js';
 import { DEFAULT_IMPORT, createExtensionLoader, resolveModuleEntries, TEMPLATE_MODULE_POSITIONS } from './modules/dynamic-modules.js';
 import { canonicalModuleKey } from './application/module-keys.js';
 import { resolveActiveMenuItemId, menuPathKey } from './application/module-assignment.js';
@@ -82,16 +68,19 @@ export function createApplication({
   const siteConfig = createConfig(config);
   const events = new EventBus();
   const content = createContentService(adapter, siteConfig);
-  const modules = createModuleRegistry()
-    .register('mod_menu', menuModule).register('mod_breadcrumbs', breadcrumbsModule).register('mod_search', searchModule)
-    .register('mod_articles_latest', articlesLatestModule).register('mod_articles_category', articlesCategoryModule)
-    .register('mod_articles_news', articlesNewsModule).register('mod_tags_similar', tagsSimilarModule)
-    .register('mod_tags_popular', tagsPopularModule).register('mod_articles_archive', articlesArchiveModule)
-    .register('mod_custom', customHtmlModule).register('mod_login', loginModule)
-    .register('mod_articles_categories', articlesCategoriesModule).register('mod_related_items', relatedItemsModule)
-    .register('mod_footer', footerModule).register('mod_articles', articlesModule)
-    .register('mod_layout_row', layoutRowModule);
+  // F1b: apenas os módulos embutidos do shell (menu/breadcrumbs) são
+  // registrados no arranque. Os demais nativos entram por
+  // import() sob demanda (native-module-loader.js) na primeira navegação
+  // em que uma instância deles aparece na página.
+  const modules = createModuleRegistry().register('mod_menu', menuModule).register('mod_breadcrumbs', breadcrumbsModule);
   const extensionLoader = createExtensionLoader({ importModule: (url) => NATIVE_PLUGINS[url] ?? (importModule ?? DEFAULT_IMPORT)(url) });
+  // Posse legada (F1a §4.4): `mod_articles_featured` só pode ser registrado
+  // pelo carregador nativo quando NÃO existe extensão legada
+  // `articles-featured` (featuredOwnership 'native'); com a extensão no ar,
+  // a posse é dela e o carregador nega sem ruído.
+  const nativeLoader = createNativeModuleLoader({
+    canRegister: (key) => key !== 'mod_articles_featured' || featuredOwnership === 'native'
+  });
   const templateRuntime = createTemplateRuntime({ importModule, documentRef, registeredModuleKeys: () => modules.keys() });
   const headerScope = scope === 'header';
   const footerScope = scope === 'footer';
@@ -107,10 +96,11 @@ export function createApplication({
     return internalHomeUrl ? `${escapeHtml(internalHomeUrl)}${hash}` : hash;
   };
   const toHomeHashLink = (markup) => internalHomeUrl ? markup.replace(/href="#(\/[^\"]*)"/g, (_match, hash) => `href="${escapeHtml(internalHomeUrl)}#${hash}"`) : markup;
-  const externalStyles = createModuleStyles({ moduleStyles, moduleStyleRevisions, documentRef });
+  const externalStyles = createModuleStyles({ moduleStyles, moduleStyleRevisions, releaseStyles: NATIVE_MODULE_STYLES, documentRef });
   const templateKey = template ?? siteConfig.templateKey;
   let activeRenderer = renderShell;
   let featuredOwnership;
+  let activeExtensions = [];
   let renderConfig=siteConfig;
   let cleanupShell = () => {};
   function renderPage(args) {
@@ -125,6 +115,53 @@ export function createApplication({
   let latestNavigation = 0;
   let started = false;
   const customHtmlEntry = siteConfig.customHtml ? [{ name: 'mod_custom', order: 40, settings: siteConfig.customHtml }] : [];
+
+  /*
+   * F1b — carregamento sob demanda de módulo nativo: uma chave nativa
+   * canônica que ainda não está no registro é importada pelo
+   * native-module-loader na PRIMEIRA navegação em que ela aparece (instância
+   * na página ou {loadmodule} citado no corpo de um artigo). Um registro de
+   * extensão com enabled:false continua DESLIGANDO o nativo (mesma regra
+   * F1a do extension loader: a chave antiga e a canônica batem no mesmo
+   * tipo). Chaves de extensão seguem no extension loader, sem import nativo.
+   */
+  const extensionRecordDisables = (extensions, key) => {
+    const records = Array.isArray(extensions) ? extensions : [];
+    const legacyFeaturedOwned = records.some((extension) => extension.type === 'Module' && extension.key === 'articles-featured');
+    return records.some((extension) => extension.type === 'Module' && extension.enabled === false && (extension.key === key ||
+      (!(legacyFeaturedOwned && (extension.key === 'articles-featured' || key === 'articles-featured')) && canonicalModuleKey(extension.key) === canonicalModuleKey(key))));
+  };
+  async function ensureModuleReady(extensionKey, extensions) {
+    if (isNativeModuleKey(extensionKey)) {
+      if (extensionRecordDisables(extensions, extensionKey)) return false;
+      return nativeLoader.ensureNativeRegistered(modules, extensionKey);
+    }
+    return extensionLoader.ensureModuleRegistered(modules, extensionKey, extensions);
+  }
+
+  /*
+   * F1b compat síncrona INTEGRAL: o contrato do host (igual ao núcleo
+   * anterior à F1b) é context.renderModule devolver STRING SEMPRE —
+   * consumidor de plugin concatena/push sem await, inclusive módulo
+   * nativo SEM instância na página; chave cujo import falhou devolve ''
+   * (a chave fica fora do registro, retry preservado na navegação
+   * seguinte). Como renderModule só é observável DENTRO do pipeline de
+   * onContentPrepare — que roda no fim da navegação, depois de os
+   * plugins descobertos já estarem registrados —, é possível reconciliar
+   * com o carregamento sob demanda: quando a aplicação tem ALGUM plugin
+   * de conteúdo habilitado, os 17 nativos são garantidos no registro
+   * ANTES do pipeline rodar (primeira preparação importa os ausentes;
+   * chaves já registradas são no-op, o cache do carregador evita
+   * reimport e a falha isolada é re-tentada na preparação seguinte).
+   * Aplicação SEM plugin de conteúdo não pré-carrega nada: segue
+   * importando só o que a página instancia (F1b item 1 preservado).
+   */
+  async function ensurePluginContractModules(extensions) {
+    if (!plugins.handles('onContentPrepare')) return;
+    await Promise.all(NATIVE_MODULE_KEYS.map(async (key) => {
+      if (!extensionRecordDisables(extensions, key)) await nativeLoader.ensureNativeRegistered(modules, key);
+    }));
+  }
 
   /*
    * R-01 (PLANO-R-01 §2.2–§2.4, fase 3 — módulos): índice de layouts do
@@ -168,11 +205,37 @@ export function createApplication({
     } catch { return []; }
   }
 
+  /*
+   * Revisão F2-c1 (Luna): chaves CITADAS por {loadmodule} cujo módulo
+   * desenhou nesta navegação (o diagrama Mermaid é o primeiro nativo com
+   * bind que injeta vendor/controles). O pipeline devolve STRING (contrato
+   * F1b intacto); aqui o núcleo APENAS lembra o que desenhou para o bind
+   * pós-navegação cobrir também a citação — só entra chave que ESTÁ no
+   * registro (desenhou de fato); desligada/ausente não desenha nem liga.
+   * zerado em cada navegação junto com activeModuleKeys (mesma vida útil,
+   * sem `.bind` na saída de plugins nem novo contract no pipeline).
+   */
+  const citedModuleKeys = new Set();
   const pluginContext = (article, field, moduleContext, renderedModules) => ({
     article, field,
-    // F1a: {loadmodule <chave antiga>} equivale a {loadmodule mod_*}: o
-    // nome citado no texto é canonizado antes de procurar no registro.
-    renderModule: (name) => { const key = canonicalModuleKey(name); return modules.has(key) ? modules.render(key, moduleContext) : ''; },
+    /* F1a: {loadmodule <chave antiga>} equivale a {loadmodule mod_*}: o nome
+     * citado no texto é canonizado antes de procurar no registro.
+     * F1b compat síncrona INTEGRAL: devolve STRING SEMPRE (nunca promessa)
+     * — módulo registrado desenha, chave ausente (desconhecida, desligada
+     * por enabled:false/posse legada, ou com import falho e ainda fora do
+     * registro) devolve ''. O contrato é o mesmo do núcleo anterior à F1b
+     * para consumidores de plugin (concat/push sem await); o carregamento
+     * sob demanda é garantido ANTES do pipeline por
+     * ensurePluginContractModules, nunca aqui. */
+    renderModule: (name) => {
+      const key = name === 'articles-featured' && featuredOwnership === 'registered' ? name : canonicalModuleKey(name);
+      if (!modules.has(key)) return '';
+      /* Revisão F2-c1: a citação que desenhou entra no bind desta navegação
+       * (o registry.bind devolve noop para módulo sem bind — o custo é zero
+       * para os 26 módulos render-only). */
+      citedModuleKeys.add(key);
+      return modules.render(key, moduleContext);
+    },
     renderPosition: (position) => renderedModules[position] ?? ''
   });
   const PLACEHOLDER = /\{(?:loadmodule|loadposition)\b[^}]*\}/g;
@@ -180,6 +243,9 @@ export function createApplication({
   // Cards das listagens: plugins de conteúdo só sobre a introdução (módulos só rodam se citados no texto).
   async function prepareCards(result, moduleContext, renderedModules, allowModuleExpansion = true) {
     if (!Array.isArray(result?.items)) return result;
+    // Compat síncrona: antes do pipeline de plugins, todo nativo é garantido
+    // no registro — context.renderModule devolve string sempre.
+    if (allowModuleExpansion) await ensurePluginContractModules(activeExtensions);
     const items = await Promise.all(result.items.map(async (item) => {
       const context=pluginContext(item,'introtext',moduleContext,renderedModules);
       const text = await plugins.prepareContent(item.introtext, { ...context, ...(!allowModuleExpansion?{renderModule:()=>'',renderPosition:()=>''}:{}), card: true });
@@ -227,6 +293,9 @@ export function createApplication({
 
   async function renderArticleBody(article, location, moduleContext, renderedModules, draw = renderArticle) {
     const link = (path, params) => router.link(path, params);
+    // Compat síncrona: antes do pipeline de plugins, todo nativo é garantido
+    // no registro — context.renderModule devolve string sempre.
+    await ensurePluginContractModules(activeExtensions);
     const prepare = (field) => plugins.prepareContent(article[field], {
       ...pluginContext(article, field, moduleContext, renderedModules),
       page: location.params.page, pageLink: (page) => router.link(location.path, { page })
@@ -301,7 +370,7 @@ export function createApplication({
         const ordered = (entries[position] ?? []).sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
         footerAvailable[position] = [];
         for (const entry of ordered) {
-          if (!await extensionLoader.ensureModuleRegistered(modules, entry.name, extensions)) continue;
+          if (!await ensureModuleReady(entry.name, extensions)) continue;
           footerAvailable[position].push(entry);
           footerModuleKeys.add(entry.name);
         }
@@ -352,6 +421,9 @@ export function createApplication({
     const crumbs = [{ label: 'Início', href: router.link('/') }];
     const renderedModules = {};
     const activeModuleKeys = new Set();
+    // Revisão F2-c1: a mesma vida útil de activeModuleKeys — as citações da
+    // navegação anterior não valem para esta.
+    citedModuleKeys.clear();
     // 0.22.0: `true` quando uma instância de `menu` desenhada nesta navegação
     // assumiu o lugar do menu embutido — o shell então não passa `menus` ao
     // template (substituição sem duplicar, fullPath e escopos híbridos).
@@ -359,7 +431,6 @@ export function createApplication({
     // 0.24.0: o mesmo contrato para `breadcrumbs` — qualquer instância
     // desenhada com HTML não vazio assume o lugar da trilha embutida.
     let breadcrumbsInstanceDrawn = false;
-    let activeExtensions = [];
     let selectedTemplate;
     let similarArticles = [];
     let pendingArticle = null;
@@ -388,7 +459,10 @@ export function createApplication({
       menus = menuRows;
       if (!headerScope) {
         const legacyFeatured = Array.isArray(extensions) && extensions.some(row=>row?.key==='articles-featured'&&row.type==='Module');
-        if(featuredOwnership===undefined){featuredOwnership=legacyFeatured?'registered':'native';if(!legacyFeatured)modules.register('mod_articles_featured',articlesFeaturedModule);}
+        // F1b: o módulo featured deixa de ser registrado aqui em cima; o
+        // carregador nativo registra `mod_articles_featured` sob demanda
+        // respeitando a posse (canRegister do native-loader).
+        if(featuredOwnership===undefined){featuredOwnership=legacyFeatured?'registered':'native';}
         if(featuredOwnership==='native'&&legacyFeatured)throw new TypeError('Chave nativa em conflito com extensão registrada; recarregue para preservar sua origem.');
       }
       selectedTemplate = await templateRuntime.resolve(templateKey, templates);
@@ -451,7 +525,7 @@ export function createApplication({
           const ordered = (entries[position] ?? []).sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
           headerAvailable[position] = [];
           for (const entry of ordered) {
-            if (!await extensionLoader.ensureModuleRegistered(modules, entry.name, extensions)) continue;
+            if (!await ensureModuleReady(entry.name, extensions)) continue;
             headerAvailable[position].push(entry);
             headerModuleKeys.add(entry.name);
           }
@@ -712,7 +786,7 @@ export function createApplication({
       );
       const availability = new Map(await Promise.all(
         [...new Set(Object.values(entries).flat().map((entry) => entry.name))]
-          .map(async (name) => [name, await extensionLoader.ensureModuleRegistered(modules, name, extensions)])
+          .map(async (name) => [name, await ensureModuleReady(name, extensions)])
       ));
       activeExtensions = extensions;
       // R-01: índice de layouts por instância reconstruído APÓS as extensões
@@ -789,6 +863,7 @@ export function createApplication({
       if (renderDeferred) body = await renderDeferred((result) => prepareCards(result, moduleContext, renderedModules));
     } catch (error) {
       activeModuleKeys.clear();
+      citedModuleKeys.clear();
       componentVisible = true;
       body = LOAD_ERROR;
       console.warn('MINIJOOMLA: falha na navegação.', error instanceof TypeError ? 'invalid-contract' : 'load-failed');
@@ -827,9 +902,11 @@ export function createApplication({
       const cleanupMenu = bindMenuTree(documentRef.body);
       // 0.18.0: `bind` por chave de módulo renderizada nesta navegação (o
       // `link` do moduleContext vive dentro do try; aqui segue o menu,
-      // com o router puro, sem homeUrl).
+      // com o router puro, sem homeUrl). Revisão F2-c1: as chaves CITADAS
+      // por {loadmodule} que desenharam entram no MESMO bind (Set evita
+      // duplicar quando a chave também tem instância na página).
       const bindContext = { webUrl, link: (path, params) => router.link(path, params), articleLink: (alias) => router.link(`/article/${encodeURIComponent(alias)}`), sanitizeEditorHtml, icon: renderIcon, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
-      const moduleCleanups = [...activeModuleKeys].map((key) => modules.bind(key, documentRef.body, bindContext));
+      const moduleCleanups = [...new Set([...activeModuleKeys, ...citedModuleKeys])].map((key) => modules.bind(key, documentRef.body, bindContext));
       cleanupShell = () => { cleanupMenu(); cleanupTemplate(); moduleCleanups.forEach((cleanup) => { try { cleanup(); } catch { /* limpeza de módulo também não pode derrubar o host */ } }); };
       const searchForms = documentRef.body.querySelectorAll?.('form[role="search"]')
         ?? [documentRef.body.querySelector?.('form[role="search"]')].filter(Boolean);

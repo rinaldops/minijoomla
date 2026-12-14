@@ -63,10 +63,17 @@ export function sanitizeImageMargins(value = '') {
 const ALLOWED_TAGS = new Set([
   'p', 'strong', 'em', 'b', 'i', 'u', 's', 'del', 'ins', 'sub', 'sup', 'small', 'mark', 'abbr', 'cite', 'q', 'kbd', 'code', 'pre',
   'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'br', 'hr', 'a', 'img', 'figure', 'figcaption', 'blockquote', 'div', 'span',
-  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'caption', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td'
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'caption', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
+  /* Revisão F2-c1 (Luna): módulos nativos citados por {loadmodule} desenhados
+   * pelo núcleo (ex. o diagrama Mermaid com <section> raiz e controles
+   * <button>) passam por este sanitizador na saída do plugin — tags
+   * ESTRUTURAIS sem risco de execução entram na lista (sem handlers, sem
+   * conteúdo embutido: section/button não carregam nem executam nada por
+   * conta própria). */
+  'section', 'button'
 ]);
 const VOID_TAGS = new Set(['br', 'hr', 'img', 'col']);
-const ALIGNABLE_TAGS = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th', 'td']);
+const ALIGNABLE_TAGS = new Set(['p', 'div', 'section', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th', 'td']);
 const TAG = /<\/?([a-z][a-z0-9-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
 const ATTRIBUTE = /([a-z][a-z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
 const escapeText = (text) => text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -81,6 +88,18 @@ function sanitizeAttribute(tag, attribute, value) {
   if (attribute === 'title') return escapeAttribute(value);
   if (attribute === 'href') return tag === 'a' ? safeUrl(unescapeAmp(value)) : null;
   if (attribute === 'target') return tag === 'a' && value === '_blank' ? value : null;
+  /* Revisão F2-c1 (Luna): atributos INERTES de módulos nativos na saída do
+   * {loadmodule} — nunca executam nem carregam recursos: ganchos data
+   * (ex. data-mj-module, data-mermaid-target), acessibilidade
+   * (aria-label, role, tabindex) e estados (hidden). Os valores de
+   * ganchos data e de aria-label saem ESCAPADOS como texto de atributo;
+   * role, tabindex, hidden e type vêm de enumeração fechada. */
+  if (/^data-[a-z0-9-]+$/.test(attribute)) return escapeAttribute(value);
+  if (attribute === 'aria-label') return escapeAttribute(value);
+  if (attribute === 'role') return /^[a-z]{1,40}$/.test(value) ? value : null;
+  if (attribute === 'tabindex') return /^-?[0-9]{1,3}$/.test(value) ? value : null;
+  if (attribute === 'hidden') return value.trim().toLowerCase() === 'hidden' || value === '' ? 'hidden' : null;
+  if (attribute === 'type' && tag === 'button') return ['button', 'submit', 'reset'].includes(value.toLowerCase()) ? value.toLowerCase() : null;
   if (tag === 'img') {
     if (attribute === 'src') return safeUrl(unescapeAmp(value));
     if (attribute === 'alt') return escapeAttribute(value);
@@ -92,7 +111,18 @@ function sanitizeAttribute(tag, attribute, value) {
   }
   if (attribute === 'style') {
     if (tag === 'img') return escapeHtml(sanitizeImageMargins(value)) || null;
-    if (ALIGNABLE_TAGS.has(tag)) return value.match(/(?:^|;)\s*(text-align\s*:\s*(?:left|right|center|justify))\s*(?:;|$)/i)?.[1].replace(/\s*:\s*/, ': ').toLowerCase() ?? null;
+    if (ALIGNABLE_TAGS.has(tag)) {
+      /* Revisão F2-c1: além do text-align histórico, o LARGURA porcentual
+       * dos contêineres de módulo (ex. width:90% do diagrama) é declaração
+       * inerte (não carrega nada, não posiciona a fixed); aceita apenas o
+       * valor percentual puro. */
+      const declarations = [];
+      const align = value.match(/(?:^|;)\s*(text-align\s*:\s*(?:left|right|center|justify))\s*(?:;|$)/i)?.[1].replace(/\s*:\s*/, ': ').toLowerCase();
+      if (align) declarations.push(align);
+      const width = value.match(/(?:^|;)\s*(width\s*:\s*([0-9]{1,3})%)\s*(?:;|$)/i)?.[1].replace(/\s*:\s*/, ': ').toLowerCase();
+      if (width) declarations.push(width);
+      return declarations.join('; ') || null;
+    }
   }
   return null;
 }
@@ -102,13 +132,26 @@ function sanitizeTag(whole, rawName, rawAttributes) {
   if (!ALLOWED_TAGS.has(name)) return '';
   if (whole.startsWith('</')) return VOID_TAGS.has(name) ? '' : `</${name}>`;
   const attributes = [];
+  /* Revisão F2-c1: atributos BOOLEANOS (sem '=', ex. `hidden` e os ganchos
+   * `data-mermaid-*` do diagrama) não casam o regex com valor; o laço extra
+   * abaixo captura o formulário solto nas tags permitidas, repetindo o
+   * MESMO veredito do sanitizeAttribute (enumeração fechada/gancho data). */
+  const valued = new Set([...rawAttributes.matchAll(ATTRIBUTE)].map((match) => match[1].toLowerCase()));
+  for (const loose of rawAttributes.matchAll(/(?:^|\s)([a-z][a-z0-9-]*)(?=\s|$|\/?>)/gi)) {
+    const attribute = loose[1].toLowerCase();
+    if (valued.has(attribute)) continue;
+    if (attribute === 'hidden' || /^data-[a-z0-9-]+$/.test(attribute) || attribute === 'aria-label' || attribute === 'role' || attribute === 'tabindex') attributes.push(`${attribute}=""`);
+  }
   for (const match of rawAttributes.matchAll(ATTRIBUTE)) {
     const attribute = match[1].toLowerCase();
     const value = sanitizeAttribute(name, attribute, match[2] ?? match[3] ?? match[4] ?? '');
     if (value !== null) attributes.push(`${attribute}="${value}"`);
   }
   if (attributes.some((item) => item.startsWith('target='))) attributes.push('rel="noopener noreferrer"');
-  return `<${name}${attributes.length ? ` ${attributes.join(' ')}` : ''}>`;
+  /* Um atributo aparecendo NOS DOIS formulários (solto e com valor) fica só
+   * com o com-valor; repetidos por reconstrução saem uma única vez. */
+  const unique = [...new Set(attributes)];
+  return `<${name}${unique.length ? ` ${unique.join(' ')}` : ''}>`;
 }
 
 // Percorre a marcação; `sanitizeOne` decide cada tag (sanitizeTag no

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native module metadata; no PHP installer is provided. -->
+<extension type="module" client="site" method="upgrade" xmlns:mj="urn:minijoomla:runtime:1" mj:order="18" mj:key="mod_feature_band">
+  <name>mod_feature_band</name>
+  <version>1.0.0</version>
+  <description>Faixa de duas colunas no desenho da seção .mission do modelo: imagem real à esquerda, rótulo, título grande, texto e link verde com seta à direita. O texto pode vir de campos próprios da instância ou do artigo publicado indicado por articleAlias; a imagem aponta para um arquivo já publicado em SiteAssets/minijoomla/uploads. A imagem preenche sempre a altura do bloco de texto, com largura (% da área interna), margens, espaço entre os blocos, altura mínima e modo de ajuste configuráveis. Sem imagem configurada a faixa renderiza só a coluna de texto, e sem nenhum conteúdo ela não é renderizada.</description>
+  <files>
+    <filename module="mod_feature_band">mod_feature_band.js</filename>
+  </files>
+  <config>
+    <fields name="params">
+      <fieldset name="basic" label="Faixa de apresentação (imagem e texto)">
+        <field name="eyebrow" type="text" label="Linha superior — rótulo pequeno" default="" />
+        <field name="title" type="text" label="Título (vazio usa o título do artigo)" default="" />
+        <field name="body" type="textarea" label="Texto (vazio usa o conteúdo do artigo)" default="" />
+        <field name="articleAlias" type="text" label="Alias do artigo real que fornece título, texto e link" default="" />
+        <field name="articleUrl" type="text" label="URL do link (opcional, sobrepõe o alias)" default="" />
+        <field name="image" type="text" label="URL da imagem real" default="" />
+        <field name="imageAlt" type="text" label="Texto alternativo da imagem" default="" />
+        <field name="actionLabel" type="text" label="Rótulo do botão de ação (vazio oculta o botão)" default="" />
+        <field name="actionIcon" type="text" label="Ícone do link (opcional, vazio oculta o ícone)" default="→" />
+        <field name="imageWidth" type="number" label="Largura da imagem (% da área interna, 20 a 80)" default="50" min="20" max="80" />
+        <field name="imageFit" type="select" label="Ajuste da imagem" default="cover">
+          <option value="cover">Preencher o bloco (pode cortar as bordas)</option>
+          <option value="contain">Mostrar a imagem inteira (sem cortar)</option>
+        </field>
+        <field name="marginTop" type="number" label="Espaço interno superior (px)" default="72" min="0" max="600" />
+        <field name="marginRight" type="number" label="Espaço interno direito (px)" default="72" min="0" max="600" />
+        <field name="marginBottom" type="number" label="Espaço interno inferior (px)" default="72" min="0" max="600" />
+        <field name="marginLeft" type="number" label="Espaço interno esquerdo (px)" default="72" min="0" max="600" />
+        <field name="gap" type="number" label="Espaço entre a imagem e o texto (px)" default="72" min="0" max="600" />
+        <field name="minHeight" type="number" label="Altura mínima da faixa (px, 0 = altura do texto)" default="0" min="0" max="2000" />
+      </fieldset>
+      <fieldset name="advanced" label="Avançado">
+        <field name="moduleClass" type="text" label="Classe CSS do módulo" default="" />
+        <field name="headerTag" type="list" label="Tag do título" default="h2">
+          <option value="h1">h1</option>
+          <option value="h2">h2</option>
+          <option value="h3">h3</option>
+          <option value="h4">h4</option>
+          <option value="h5">h5</option>
+          <option value="h6">h6</option>
+          <option value="div">div</option>
+          <option value="span">span</option>
+          <option value="p">p</option>
+        </field>
+        <field name="headerClass" type="text" label="Classe CSS do título" default="" />
+        <field name="moduleMarginTop" type="number" label="Margem superior (px)" min="0" max="400" />
+        <field name="moduleMarginRight" type="number" label="Margem direita (px)" min="0" max="400" />
+        <field name="moduleMarginBottom" type="number" label="Margem inferior (px)" min="0" max="400" />
+        <field name="moduleMarginLeft" type="number" label="Margem esquerda (px)" min="0" max="400" />
+        <field name="moduleAlign" type="list" label="Alinhamento na posição">
+          <option value="">Padrão</option>
+          <option value="left">Esquerda</option>
+          <option value="center">Centralizado</option>
+          <option value="right">Direita</option>
+        </field>
+        <field name="moduleWidth" type="number" label="Largura na posição (%)" min="10" max="100" />
+        <field name="moduleButtonBackground" type="color" label="Botões — cor de fundo" />
+        <field name="moduleButtonText" type="color" label="Botões — cor do texto" />
+        <field name="moduleButtonHoverBackground" type="color" label="Botões — fundo ao passar o mouse" />
+        <field name="moduleButtonHoverText" type="color" label="Botões — texto ao passar o mouse" />
+        <field name="moduleButtonActiveBackground" type="color" label="Botões — fundo do botão ativo ou selecionado" />
+        <field name="moduleButtonActiveText" type="color" label="Botões — texto do botão ativo ou selecionado" />
+        <field name="moduleButtonBorderColor" type="color" label="Botões — cor da borda" />
+        <field name="moduleButtonRadius" type="number" label="Botões — raio dos cantos (px)" min="0" max="40" />
+        <field name="moduleButtonFontSize" type="number" label="Botões — tamanho da letra (px)" min="10" max="32" />
+        <field name="moduleButtonFontWeight" type="list" label="Botões — peso da letra">
+          <option value="">Padrão</option>
+          <option value="normal">Normal</option>
+          <option value="bold">Negrito</option>
+        </field>
+        <field name="moduleButtonTextTransform" type="list" label="Botões — caixa da letra">
+          <option value="">Padrão</option>
+          <option value="none">Normal</option>
+          <option value="uppercase">MAIÚSCULAS</option>
+        </field>
+      </fieldset>
+    </fields>
+  </config>
+</extension>

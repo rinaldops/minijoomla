@@ -70,7 +70,7 @@ function repositoriesFixture() {
 }
 
 function documentDouble() {
-  return { body: { innerHTML: '' }, documentElement: {}, head: { appendChild() {} }, createElement: () => ({ setAttribute() {}, addEventListener() {} }), baseURI: 'https://site.invalid/' };
+  return { body: { innerHTML: '' }, documentElement: {}, head: { appendChild() {} }, createElement: () => ({ setAttribute() {}, addEventListener() {}, remove() {} }), baseURI: 'https://site.invalid/' };
 }
 
 /* Dados mínimos por tipo, os mesmos que os testes existentes usam: artigos,
@@ -216,9 +216,17 @@ const NATIVE_BUTTON_KNOWN_VIOLATIONS = []; // Cassiopeia corrigido na fase 2 (le
 
 export async function runPadraoModulosNativosTests() {
   const types = BUILTIN_MODULE_TYPES.map((type) => type.key);
-  // 0.24.0: breadcrumbs entra na auditoria (17 tipos nativos instanciáveis).
-  assert.equal(types.length, 17, 'os 17 tipos nativos instanciáveis');
+  // F2-b + F2-c1 + F2-c2: 41 tipos nativos instanciáveis (17 originais + 9
+  // CAMAP migrados + mod_diagram do Mermaid + 14 SPFx).
+  assert.equal(types.length, 41, 'os 41 tipos nativos instanciáveis (17 + 9 CAMAP + diagram + 14 SPFx)');
   assert.ok(types.includes('mod_menu') && types.includes('mod_layout_row') && types.includes('mod_breadcrumbs'), 'menu, breadcrumbs e layout-row (chaves canônicas) entram na auditoria');
+  assert.ok(types.includes('mod_banner_hero') && types.includes('mod_page_header'), 'módulos CAMAP migrados entram na auditoria nativa');
+  assert.ok(types.includes('mod_diagram'), 'mod_diagram (Mermaid F2-c1) entra na auditoria nativa');
+  assert.ok(types.includes('mod_articles_showcase') && types.includes('mod_site_groups'), 'os 14 SPFx migrados (F2-c2) entram na auditoria nativa');
+  /* CAMAP migrados (F2-b) e o Mermaid (F2-c1): formulário/catálogo aqui;
+   * desenho por tipo nas suítes próprias (tests/padrao-modulos-camap.test.js
+   * e tests/mod-diagram.test.js). */
+  const CAMAP_MIGRATED = Object.freeze(['mod_banner_hero', 'mod_feature_band', 'mod_quote_band', 'mod_category_cards', 'mod_news_band', 'mod_links_band', 'mod_footer_menu', 'mod_page_toc', 'mod_page_header', 'mod_diagram', 'mod_articles_showcase', 'mod_content_rollup', 'mod_news_feed', 'mod_news_banner', 'mod_news_external', 'mod_links_list', 'mod_links_grid', 'mod_links_tree', 'mod_links_styles', 'mod_button', 'mod_glossary', 'mod_birthdays', 'mod_org_chart', 'mod_site_groups']);
 
   /* (a) Formulário: aba "Avançado" com margens, alinhamento, largura e os 11 de Botões. */
   for (const typeKey of types) {
@@ -258,8 +266,12 @@ export async function runPadraoModulosNativosTests() {
   }
   console.log('ok - nativos (b) gravação: opções do Avançado gravadas e lidas de volta nos 17 tipos');
 
-  /* (c) Desenho com opções: o HTML do tipo sai dentro do invólucro com as declarações esperadas. */
-  for (const typeKey of types) {
+  /* (c) Desenho com opções: o HTML do tipo sai dentro do invólucro com as declarações esperadas.
+   * (F2-b: os 9 CAMAP têm os seus DESENHOS provados caso a caso na suíte
+   * própria padrao-modulos-camap — invólucro e célula lá; aqui seguem os
+   * originais F1a; a estrutura do Avançado dos 26 é provada nos itens (a)/(b).) */
+  const renderScope = types.filter((key) => !CAMAP_MIGRATED.includes(key));
+  for (const typeKey of renderScope) {
     const entries = resolveModuleEntries([instanceWith(typeKey, { ...advancedOptions })], {}, new Date('2030-01-01T10:00:00Z'), TEMPLATE_MODULE_POSITIONS);
     const [entry] = entries['main-bottom'];
     assert.equal(entry.moduleBoxStyle, EXPECTED_BOX_STYLE, `${typeKey}: invólucro com as declarações esperadas das opções do Avançado`);
@@ -267,7 +279,7 @@ export async function runPadraoModulosNativosTests() {
   console.log('ok - nativos (c) declarações: moduleBoxStyle com margens, largura centralizada e as 11 variáveis Botões nos 17 tipos');
 
   /* (d) Desenho sem opções: o HTML não tem invólucro (byte a byte o anterior). */
-  for (const typeKey of types) {
+  for (const typeKey of renderScope) {
     const entries = resolveModuleEntries([instanceWith(typeKey, typeKey === 'mod_layout_row'
       ? { columns: 2, column1: 'col-a', column2: 'col-b', gap: 24 }
       : typeKey === 'mod_custom' ? { html: '<p>Corpo</p>' } : { limit: 3 })], {}, new Date('2030-01-01T10:00:00Z'), TEMPLATE_MODULE_POSITIONS);
@@ -287,7 +299,7 @@ export async function runPadraoModulosNativosTests() {
     'mod_menu': { startLevel: 1, endLevel: 0 },
     'mod_breadcrumbs': {}
   }[typeKey] ?? { limit: 3 });
-  for (const typeKey of types.filter((key) => key !== 'mod_layout_row')) {
+  for (const typeKey of renderScope.filter((key) => key !== 'mod_layout_row')) {
     const ownSettings = ownSettingsOf(typeKey);
     const html = await renderSite({
       instances: [
@@ -373,7 +385,7 @@ export async function runPadraoModulosNativosTests() {
     breadcrumbs: {},
     'mod_layout_row': { columns: 2, column1: 'col-a', column2: 'col-b', gap: 24 }
   }[typeKey] ?? { limit: 3 });
-  for (const typeKey of types) {
+  for (const typeKey of renderScope) {
     const entry = (moduleBoxStyle) => ({
       name: typeKey, title: `Módulo ${typeKey}`, position: 'main-bottom', order: 1,
       settings: ownSettingsForRender(typeKey), showTitle: false, ...(moduleBoxStyle ? { moduleBoxStyle } : {})

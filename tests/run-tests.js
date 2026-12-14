@@ -93,6 +93,8 @@ export const TEST_SUITES = Object.freeze([
   ['review-fixes.test.js', 'runReviewFixesTests'],
   ['modules-joomla.test.js', 'runModulesJoomlaTests'],
   ['module-manifests.test.js', 'runModuleManifestsTests'],
+  ['native-module-metadata.test.js', 'runNativeModuleMetadataTests'],
+  ['native-module-loader.test.js', 'runNativeModuleLoaderTests'],
   ['joomla-manifest.test.js', 'runJoomlaManifestTests'],
   ['joomla-discovery.test.js', 'runJoomlaDiscoveryTests'],
   ['joomla-host.test.js', 'runJoomlaHostTests'],
@@ -182,10 +184,13 @@ export const TEST_SUITES = Object.freeze([
   ['update-hybrid-pages-cli.test.js', 'runUpdateHybridPagesCliTests'],
   ['padrao-modulos-nativos.test.js', 'runPadraoModulosNativosTests'],
   // Fase 2 (padronização, trilha 1): auditoria tipo a tipo + verificador. As
-  // duas suítes de verificador precisam da closure offline de parsers reais
+  // suítes de verificador precisam da closure offline de parsers reais
   // (tmp/step2/camap-source), a mesma do empacotador — sem ela o runner pula.
+  // As auditorias dos módulos migrados também usam css-tree da closure offline.
   ['padrao-modulos-spfx.test.js', 'runPadraoModulosSpfxTests', false, true],
   ['padrao-modulos-camap.test.js', 'runPadraoModulosCamapTests', false, true],
+  ['mod-diagram.test.js', 'runModDiagramTests', false, true],
+  ['spfx-migrados.test.js', 'runSpfxMigradosTests', false, true],
   ['padrao-modulos-verificador.test.js', 'runPadraoModulosVerificadorTests', false, true],
   ['menu-module-paridade.test.js', 'runMenuModuleParidadeTests'],
   ['module-keys.test.js', 'runModuleKeysTests']

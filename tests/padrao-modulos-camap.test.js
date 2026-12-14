@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { lstat } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { checkModuleFolder } from '../scripts/padrao-modulos-check.mjs';
+import { checkModuleStandard } from '../scripts/padrao-modulos-check.mjs';
 import { parseJoomlaManifest } from '../src/libraries/minijoomla/application/joomla-manifest.js';
 import { renderModuleForm } from '../src/administrator/components/com_modules/tmpl/module/edit.js';
 import { createModuleRegistry } from '../src/libraries/minijoomla/modules/registry.js';
@@ -34,17 +33,31 @@ import { createModuleRegistry } from '../src/libraries/minijoomla/modules/regist
  * espaço interno do próprio bloco (docs/PADRAO-MODULOS.md, seção 3).
  */
 
-const CAMAP_PACKAGES = '../../CAMAP-V3/minijoomla-template/xml-packages';
-/* Mesma closure que tests/run-tests.js exige para esta suíte
- * (requiresParserClosure): presente no checkout de desenvolvimento,
- * ausente na cópia standalone do runner. */
-const PARSER_CLOSURE = '../tmp/step2/camap-source';
+/*
+ * F2-b: os 9 pacotes CAMAP V3 foram MOVIDOS para src/modules (chaves
+ * canônicas mod_*, docs/PLANO-PADRONIZACAO-NOMES.md §3.2). A auditoria
+ * agora olha a FONTE NOVA (src), sem depender do checkout CAMAP-V3 (as
+ * fontes originais seguem intocadas lá até a F3; o alias camap-v3-* →
+ * canônica é garantido por module-keys.test.js). Estrutura por pacote:
+ * src/modules/mod_<n>/mod_<n>.js + .xml (formato nativo) e
+ * src/media/mod_<n>/css/<css> (classes .camap-v3-* MANTIDAS — decisão 5).
+ */
 
-const PACKAGE_DIRECTORIES = [
-  'mod_camap_v3_category_cards', 'mod_camap_v3_feature_band', 'mod_camap_v3_footer',
-  'mod_camap_v3_hero', 'mod_camap_v3_links_band', 'mod_camap_v3_mission',
-  'mod_camap_v3_news_band', 'mod_camap_v3_page_header', 'mod_camap_v3_page_toc'
+const MIGRATED_DIRECTORIES = [
+  /* [pasta canônica, pacote CAMAP original (indexa os maps de dados abaixo), css, export] */
+  ['mod_category_cards', 'mod_camap_v3_category_cards', 'category-cards.css', 'categoryCardsModule'],
+  ['mod_feature_band', 'mod_camap_v3_feature_band', 'feature-band.css', 'featureBandModule'],
+  ['mod_footer_menu', 'mod_camap_v3_footer', 'footer.css', 'footerModule'],
+  ['mod_banner_hero', 'mod_camap_v3_hero', 'hero.css', 'heroModule'],
+  ['mod_links_band', 'mod_camap_v3_links_band', 'links-band.css', 'linksBandModule'],
+  ['mod_quote_band', 'mod_camap_v3_mission', 'mission.css', 'missionModule'],
+  ['mod_news_band', 'mod_camap_v3_news_band', 'news-band.css', 'newsBandModule'],
+  ['mod_page_header', 'mod_camap_v3_page_header', 'page-header.css', 'pageHeaderModule'],
+  ['mod_page_toc', 'mod_camap_v3_page_toc', 'page-toc.css', 'pageTocModule']
 ];
+/* Chaves antigas → CONTEXTS/INSTANCE_SETTINGS/ROOT_MARKER pelos nomes de
+ * pacote CAMAP originais (os mesmos dados mínimos da auditoria anterior,
+ * agora endereçados pela pasta canônica). */
 
 /* (b) Célula de Linha de colunas: mesma marcação do tmpl do layout-row
  * (src/modules/mod_layout_row/tmpl/default.js) — o conteúdo da célula é o
@@ -75,22 +88,6 @@ function moduleFormOf(typeKey, params) {
 function paramsTabOf(html) {
   const panel = html.slice(html.indexOf('id="admin-tab-module-params-panel"'));
   return panel.slice(0, panel.indexOf('id="admin-tab-module-assignment-panel"'));
-}
-
-async function camapSiblingPresent() {
-  const sibling = new URL(CAMAP_PACKAGES, import.meta.url);
-  try { await lstat(sibling); } catch (error) { if (error.code === 'ENOENT') return false; throw error; }
-  const stats = await lstat(sibling);
-  if (!stats.isDirectory()) throw new Error('CAMAP-V3 xml-packages existe mas não é uma pasta.');
-  return true;
-}
-
-/* Marca do modo standalone: a closure de parsers que o verificador
- * precisa (scripts/padrao-modulos-check.mjs) também falta na cópia que o
- * runner testa sozinha. Presente ⇒ checkout completo: CAMAP é requisito. */
-function parserClosurePresent() {
-  const closure = fileURLToPath(new URL(PARSER_CLOSURE, import.meta.url));
-  return existsSync(closure) && statSync(closure).isDirectory();
 }
 
 /* (b) Dados mínimos por pacote para o render produzir o HTML próprio dele
@@ -134,76 +131,99 @@ const ROOT_MARKER = {
 };
 
 export async function runPadraoModulosCamapTests({ report = console.log } = {}) {
-  assert.equal(PACKAGE_DIRECTORIES.length, 9, 'os 9 pacotes CAMAP entram na auditoria');
-  if (!(await camapSiblingPresent())) {
-    if (parserClosurePresent()) {
-      throw new Error([
-        'padrao modulos camap: ../CAMAP-V3/minijoomla-template/xml-packages ausente — auditoria CAMAP não executada.',
-        'Este checkout tem a closure de parsers (tmp/step2/camap-source), então é ambiente completo e os 9 pacotes CAMAP são requisito da padronização: traga o irmão CAMAP-V3 antes de aprovar.'
-      ].join(' '));
-    }
-    report('INCOMPLETO - auditoria CAMAP não executada (checkout sem CAMAP-V3)');
-    return;
+  assert.equal(MIGRATED_DIRECTORIES.length, 9, 'os 9 módulos CAMAP migrados entram na auditoria');
+  const modulesRoot = fileURLToPath(new URL('../src/modules', import.meta.url));
+  const mediaRoot = fileURLToPath(new URL('../src/media', import.meta.url));
+  for (const [folder] of MIGRATED_DIRECTORIES) {
+    assert.ok(existsSync(join(modulesRoot, folder, `${folder}.js`)), `${folder}: entrypoint migrado existe`);
+    assert.ok(existsSync(join(modulesRoot, folder, `${folder}.xml`)), `${folder}: manifesto nativo existe`);
   }
-  const packagesRoot = fileURLToPath(new URL(`${CAMAP_PACKAGES}/`, import.meta.url));
 
-  /* Verificador: seções 3 e 5 do padrão em cada pacote completo. */
+  /* Verificador — seções 3 e 5 do padrão (CSS): o manifesto nativo da F2
+   * carrega os 20 parâmetros advanced do NÚCLEO (compartilhados), que a
+   * regra module-prefix sinalizaria por design — a auditoria CAMAP usa o
+   * MESMO padrão da auditoria nativa (padrao-modulos-nativos): manifesto
+   * SONDA com só o elemento (sem parâmetros próprios) + o CSS REAL do
+   * módulo, para as regras de botão/margem/etc do verificador; os
+   * parâmetros PRÓPRIOS (fieldset basic) são provados no laço (a) abaixo
+   * (formulário sem prefixo "module", só tipos válidos). */
+  const CAMAP_AUDIT_PROBE = (folder) => `<?xml version="1.0" encoding="utf-8"?>
+<extension type="module" client="site" method="upgrade">
+  <name>Sonda CAMAP</name><version>1.0.0</version>
+  <files><filename module="${folder}">${folder}.js</filename></files>
+</extension>`;
   const violations = [];
   let audited = 0;
-  for (const packageName of PACKAGE_DIRECTORIES) {
-    const packageRoot = join(packagesRoot, packageName);
-    const result = await checkModuleFolder(packageRoot);
+  for (const [folder, , cssName] of MIGRATED_DIRECTORIES) {
+    const cssText = readFileSync(join(mediaRoot, folder, 'css', cssName), 'utf8');
+    const result = await checkModuleStandard({ manifestXml: CAMAP_AUDIT_PROBE(folder), cssFiles: [{ name: cssName, text: cssText }] });
     audited += 1;
-    for (const violation of result.violations) violations.push(`${result.name} ${violation.rule}: ${violation.message}`);
+    for (const violation of result.violations) violations.push(`${folder} ${violation.rule}: ${violation.message}`);
   }
-  assert.equal(audited, 9, 'cada pacote foi auditado');
-  assert.deepEqual(violations, [], 'os 9 pacotes CAMAP cumprem o padrão (margens "Espaço interno" permitidas pela seção 3)');
+  assert.equal(audited, 9, 'cada módulo migrado foi auditado');
+  assert.deepEqual(violations, [], 'os 9 CSS CAMAP migrados cumprem as seções 3 e 5 do padrão (margens "Espaço interno" permitidas)');
 
-  /* (a)+(b)+(c) tipo a tipo. */
-  for (const packageName of PACKAGE_DIRECTORIES) {
-    const manifestXml = readFileSync(join(packagesRoot, packageName, 'modules', packageName, `${packageName}.xml`), 'utf8');
-    const manifest = parseJoomlaManifest(manifestXml, { baseUrl: '/padrao/', manifestPath: `modules/${packageName}/${packageName}.xml` });
-    assert.equal(manifest.element, packageName, `${packageName}: o XML é do próprio pacote`);
+  /* (a)+(b)+(c) tipo a tipo — pasta canônica nova; os dados mínimos
+   * (CONTEXTS/INSTANCE_SETTINGS/ROOT_MARKER) seguem indexados pelo nome do
+   * pacote CAMAP original, mantidos os valores da auditoria original. */
+  for (const [folder, packageName, , exportName] of MIGRATED_DIRECTORIES) {
+    const manifestXml = readFileSync(join(modulesRoot, folder, `${folder}.xml`), 'utf8');
+    const manifest = parseJoomlaManifest(manifestXml, { baseUrl: '/padrao/', manifestPath: `modules/${folder}/${folder}.xml` });
+    assert.equal(manifest.element, folder, `${folder}: o XML nativo é do próprio módulo migrado`);
+    /* Os PARÂMETROS PRÓPRIOS são os do fieldset basic (os 20 advanced são
+     * do núcleo, compartilhados com os 17 originais — provados pelo
+     * catálogo/metadata, não aqui). */
+    const basicStart = manifestXml.indexOf('<fieldset name="basic"');
+    const basicEnd = manifestXml.indexOf('</fieldset>', basicStart);
+    const basicNames = new Set([...manifestXml.slice(basicStart, basicEnd).matchAll(/<field name="([^"]+)"/g)].map((match) => match[1]));
+    const ownParams = manifest.params.filter((param) => basicNames.has(param.name));
+    assert.ok(ownParams.length > 0, `${folder}: o fieldset basic declara os parâmetros próprios da família`);
 
-    /* (a) Formulário: a aba Parâmetros gerada pelo XML sem campo `module*`. */
-    const paramsTab = paramsTabOf(moduleFormOf(packageName, manifest.params));
-    assert.ok(paramsTab.length > 0, `${packageName}: a aba Parâmetros é desenhada a partir do XML`);
-    assert.doesNotMatch(paramsTab, /name="param:module/, `${packageName}: nenhum campo com prefixo "module" na aba Parâmetros`);
-    assert.ok(manifest.params.length > 0 && manifest.params.every((param) => !/^module/.test(param.name)), `${packageName}: o XML declara só parâmetros próprios (sem prefixo "module")`);
+    /* (a) Formulário: a aba Parâmetros gerada pelos parâmetros PRÓPRIOS,
+     * sem campo `module*` (os advanced do núcleo moram na aba Avançado —
+     * a estrutura de 2 fieldsets é provada pelo contrato do catálogo). */
+    const paramsTab = paramsTabOf(moduleFormOf(folder, ownParams));
+    assert.ok(paramsTab.length > 0, `${folder}: a aba Parâmetros é desenhada a partir dos parâmetros próprios`);
+    assert.doesNotMatch(paramsTab, /name="param:module/, `${folder}: nenhum campo com prefixo "module" na aba Parâmetros`);
+    assert.ok(ownParams.every((param) => !/^module/.test(param.name)), `${folder}: o XML declara só parâmetros próprios (sem prefixo "module")`);
 
     /* (b) Render pelo registry com os settings padrão do module.js: sem
      * invólucro, com invólucro do Avançado e dentro da célula. */
-    const imported = await import(pathToFileURL(join(packagesRoot, packageName, 'modules', packageName, 'module.js')).href);
-    const moduleObject = imported.default;
-    assert.ok(moduleObject && typeof moduleObject.render === 'function', `${packageName}: module.js exporta o contrato de módulo`);
-    const registry = createModuleRegistry().register(packageName, moduleObject);
+    const imported = await import(pathToFileURL(join(modulesRoot, folder, `${folder}.js`)).href);
+    const moduleObject = imported.default ?? imported[exportName];
+    assert.ok(moduleObject && typeof moduleObject.render === 'function', `${folder}: mod_${folder}.js exporta o contrato de módulo (default e <x>Module coerentes)`);
+    /* Revisão Luna (divergência): o name do módulo migrado é a CANÔNICA da
+     * tabela aprovada (`mod_*`); classes .camap-v3-* e markup seguem os da
+     * família (ROOT_MARKER abaixo prova o desenho original). */
+    assert.equal(moduleObject.name, folder, `${folder}: module.name é a chave canônica (tabela aprovada)`);
+    const registry = createModuleRegistry().register(folder, moduleObject);
     const context = CONTEXTS[packageName];
-    const defaultEntry = { name: packageName, title: packageName, position: 'main-bottom', order: 1, settings: { ...moduleObject.settings }, showTitle: false };
+    const defaultEntry = { name: folder, title: folder, position: 'main-bottom', order: 1, settings: { ...moduleObject.settings }, showTitle: false };
     const defaultHtml = registry.renderPosition('main-bottom', [defaultEntry], context);
     if (INSTANCE_SETTINGS[packageName]) {
       /* mission (quote vazia) e page_toc (category vazia): estado vazio por
        * DESIGN no settings padrão. A prova do desenho usa o parâmetro da
        * instância preenchido, como numa instância real do site. */
-      assert.ok(!defaultHtml.includes(ROOT_MARKER[packageName]), `${packageName}: com settings padrão o estado é vazio por design (documentado)`);
+      assert.ok(!defaultHtml.includes(ROOT_MARKER[packageName]), `${folder}: com settings padrão o estado é vazio por design (documentado)`);
     } else {
-      assert.ok(defaultHtml.includes(ROOT_MARKER[packageName]), `${packageName}: com settings padrão o render desenha o HTML próprio (sem invólucro)`);
+      assert.ok(defaultHtml.includes(ROOT_MARKER[packageName]), `${folder}: com settings padrão o render desenha o HTML próprio (sem invólucro)`);
     }
-    assert.ok(!defaultHtml.includes('mj-module-box'), `${packageName}: sem opções do Avançado não há invólucro`);
+    assert.ok(!defaultHtml.includes('mj-module-box'), `${folder}: sem opções do Avançado não há invólucro`);
     const settings = { ...moduleObject.settings, ...INSTANCE_SETTINGS[packageName] };
     const entry = { ...defaultEntry, settings };
     const boxedHtml = registry.renderPosition('main-bottom', [{ ...entry, moduleBoxStyle: BOX_STYLE }], context);
-    assert.ok(boxedHtml.startsWith(`<div class="mj-module-box" style="${BOX_STYLE}">`), `${packageName}: com margem e Botões o HTML sai dentro de div.mj-module-box com as declarações`);
-    assert.ok(boxedHtml.includes(ROOT_MARKER[packageName]), `${packageName}: o HTML do pacote está dentro do invólucro (seletores não dependem de filho direto da posição)`);
+    assert.ok(boxedHtml.startsWith(`<div class="mj-module-box" style="${BOX_STYLE}">`), `${folder}: com margem e Botões o HTML sai dentro de div.mj-module-box com as declarações`);
+    assert.ok(boxedHtml.includes(ROOT_MARKER[packageName]), `${folder}: o HTML do módulo está dentro do invólucro (seletores não dependem de filho direto da posição)`);
     const cellHtml = cell(registry.renderPosition('col-a', [{ ...entry, position: 'col-a', moduleBoxStyle: BOX_STYLE }], context));
-    assert.ok(cellHtml.startsWith('<div class="mj-layout-row__cell" data-mj-cell="col-a">') && cellHtml.includes(ROOT_MARKER[packageName]), `${packageName}: o HTML do pacote aparece dentro da célula da Linha de colunas`);
-    assert.ok(cellHtml.includes('mj-module-box'), `${packageName}: o invólucro acompanha o módulo dentro da célula`);
+    assert.ok(cellHtml.startsWith('<div class="mj-layout-row__cell" data-mj-cell="col-a">') && cellHtml.includes(ROOT_MARKER[packageName]), `${folder}: o HTML do módulo aparece dentro da célula da Linha de colunas`);
+    assert.ok(cellHtml.includes('mj-module-box'), `${folder}: o invólucro acompanha o módulo dentro da célula`);
 
     /* (c) settings com chaves moduleButton* não vaza para o HTML. */
     const leakHtml = registry.renderPosition('main-bottom', [{ ...entry, settings: { ...settings, ...MODULE_BUTTON_KEYS } }], context);
-    for (const marker of LEAK_MARKERS) assert.ok(!leakHtml.includes(marker), `${packageName}: o settings com chaves "moduleButton*" (${marker}) não vaza para o HTML`);
+    for (const marker of LEAK_MARKERS) assert.ok(!leakHtml.includes(marker), `${folder}: o settings com chaves "moduleButton*" (${marker}) não vaza para o HTML`);
   }
 
-  report('ok - padrao modulos camap: 9 pacotes auditados (verificador; aba Parâmetros sem prefixo "module"; render padrão dentro de div.mj-module-box e da célula; settings "moduleButton*" não vaza); nenhuma violação');
+  report('ok - padrao modulos camap F2-b: 9 módulos migrados auditados em src/modules (verificador com CSS de src/media; aba Parâmetros sem prefixo "module"; render padrão dentro de div.mj-module-box e da célula; settings "moduleButton*" não vaza); nenhuma violação');
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1] ?? '').href === import.meta.url) {

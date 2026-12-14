@@ -64,6 +64,11 @@ export async function runDynamicModulesTests() {
   const importModule = async (url) => { importCalls += 1; if (url === '../extensions/good-module.js') return { default: { render: () => '<p>ok</p>', settings: {} } }; throw new Error('404'); };
   const loader = createExtensionLoader({ importModule });
   const nativeRegistry = createModuleRegistry().register('articles-latest', { settings: {}, render: () => '' });
+  const featuredRegistry = createModuleRegistry();
+  const featuredLoader = createExtensionLoader({ importModule: async () => ({ default: { settings: {}, render: () => 'legacy' } }) });
+  const featuredRecords = [{ key: 'mod_articles_featured', type: 'Module', enabled: false }, { key: 'articles-featured', type: 'Module', enabled: true, entryPointUrl: '/legacy.js' }];
+  assert.equal(await featuredLoader.ensureModuleRegistered(featuredRegistry, 'articles-featured', featuredRecords), true, 'o estado do nativo não desabilita a extensão legada');
+  assert.equal(featuredRegistry.render('articles-featured', {}), 'legacy');
   assert.equal(await loader.ensureModuleRegistered(nativeRegistry, 'articles-latest', []), true);
   assert.equal(importCalls, 0);
 

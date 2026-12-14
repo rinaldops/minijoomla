@@ -616,10 +616,10 @@ async function missionScreenTransportTests() {
   const { createJoomlaDiscoveryService, sha256 } = await import('../src/libraries/minijoomla/application/joomla-discovery.js');
   const { createJoomlaExtensionInstaller } = await import('../src/libraries/minijoomla/application/joomla-extension-installer.js');
 
-  const KEY = 'camap-v3-mission';
-  const xmlPath = 'modules/mod_camap_v3_mission/mod_camap_v3_mission.xml';
-  const entryPath = 'modules/mod_camap_v3_mission/module.js';
-  const cssPath = 'media/mod_camap_v3_mission/css/mission.css';
+  const KEY = 'third-party-mission';
+  const xmlPath = 'modules/mod_third_party_mission/mod_third_party_mission.xml';
+  const entryPath = 'modules/mod_third_party_mission/module.js';
+  const cssPath = 'media/mod_third_party_mission/css/mission.css';
 
   async function missionPackage(id, xml) {
     const files = new Map([
@@ -627,13 +627,13 @@ async function missionScreenTransportTests() {
       [entryPath, new TextEncoder().encode('export default { render: () => "" };\n')],
       [cssPath, new TextEncoder().encode('.mission{color:#006298}\n')]
     ]);
-    const inventory = { format: 'minijoomla-joomla-package-v1', moduleKeys: { mod_camap_v3_mission: KEY }, moduleStyles: { [KEY]: [cssPath] },
+    const inventory = { format: 'minijoomla-joomla-package-v1', moduleKeys: { mod_third_party_mission: KEY }, moduleStyles: { [KEY]: [cssPath] },
       files: await Promise.all([...files].map(async ([path, bytes]) => ({ path, bytes: bytes.byteLength, sha256: await sha256(bytes) }))) };
     const inventoryBytes = new TextEncoder().encode(JSON.stringify(inventory));
     files.set('MANIFEST-SHA256.json', inventoryBytes);
     const root = { id, baseUrl: `/sites/camap/SiteAssets/packages/${id}`, inventoryHash: await sha256(inventoryBytes), immutable: true, discover: true,
       files: {
-        async listFolders({ folderPath }) { return { data: { value: folderPath === 'modules' ? [{ Name: 'mod_camap_v3_mission' }, { Name: 'mod_custom' }] : [] } }; },
+        async listFolders({ folderPath }) { return { data: { value: folderPath === 'modules' ? [{ Name: 'mod_third_party_mission' }, { Name: 'mod_custom' }] : [] } }; },
         async downloadFile({ folderPath, fileName }) {
           const path = [folderPath, fileName].filter(Boolean).join('/');
           if (!files.has(path)) throw new Error(`missing file: ${path}`);

@@ -1,0 +1,59 @@
+/* mod_mj_enhanced_button — todos os seletores nascem da raiz .mod-mj-enhanced-button */
+.mod-mj-enhanced-button {
+  font-family: var(--mj-font, inherit);
+  display: flex;
+}
+
+/* Botão (link com aparência de botão): prioridade sobre o template (regra 2
+ * do lote 4) — raiz + classe (≥ 2 classes) e propriedades explícitas. As
+ * variáveis padrão `--mj-button-…` (grupo "Botões" da aba Avançado, no
+ * invólucro do módulo) valem como PADRÃO; os campos de CSS livre do módulo
+ * ("Estilos do botão" etc.), quando preenchidos, continuam vencendo via
+ * style inline e <style> escopado, como hoje. */
+.mod-mj-enhanced-button .mod-mj-enhanced-button__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--mj-button-font-size, 16px);
+  font-weight: var(--mj-button-font-weight, 600);
+  text-transform: var(--mj-button-text-transform, none);
+  text-decoration: none;
+  padding: 8px 16px;
+  min-height: auto;
+  border: none;
+  /* Padronização (fase 2): com o formato padrão (4px) o inline sai e o raio
+   * vem daqui — reserva 4px, o valor de antes; o grupo "Botões" da aba
+   * Avançado (--mj-button-radius) decide quando preenchido. */
+  border-radius: var(--mj-button-radius, 4px);
+  background-color: var(--mj-button-bg, var(--mj-accent, #0b6e4f));
+  color: var(--mj-button-color, var(--mj-surface, #ffffff));
+  cursor: pointer;
+}
+
+/* Ícone acima/abaixo do texto: coluna (como os botões nativos do SharePoint). */
+.mod-mj-enhanced-button--icon-top .mod-mj-enhanced-button__link,
+.mod-mj-enhanced-button--icon-bottom .mod-mj-enhanced-button__link {
+  flex-direction: column;
+}
+
+/* O ícone é decorativo: o texto do botão é o nome acessível. */
+.mod-mj-enhanced-button__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mod-mj-enhanced-button__icon svg {
+  display: block;
+}
+
+.mod-mj-enhanced-button .mod-mj-enhanced-button__link:hover {
+  background-color: var(--mj-button-hover-bg, var(--mj-accent-dark, #084f39));
+  color: var(--mj-button-hover-color, var(--mj-surface, #ffffff));
+}
+
+.mod-mj-enhanced-button .mod-mj-enhanced-button__link:focus-visible {
+  outline: 2px solid var(--mj-accent, #0b6e4f);
+  outline-offset: 2px;
+}

@@ -78,7 +78,10 @@ export function createExtensionLoader({ importModule = DEFAULT_IMPORT, onError =
     const pendingRevision = pluginRevision;
     // F1a: um registro de extensão gravado com a chave antiga (`articles-latest`)
     // continua desligando o nativo canônico (`mod_articles_latest`) quando enabled:false.
-    const record = (Array.isArray(extensions) ? extensions : []).find((extension) => extension.type === 'Module' && (extension.key === extensionKey || canonicalModuleKey(extension.key) === canonicalModuleKey(extensionKey)));
+    const records = Array.isArray(extensions) ? extensions : [];
+    const legacyFeaturedOwned = records.some((extension) => extension.type === 'Module' && extension.key === 'articles-featured');
+    const record = records.find((extension) => extension.type === 'Module' && (extension.key === extensionKey ||
+      (!(legacyFeaturedOwned && (extension.key === 'articles-featured' || extensionKey === 'articles-featured')) && canonicalModuleKey(extension.key) === canonicalModuleKey(extensionKey))));
     if (record?.enabled === false) return false;
     // Only static/native registrations are outside this loader's ownership.
     if (moduleRegistry.has(extensionKey) && !state.managed.has(extensionKey)) return true;

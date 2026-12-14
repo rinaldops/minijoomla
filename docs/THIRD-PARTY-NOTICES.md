@@ -190,6 +190,58 @@ in `src/libraries/vendor/parse-xml/`. See the
 [upstream source](https://github.com/rgrove/parse-xml).
 This inclusion is not a public-distribution or security certification.
 
+## Mermaid diagram library (mod_diagram vendor)
+
+The native module `mod_diagram` (F2-c1 of the naming standardization; legacy
+key `mod_mj_mermaid`) bundles the Mermaid diagram library as a single
+self-hosted UMD-style ES bundle:
+[src/media/mod_diagram/js/mermaid.min.js](../src/media/mod_diagram/js/mermaid.min.js)
+— **5,537,838 bytes**, SHA-256
+`336df803d87a38b70a01e736e666c8f7601d2ce42f5e47c8fafe5d721074b9a3`.
+The browser only downloads it when a page actually renders a `mod_diagram`
+instance (module `bind` injects the `<script>` once per page); the module
+entry-point itself is ~16 KB and the stylesheet is separate.
+
+- License declared by the retained notice: **MIT**, "The MIT License (MIT)",
+  Copyright (c) 2014 - 2022 Knut Sveidqvist. Full text retained byte-for-byte
+  beside the vendor (the file name `notices.txt` is one of the basenames the
+  packaging gate authorizes): [src/media/mod_diagram/js/notices.txt](../src/media/mod_diagram/js/notices.txt),
+  also copied to [docs/licenses/mermaid-MIT.txt](licenses/mermaid-MIT.txt);
+  all three local copies (including the original family file
+  `extensions/exemplos-spfx/docs/mod_mj_mermaid/LICENSE-mermaid.txt`) share
+  SHA-256 `e44b44d50e98cbf0c7e047e58d701fe5f26f181d5403fdcccba371ee31400e10`
+  (1,110 bytes each).
+- Version evidence (read from the bundle itself, not from external metadata):
+  the internal `getVersion` source declares **12.3.0**
+  (`{version:"12.3.0"},…i(()=>Hui.version,"getVersion")`). An embedded v11
+  migration notice additionally references the upstream v11.0.0 release notes.
+  These are local facts of the retained artifact; registry integrity,
+  authenticated acquisition and upstream correspondence remain **pending**.
+- Embedded third-parties declared by the bundle's own "Bundled license
+  information" block: **DOMPurify 3.4.17** (Cure53 and other contributors;
+  Apache-2.0 AND MPL-2.0, per its banner) together with
+  **regenerator-runtime** helpers (Facebook, Inc.; MIT);
+  **lodash-es** (Lodash custom build, OpenJS Foundation and other
+  contributors; MIT, based on Underscore.js 1.8.3); **cytoscape**
+  (which retains banners for the Promises/A+ 1.1.1 thenable — Ralf S.
+  Engelschall, MIT; a jQuery-events-based event object, MIT; the Bezier curve
+  function generator — Gaetan Renaudeau, MIT; and the Runge-Kutta spring
+  physics adaptation from Framer.js — Koen Bok, MIT).
+  These are local banner declarations, not an embedded-license compatibility
+  determination or a complete dependency inventory; other transitive
+  components of the Mermaid build (e.g. layout engines such as dagre, when
+  their layout is used) were not separately license-mapped here and remain
+  pending review.
+
+As with SPMIDDLE and TinyMCE, license co-existence with the project's
+GPL-2.0-or-later was recorded as a plan-level assessment, not legal clearance:
+this notice preserves the third-party copyrights, records verifiable local
+facts and does not grant distribution, trademark or public-release approval.
+Redistribution and public-release decisions remain governed by the
+[provenance gates](PROVENIENCIA.md). See the Mermaid provenance section in
+[PROVENIENCIA.md](PROVENIENCIA.md#mermaid-mod_diagram) for the reproduction
+recipe and limits.
+
 ## Fluent UI System Icons (0.19.0)
 
 The internal icon library (`src/libraries/minijoomla/icons/`) embeds curated

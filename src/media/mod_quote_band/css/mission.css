@@ -1,0 +1,101 @@
+/*
+ * Extensao `camap-v3-mission` - CAMAP V3.
+ *
+ * CSS PROPRIO da extensao (diretriz de arquitetura modular, 22/11/2026).
+ * Antes estas regras viviam em `css/template.css` com o prefixo do shell
+ * `.camap-v3-template `.
+ *
+ * MISSAO-01 (28/11/2026): a faixa vira o desenho enxuto do modelo -
+ * rotulo + texto em destaque, SEM as aspas grandes. O "SEM o fundo
+ * verde-claro" da MISSAO-01 foi REVERTIDO pela MISSAO-03. Nenhum
+ * texto muda.
+ *
+ * MISSAO-02 (29/11/2026): o texto vem do editor TinyMCE do painel
+ * (parametro `quote`, tipo `editor`) e as 4 margens sao configuraveis
+ * uma a uma. As margens saem como `padding` INLINE na raiz, gerado pelo
+ * `module.js`, sempre vencendo estas regras - o `padding` abaixo e so
+ * o fallback de instancia sem valores. O estilo inline do editor
+ * (tamanho, fonte, cor, alinhamento) vem no proprio elemento e tambem
+ * vence as regras daqui, que so provem um baseline tipografico.
+ *
+ * MISSAO-03 (04/12/2026, decisao do usuario): o fundo verde-claro VOLTA,
+ * no mesmo ice da faixa de Links (`var(--camap-ice,#eef8f6)` de
+ * `links-band.css`), e o rotulo e os links do texto passam ao
+ * `--camap-green-dark` pelo contraste: o `#00866b` da ordem cai para
+ * 4,196:1 sobre o ice, abaixo do AA de 4,5:1; o `#006f5a` da 5,668:1
+ * (mesma decisao ja registrada em `links-band.css`).
+ *
+ * NENHUM seletor do shell: todo seletor parte de `.camap-v3-mission`,
+ * entao a extensao funciona em qualquer posicao atribuida pelo painel.
+ */
+
+.camap-v3-mission{
+  box-sizing:border-box;
+  background:var(--camap-ice,#eef8f6);
+  padding:72px 72px 0;
+  text-align:left
+}
+.camap-v3-mission__eyebrow{
+  display:block;
+  margin:0;
+  color:var(--camap-green-dark,#006f5a);
+  font:700 12px/1 Manrope,Arial,sans-serif;
+  letter-spacing:.16em;
+  text-transform:uppercase
+}
+.camap-v3-mission__eyebrow--center{
+  text-align:center
+}
+.camap-v3-mission__eyebrow--right{
+  text-align:right
+}
+.camap-v3-mission__quote{
+  display:block;
+  margin:0;
+  padding:0;
+  border:0;
+  quotes:none;
+  color:var(--camap-navy,#003b52);
+  font:500 28px/1.4 Manrope,Arial,sans-serif;
+  letter-spacing:-.02em
+}
+.camap-v3-mission__eyebrow+.camap-v3-mission__quote{
+  margin-top:16px
+}
+.camap-v3-mission__quote::before,
+.camap-v3-mission__quote::after{
+  content:none
+}
+.camap-v3-mission__quote :where(p,h1,h2,h3,h4,h5,h6,ul,ol,blockquote,figure,table,pre){
+  margin:0 0 .5em
+}
+.camap-v3-mission__quote>:last-child{
+  margin-bottom:0
+}
+.camap-v3-mission__quote :where(h1,h2,h3,h4,h5,h6){
+  font-family:inherit;
+  color:inherit;
+  line-height:1.2
+}
+/* O shell aplica a fonte do corpo a p, li, dd e span, e a dos titulos
+ * (com letter-spacing proprio) a h1-h4, com especificidade (0,1,1): sem
+ * estas regras, o texto sem formatacao saia em DM Sans, e nao na fonte da
+ * Missao (previa MISSAO-02). Especificidade (0,2,1), so com classes da
+ * extensao; o estilo inline do editor continua vencendo. */
+.camap-v3-mission .camap-v3-mission__quote :is(p,li,dd,span){
+  font-family:inherit
+}
+.camap-v3-mission .camap-v3-mission__quote :is(h1,h2,h3,h4,h5,h6){
+  font-family:inherit;
+  letter-spacing:inherit
+}
+.camap-v3-mission__quote :where(ul,ol){
+  padding-left:1.5em
+}
+.camap-v3-mission__quote img{
+  max-width:100%;
+  height:auto
+}
+.camap-v3-mission__quote a{
+  color:var(--camap-green-dark,#006f5a)
+}

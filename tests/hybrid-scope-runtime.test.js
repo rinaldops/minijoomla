@@ -70,6 +70,8 @@ export async function runHybridScopeRuntimeTests() {
   // serviço de estilos as chaves de EXTENSÃO efetivamente renderizadas
   // (entry.name), não as chaves de posição — uma extensão externa na posição
   // footer com moduleStyles próprio recebe o link CSS no documento.
+  // (F2-b: a chave precisa ser uma extensão externa GENUÍNA — `camap-v3-*`
+  // agora canoniza no nativo migrado e não passa mais pelo extension loader.)
   {
     const doc = documentDouble();
     globalThis.location = { hash: '#/article/untouched' };
@@ -78,13 +80,13 @@ export async function runHybridScopeRuntimeTests() {
       homeUrl: '/sites/local/SitePages/NossoTime.aspx', activeRoute: '/article/nosso-time',
       webUrl: '/sites/local', adapter: ADAPTER(ROUTE_MENUS),
       getModuleInstances: async () => [
-        { extensionKey: 'camap-v3-footer', title: 'Rodapé externo', position: 'footer', ordering: 1, settingsJson: '{}', enabled: true }
+        { extensionKey: 'third-party-footer', title: 'Rodapé externo', position: 'footer', ordering: 1, settingsJson: '{}', enabled: true }
       ],
       getExtensions: async () => [
-        { key: 'camap-v3-footer', type: 'Module', enabled: true, entryPointUrl: '/extensions/camap-v3-footer/module.js' }
+        { key: 'third-party-footer', type: 'Module', enabled: true, entryPointUrl: '/extensions/third-party-footer/module.js' }
       ],
       importModule: async () => ({ render: () => '<div>Rendered footer</div>', settings: {} }),
-      moduleStyles: { 'camap-v3-footer': ['/assets/footer.css'] },
+      moduleStyles: { 'third-party-footer': ['/assets/footer.css'] },
       config: { siteName: 'Time fixture' }
     });
     await app.start();

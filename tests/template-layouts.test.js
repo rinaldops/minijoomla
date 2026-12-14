@@ -280,6 +280,35 @@ export function runTemplateLayoutsTests() {
   assert.equal(index.targets['module:mod_articles_latest'].compacto.render, compactoLayout);
   assert.equal(index.targets['module:mod_menu'].default.render, menuLayout);
   assert.ok(Object.isFrozen(index.targets) && Object.isFrozen(index.targets['com_content.category']));
+  // Alvos antigos e canônicos de um mesmo módulo podem coexistir durante a
+  // migração; não devem apagar os layouts declarados no outro alvo.
+  for (const reverse of [false, true]) {
+    const oldFn = draw('antigo');
+    const newFn = draw('novo');
+    const definitions = [
+      ['module:articles-latest', { antigo: oldFn, comum: oldFn }],
+      ['module:mod_articles_latest', { novo: newFn, comum: newFn }]
+    ];
+    const mixed = buildTemplateLayoutIndex({
+      template: { layouts: Object.fromEntries(reverse ? definitions.reverse() : definitions) },
+      catalog: [
+        { target: 'module:articles-latest', name: 'antigo', label: 'Antigo' },
+        { target: 'module:mod_articles_latest', name: 'novo', label: 'Novo' },
+        { target: 'module:mod_articles_latest', name: 'comum', label: 'Comum' }
+      ], registeredModuleKeys: REGISTERED, onIssue: null
+    });
+    assert.equal(mixed.targets['module:mod_articles_latest'].antigo.render, oldFn);
+    assert.equal(mixed.targets['module:mod_articles_latest'].novo.render, newFn);
+    assert.equal(mixed.targets['module:mod_articles_latest'].comum.render, reverse ? newFn : oldFn, 'primeira função ganha em colisão');
+    assert.deepEqual(codes(mixed.issues), ['layout-name-duplicate'], 'colisão é comunicada');
+  }
+  const manyNames = (start, end) => Object.fromEntries(Array.from({ length: end - start }, (_, i) => [`n-${i + start}`, draw('x')]));
+  const limitedAliases = readTemplateLayouts({ layouts: {
+    'module:articles-latest': manyNames(0, 30),
+    'module:mod_articles_latest': manyNames(30, 60)
+  } }, { registeredModuleKeys: REGISTERED });
+  assert.equal(Object.keys(limitedAliases.targets['module:mod_articles_latest']).length, LAYOUT_MAX_PER_TARGET);
+  assert.ok(codes(limitedAliases.issues).includes('layout-names-limit'), 'limite é compartilhado entre aliases');
   // função SEM declaração correspondente: não elegível
   const extraFn = { layouts: { 'com_content.category': { default: cvLayout, grade: gradeLayout, secreto: draw('s') } } };
   const onlyDefault = buildTemplateLayoutIndex({ template: extraFn, catalog: [{ target: 'com_content.category', name: 'default', label: 'Padrão' }], registeredModuleKeys: REGISTERED });

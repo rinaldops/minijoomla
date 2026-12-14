@@ -85,7 +85,24 @@ export async function runJoomlaManifestTests() {
     const descriptor = parseJoomlaManifest(bytes, { ...XML_OPTIONS, manifestPath });
     const native = NATIVE_MODULE_PACKAGES.find((module) => module.folder === descriptor.element);
     assert.equal(descriptor.key, native.key);
-    for (const param of native.params) assert.deepEqual(descriptor.params.find((entry) => entry.name === param.name), param);
+    /* 0.20.0 (scripts/module-manifests.js `field`): `default === null` é a
+     * representação de "vazio" — o manifesto GERADO omite o atributo
+     * (default="null"/"" no XML viraria string e falharia a coerção), e o
+     * parser devolve o param SEM o campo `default`. O catálogo preserva
+     * `default: null` do metadata (ex.: mod_links_styles.cardWidth,
+     * "vazio = automática", introduzido com os módulos SPFx da F2-c2).
+     * O round-trip compara as DUAS formas da MESMA semântica: normalizar
+     * null→ausência dos dois lados (o significado "vazio" preservado; o
+     * resto dos campos continua deepEqual estrito). */
+    const canonical = (param) => ({ ...param, ...(param.default === null || param.default === undefined ? { default: undefined } : {}) });
+    for (const param of native.params) {
+      const parsedEntry = descriptor.params.find((entry) => entry.name === param.name);
+      const { default: _parsedDefault, ...parsedRest } = canonical(parsedEntry);
+      const { default: _catalogDefault, ...catalogRest } = canonical(param);
+      assert.deepEqual(parsedRest, catalogRest);
+      if (param.default !== null) assert.equal(parsedEntry.default, param.default, `${param.name}: default explícito sobrevive ao round-trip`);
+      else assert.ok(parsedEntry.default === undefined, `${param.name}/default null (= vazio) vira AUSÊNCIA de default no manifesto gerado (0.20.0) — mesma semântica`);
+    }
   }
 
   // Plugin profile: synthetic fixture with config/params/media, mirroring the module path above.

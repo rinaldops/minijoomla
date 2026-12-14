@@ -147,6 +147,21 @@ export const styles = new URL('./styles/main.css', import.meta.url);
     }
     assert.ok([...names].every((path) => !/^(?:libraries\/vendor\/(?!parse-xml\/)|host-adapters\/|libraries\/minijoomla\/composition\/|media\/vendor\/)/.test(path)));
     for (const path of ['libraries/minijoomla/application/joomla-discovery.js', 'libraries/minijoomla/application/joomla-extension-installer.js', 'libraries/minijoomla/application/joomla-manifest.js', 'libraries/minijoomla/application/package-path.js', 'libraries/vendor/parse-xml/parse-xml.js', 'libraries/vendor/parse-xml/LICENSE', 'libraries/vendor/parse-xml/notices.txt']) assert.ok(names.has(path), `Required real core dependency: ${path}`);
+    /* Revisão Luna (2ª) — REGRESSÃO core: o grafo fechado dos módulos
+     * nativos traz o vendor Mermaid ao core; a LICENÇA acompanha o vendor
+     * em QUALQUER target: notices.txt ao lado + cópia canônica
+     * docs/licenses/mermaid-MIT.txt, ambas no inventário licenses e o
+     * texto do THIRD-PARTY-NOTICES do core cites as três cópias. */
+    assert.ok(names.has('media/mod_diagram/js/mermaid.min.js'), 'regressão core: o vendor do diagrama entra pelo grafo nativo');
+    assert.ok(names.has('media/mod_diagram/js/notices.txt'), 'regressão core: notices.txt do mermaid ACOMPANHA o vendor empacotado');
+    assert.ok(names.has('docs/licenses/mermaid-MIT.txt'), 'regressão core: a cópia canônica da licença mermaid entra no core');
+    const coreNotices = readFileSync(join(core.output, 'media', 'mod_diagram', 'js', 'notices.txt'));
+    assert.ok(coreNotices.equals(readFileSync(join(PROJECT, 'src', 'media', 'mod_diagram', 'js', 'notices.txt'))), 'regressão core: notices exatos, byte-a-byte da fonte');
+    assert.ok(readFileSync(join(core.output, 'docs', 'licenses', 'mermaid-MIT.txt')).equals(coreNotices), 'regressão core: a cópia canônica é a MESMA licença byte-a-byte');
+    const coreEntrypoints = JSON.parse(readFileSync(join(core.output, 'entrypoints.json'), 'utf8'));
+    assert.ok(coreEntrypoints.licenses.includes('media/mod_diagram/js/notices.txt'), 'regressão core: inventário licenses lista o notices do mermaid');
+    assert.ok(coreEntrypoints.licenses.includes('docs/licenses/mermaid-MIT.txt'), 'regressão core: inventário licenses lista a cópia canônica mermaid');
+    assert.match(readFileSync(join(core.output, 'docs', 'THIRD-PARTY-NOTICES.md'), 'utf8'), /Bundled diagram library: Mermaid 12\.3\.0, MIT License, Copyright \(c\) 2014 - 2022 Knut Sveidqvist\. See media\/mod_diagram\/js\/notices\.txt and docs\/licenses\/mermaid-MIT\.txt\./, 'regressão core: o aviso do core cita o bundle mermaid com os dois caminhos de licença');
     assert.ok(!names.has(TINYMCE_NOTICES));
     assert.ok(!existsSync(join(core.output, 'libraries', 'minijoomla', 'infrastructure', 'spmiddle-adapter.js')));
     const smoke = spawnSync(process.execPath, ['--input-type=module', '-e', `
@@ -260,6 +275,23 @@ SOFTWARE.
         assert.throws(() => isolatedBuild('bad-target', { target: 'staging' }), /--target inválido/, 'alvos desconhecidos seguem recusados no modo isolado');
         assert.ok(!existsSync(join(isolatedSource, 'release')) && !existsSync(join(isolated, 'bad-version')), 'um pedido inválido não deixa estágio parcial');
         console.log('ok - isolated sourceRoot: deep SPMIDDLE imports are remapped for all/site, stay fatal for core and for absent packages, with guards, license and determinism intact');
+    // When an XML-backed catalog is present, stale generated code must stop staging.
+    cpSync(join(PROJECT, 'src', 'modules'), join(sourceRoot, 'modules'), { recursive: true });
+    source('libraries/minijoomla/application/native-module-catalog.generated.js', '// stale catalog\n');
+    const manifestPath = join(sourceRoot, 'modules/mod_menu/mod_menu.xml');
+    const manifestBytes = readFileSync(manifestPath);
+    const linkTarget = join(base, 'external-manifest.xml');
+    writeFileSync(linkTarget, manifestBytes);
+    rmSync(manifestPath);
+    let linked = false;
+    try { symlinkSync(linkTarget, manifestPath, 'file'); linked = true; } catch (error) { if (!['EPERM', 'EACCES', 'ENOTSUP'].includes(error.code)) throw error; }
+    if (linked) {
+      assert.throws(() => build('linked-manifest'), /Link simbólico/, 'manifest links are rejected before reading');
+      rmSync(manifestPath);
+    }
+    writeFileSync(manifestPath, manifestBytes);
+    assert.throws(() => build('stale-catalog'), /Catálogo nativo desatualizado/);
+    assert.ok(!existsSync(join(base, 'stale-catalog')), 'a stale catalog leaves no partial staging');
     console.log(`ok - core staging: ${core.manifest.files.length} real files without sibling packages, GPL notices, deterministic hashes, offline loader and strict graph/containment/immutable gates`);
   } finally {
     removeTestDirectory(base);
@@ -552,6 +584,16 @@ export const css = new URL('./styles/main.css', import.meta.url);
       'libraries/vendor/spmiddle/sharepoint-schema/src/index.js', 'libraries/vendor/spmiddle/sharepoint-rest-browser/src/index.js',
       'libraries/vendor/spmiddle/LICENSE', 'LICENSE.md', 'docs/licenses/GPL-2.0.txt', 'docs/THIRD-PARTY-NOTICES.md'
     ]) assert.ok(names.has(path), `Required current runtime asset: ${path}`);
+    /* Revisão Luna (2ª) — REGRESSÃO all: a licença acompanha o vendor em
+     * QUALQUER target; no all (walk completo) o par notices/canônica
+     * também entra e o inventário licenses os lista. */
+    for (const path of ['media/mod_diagram/js/mermaid.min.js', 'media/mod_diagram/js/notices.txt', 'docs/licenses/mermaid-MIT.txt']) {
+      assert.ok(names.has(path), `regressão all: licença/vendor do mermaid no target all: ${path}`);
+    }
+    const allEntries = JSON.parse(readFileSync(join(real.output, 'entrypoints.json'), 'utf8'));
+    assert.ok(allEntries.licenses.includes('media/mod_diagram/js/notices.txt'), 'regressão all: inventário licenses lista o notices do mermaid');
+    assert.ok(allEntries.licenses.includes('docs/licenses/mermaid-MIT.txt'), 'regressão all: inventário licenses lista a cópia canônica mermaid');
+    assert.ok(readFileSync(join(real.output, 'media', 'mod_diagram', 'js', 'notices.txt')).equals(readFileSync(join(real.output, 'docs', 'licenses', 'mermaid-MIT.txt'))), 'regressão all: notices e cópia canônica são a MESMA licença byte-a-byte');
     assert.deepEqual(readFileSync(join(real.output, TINYMCE_NOTICES)), originalNotices);
     assert.deepEqual(real.manifest.files.find(({ path }) => path === TINYMCE_NOTICES), {
       path: TINYMCE_NOTICES, bytes: 471, sha256: TINYMCE_NOTICES_SHA256
@@ -580,6 +622,28 @@ export const css = new URL('./styles/main.css', import.meta.url);
     for (const path of ['index.js', 'libraries/minijoomla/composition/mountMiniJoomlaSite.js', 'media/templates/site/cassiopeia/css/template.css', 'libraries/vendor/spmiddle/data-core/src/index.js']) {
       assert.ok(site.manifest.files.some((entry) => entry.path === path), `Required public dependency: ${path}`);
     }
+    /* Revisão F2-c1 (Luna): o target site de grafo fechado também fecha a
+     * MÍDIA dos módulos nativos — as folhas de NATIVE_MODULE_STYLES (F2-b),
+     * o CSS e o VENDOR do mod_diagram (F2-c1) e o aviso MIT junto ao
+     * vendor; licences do entrypoints apontam o par notices/canônica. */
+    for (const path of [
+      'media/mod_banner_hero/css/hero.css',
+      'media/mod_page_header/css/page-header.css',
+      'media/mod_diagram/css/mermaid.css',
+      'media/mod_diagram/js/mermaid.min.js',
+      'media/mod_diagram/js/notices.txt',
+      'modules/mod_diagram/mod_diagram.js',
+      'modules/mod_diagram/mod_diagram.xml'
+    ]) {
+      assert.ok(site.manifest.files.some((entry) => entry.path === path), `Required native-module media dependency (revisão Luna): ${path}`);
+    }
+    const diagramNotices = readFileSync(join(site.output, 'media', 'mod_diagram', 'js', 'notices.txt'));
+    assert.ok(diagramNotices.equals(readFileSync(join(PROJECT, 'src', 'media', 'mod_diagram', 'js', 'notices.txt'))), 'notices do mermaid copiados byte-a-byte no site');
+    const diagramVendor = site.manifest.files.find((entry) => entry.path === 'media/mod_diagram/js/mermaid.min.js');
+    assert.equal(diagramVendor.bytes, 5537838, 'vendor mermaid integral no site (5.537.838 bytes)');
+    const siteEntries2 = JSON.parse(readFileSync(join(site.output, 'entrypoints.json'), 'utf8'));
+    assert.ok(siteEntries2.licenses.includes('media/mod_diagram/js/notices.txt'), 'o inventário de licenças do site inclui o aviso MIT do mermaid');
+    assert.ok(siteEntries2.licenses.includes('docs/licenses/mermaid-MIT.txt'), 'o inventário de licenças do site inclui a cópia canônica da licença mermaid');
     const siteEntries = JSON.parse(readFileSync(join(site.output, 'entrypoints.json'), 'utf8'));
     assert.equal(siteEntries.target, 'site');
     assert.equal(siteEntries.editorBase, null);

@@ -1384,8 +1384,10 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
     if (!BUILTIN_MODULE_KEYS.includes(canonical) || isLegacyModuleKey(submitted)) {
       rows = repositories.extensions ? await listAll(requireRepository(repositories, 'extensions')) : [];
     }
-    // Extensão registrada com a MESMA chave antiga submetida: dona do tipo.
-    const extensionOwned = rows.some((row) => row.key === submitted && row.type === 'Module');
+    // Só o legado articles-featured conserva a posse de uma chave nativa;
+    // os demais registros antigos podem apenas desabilitar o módulo nativo.
+    const extensionOwned = (!BUILTIN_MODULE_KEYS.includes(canonical) || submitted === 'articles-featured')
+      && rows.some((row) => row.key === submitted && row.type === 'Module');
     const effectiveKey = extensionOwned ? submitted : canonical;
     normalized.extensionKey = effectiveKey;
     if (!extensionOwned && !BUILTIN_MODULE_KEYS.includes(effectiveKey)) {

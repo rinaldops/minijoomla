@@ -22,8 +22,13 @@ export async function runArticlesFeaturedTests() {
   assert.deepEqual(articlesFeaturedModule.settings, { position: 'sidebar', limit: 3, state: 'ready' });
   assert.equal(articlesFeaturedModule.render, renderDefault);
   const manifest = readFileSync(new URL('../src/modules/mod_articles_featured/mod_articles_featured.xml', import.meta.url), 'utf8');
-  assert.match(manifest, /<extension type="module" client="site" method="upgrade">/);
-  assert.match(manifest, /<filename module="mod_articles_featured">mod_articles_featured\.js<\/filename><folder>tmpl<\/folder>/);
+  // A inversão XML da F1a promoveu o XML a fonte única dos metadados do
+  // módulo: a raiz carrega os atributos de identidade do catálogo gerado
+  // (namespace do runtime, ordem única na lista oficial e chave canônica).
+  assert.match(manifest, /<extension type="module" client="site" method="upgrade" xmlns:mj="urn:minijoomla:runtime:1" mj:order="[0-9]+" mj:key="mod_articles_featured">/);
+  assert.match(manifest, /<name>mod_articles_featured<\/name>/);
+  assert.match(manifest, /<filename module="mod_articles_featured">mod_articles_featured\.js<\/filename>/);
+  assert.match(manifest, /<folder>tmpl<\/folder>/);
   assert.doesNotMatch(manifest, /<script|<style|<media|camap/i);
 
   const before = structuredClone(article);

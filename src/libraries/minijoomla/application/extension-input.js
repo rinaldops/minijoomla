@@ -20,7 +20,12 @@ export const TEMPLATE_POSITIONS = STRUCTURAL_TEMPLATE_POSITIONS;
 // Chaves canônicas dos tipos nativos (docs/PLANO-PADRONIZACAO-NOMES.md,
 // seção 3.1): o nome da pasta do Joomla. As antigas continuam aceitas na
 // fronteira de dados por module-keys.js (tabela de correspondência).
-export const BUILTIN_MODULE_KEYS = Object.freeze(['mod_articles_latest', 'mod_articles_category', 'mod_articles_news', 'mod_articles_featured', 'mod_tags_similar', 'mod_tags_popular', 'mod_articles_archive', 'mod_custom', 'mod_search', 'mod_login', 'mod_articles_categories', 'mod_related_items', 'mod_footer', 'mod_articles', 'mod_layout_row', 'mod_menu', 'mod_breadcrumbs']);
+// F2-b (§3.2): os 9 pacotes CAMAP V3 movidos para src/modules reservam as
+// chaves canônicas — extensão instalada com uma delas é recusada; a antiga
+// (`camap-v3-*`) segue válida como extensão legada. F2-c1 (§3.3): o mesmo
+// para o Mermaid migrado como mod_diagram (`mod_mj_mermaid` segue legada).
+// F2-c2 (§3.3): o mesmo para os 14 SPFx migrados (`mod_mj_*` seguem legadas).
+export const BUILTIN_MODULE_KEYS = Object.freeze(['mod_articles_latest', 'mod_articles_category', 'mod_articles_news', 'mod_articles_featured', 'mod_tags_similar', 'mod_tags_popular', 'mod_articles_archive', 'mod_custom', 'mod_search', 'mod_login', 'mod_articles_categories', 'mod_related_items', 'mod_footer', 'mod_articles', 'mod_layout_row', 'mod_menu', 'mod_breadcrumbs', 'mod_banner_hero', 'mod_feature_band', 'mod_quote_band', 'mod_category_cards', 'mod_news_band', 'mod_links_band', 'mod_footer_menu', 'mod_page_toc', 'mod_page_header', 'mod_diagram', 'mod_articles_showcase', 'mod_content_rollup', 'mod_news_feed', 'mod_news_banner', 'mod_news_external', 'mod_links_list', 'mod_links_grid', 'mod_links_tree', 'mod_links_styles', 'mod_button', 'mod_glossary', 'mod_birthdays', 'mod_org_chart', 'mod_site_groups']);
 
 /*
  * Formato de nome de posição declarada por um template instalado: minúsculas,

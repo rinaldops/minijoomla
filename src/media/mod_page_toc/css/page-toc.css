@@ -1,0 +1,52 @@
+/*
+ * Extensao `camap-v3-page-toc` - "Nesta pagina" (CAMAP V3).
+ *
+ * CSS PROPRIO da extensao (diretriz de arquitetura modular, 22/11/2026).
+ * Antes da 0.1.1 estas regras viviam em `css/template.css` do template, o que
+ * a diretriz proibe: o template e apenas o shell. O descritor do pacote declara
+ * este arquivo e o host injeta o <link> pelo mapa `moduleStyles`
+ * (MINIJOOMLA `application/module-styles.js`).
+ *
+ * Duas restricoes deliberadas:
+ *
+ * 1. NAO usar seletor do shell. A extensao precisa funcionar em QUALQUER
+ *    posicao do template, entao todo seletor parte da propria raiz
+ *    `.camap-v3-page-toc`. Nada de `.__position--...` nem `.__main-top-cell`.
+ *
+ * 2. Os tokens sao lidos das custom properties canonicas `--camap-*` da
+  *    tabela 2 da spec de paridade visual, sempre com o valor literal de
+  *    reserva IDENTICO ao da spec. Assim a extensao herda a identidade quando o
+  *    template estiver ativo e continua correta (com os valores institucionais)
+  *    quando nao estiver. Nenhum outro custom property entra: a familia legada
+  *    `--camap-v3-*` foi eliminada nesta rodada, porque token fora da tabela 2
+  *    e fallback inventado sao justamente o defeito que a revisao apontou.
+ */
+
+.camap-v3-page-toc{margin:0 0 24px}
+.camap-v3-page-toc__heading{
+  margin:0 0 12px;
+  font-size:0.8125rem;
+  font-weight:700;
+  letter-spacing:0.08em;
+  text-transform:uppercase;
+   color:var(--camap-green,#00866b)
+}
+.camap-v3-page-toc__list{list-style:none;margin:0;padding:0}
+.camap-v3-page-toc__list li{margin:0 0 2px}
+.camap-v3-page-toc__list a{
+  display:block;
+  padding:8px 0 8px 12px;
+   border-left:3px solid var(--camap-line,#d9e5e3);
+   color:var(--camap-ink,#173e4c);
+  font-weight:600;
+  text-decoration:none;
+  transition:border-color 120ms ease,color 120ms ease
+}
+.camap-v3-page-toc__list a:hover{
+   border-left-color:var(--camap-green,#00866b);
+   color:var(--camap-green,#00866b)
+}
+.camap-v3-page-toc__list a:focus-visible{
+   outline:3px solid rgba(249,198,35,.7);
+   outline-offset:3px
+}

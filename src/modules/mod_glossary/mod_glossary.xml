@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native module metadata; no PHP installer is provided. -->
+<extension type="module" client="site" method="upgrade" xmlns:mj="urn:minijoomla:runtime:1" mj:order="37" mj:key="mod_glossary">
+  <name>mod_glossary</name>
+  <version>1.0.0</version>
+  <description>Glossário A–Z em acordeão com busca, montado a partir dos artigos publicados de uma categoria.</description>
+  <files>
+    <filename module="mod_glossary">mod_glossary.js</filename>
+  </files>
+  <config>
+    <fields name="params">
+      <fieldset name="basic" label="Glossário">
+        <field name="categoryAlias" type="text" label="Alias da categoria dos termos" default="" />
+        <field name="title" type="text" label="Título" default="" />
+      </fieldset>
+      <fieldset name="advanced" label="Avançado">
+        <field name="moduleClass" type="text" label="Classe CSS do módulo" default="" />
+        <field name="headerTag" type="list" label="Tag do título" default="h2">
+          <option value="h1">h1</option>
+          <option value="h2">h2</option>
+          <option value="h3">h3</option>
+          <option value="h4">h4</option>
+          <option value="h5">h5</option>
+          <option value="h6">h6</option>
+          <option value="div">div</option>
+          <option value="span">span</option>
+          <option value="p">p</option>
+        </field>
+        <field name="headerClass" type="text" label="Classe CSS do título" default="" />
+        <field name="moduleMarginTop" type="number" label="Margem superior (px)" min="0" max="400" />
+        <field name="moduleMarginRight" type="number" label="Margem direita (px)" min="0" max="400" />
+        <field name="moduleMarginBottom" type="number" label="Margem inferior (px)" min="0" max="400" />
+        <field name="moduleMarginLeft" type="number" label="Margem esquerda (px)" min="0" max="400" />
+        <field name="moduleAlign" type="list" label="Alinhamento na posição">
+          <option value="">Padrão</option>
+          <option value="left">Esquerda</option>
+          <option value="center">Centralizado</option>
+          <option value="right">Direita</option>
+        </field>
+        <field name="moduleWidth" type="number" label="Largura na posição (%)" min="10" max="100" />
+        <field name="moduleButtonBackground" type="color" label="Botões — cor de fundo" />
+        <field name="moduleButtonText" type="color" label="Botões — cor do texto" />
+        <field name="moduleButtonHoverBackground" type="color" label="Botões — fundo ao passar o mouse" />
+        <field name="moduleButtonHoverText" type="color" label="Botões — texto ao passar o mouse" />
+        <field name="moduleButtonActiveBackground" type="color" label="Botões — fundo do botão ativo ou selecionado" />
+        <field name="moduleButtonActiveText" type="color" label="Botões — texto do botão ativo ou selecionado" />
+        <field name="moduleButtonBorderColor" type="color" label="Botões — cor da borda" />
+        <field name="moduleButtonRadius" type="number" label="Botões — raio dos cantos (px)" min="0" max="40" />
+        <field name="moduleButtonFontSize" type="number" label="Botões — tamanho da letra (px)" min="10" max="32" />
+        <field name="moduleButtonFontWeight" type="list" label="Botões — peso da letra">
+          <option value="">Padrão</option>
+          <option value="normal">Normal</option>
+          <option value="bold">Negrito</option>
+        </field>
+        <field name="moduleButtonTextTransform" type="list" label="Botões — caixa da letra">
+          <option value="">Padrão</option>
+          <option value="none">Normal</option>
+          <option value="uppercase">MAIÚSCULAS</option>
+        </field>
+      </fieldset>
+    </fields>
+  </config>
+</extension>

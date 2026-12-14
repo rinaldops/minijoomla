@@ -4,10 +4,15 @@ import { generateModuleManifests } from '../scripts/module-manifests.js';
 import { NATIVE_MODULE_PACKAGES, BUILTIN_MODULE_TYPES, MODULE_ADVANCED_PARAMS } from '../src/libraries/minijoomla/application/module-catalog.js';
 
 export function runModuleManifestsTests() {
-  const paths = NATIVE_MODULE_PACKAGES.flatMap(({ folder }) => [`modules/${folder}/${folder}.js`, `modules/${folder}/tmpl/default.js`]);
+  // F2-b/F2-c1/F2-c2: módulos single-file (CAMAP, diagram, SPFx) não têm tmpl/ —
+  // os paths do alvo seguem o layout real de cada pasta (17 com tmpl +
+  // 24 single-file).
+  const paths = NATIVE_MODULE_PACKAGES.flatMap(({ folder }) => existsSync(new URL(`../src/modules/${folder}/tmpl/default.js`, import.meta.url))
+    ? [`modules/${folder}/${folder}.js`, `modules/${folder}/tmpl/default.js`]
+    : [`modules/${folder}/${folder}.js`]);
   for (const path of paths) assert.ok(existsSync(new URL(`../src/${path}`, import.meta.url)), `actual native asset ${path}`);
   const manifests = generateModuleManifests(paths, '0.5.1');
-  assert.equal(manifests.size, 17);
+    assert.equal(manifests.size, 41, 'F2-c2: 41 manifestos (17 com tmpl + 9 CAMAP + diagram + 14 SPFx single-file)');
   assert.deepEqual([...manifests].map(([path, data]) => [path, data.toString()]), [...generateModuleManifests(paths, '0.5.1')].map(([path, data]) => [path, data.toString()]));
   for (const module of NATIVE_MODULE_PACKAGES) {
     const text = manifests.get(`modules/${module.folder}/${module.folder}.xml`).toString();

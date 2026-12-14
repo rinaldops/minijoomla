@@ -1,0 +1,163 @@
+/*
+ * Extensao `camap-v3-footer` - CAMAP V3.
+ *
+ * CSS PROPRIO da extensao (diretriz de arquitetura modular, 22/11/2026).
+ * Antes estas regras viviam em `css/template.css` com o prefixo do shell.
+ *
+ * A FAIXA escura continua sendo pintada pela POSICAO no shell
+ * (`.__position--footer:not(:empty)`), e nao por este arquivo: sem modulo
+ * atribuido pelo painel o rodape nao pinta nada nem reserva faixa - o
+ * template nunca desenha uma tarja vazia. Aqui fica o MIOLO e o fundo do
+ * proprio no, para a extensao continuar legivel mesmo atribuida a uma
+ * posicao que nao pinte a faixa.
+ *
+ * Paridade visual (docs/ESPEC-PARIDADE-VISUAL.md, secao 4.5):
+ *   grade `1.4fr .7fr .7fr 1.2fr`, `gap: 50px`, `padding-block: 65px`;
+ *   fundo `#002d3c`, texto `#fff`; titulos de coluna `700 12px Manrope`,
+ *   `letter-spacing: .1em`, uppercase, `#66cdb9`; links `13px #d6e4e6`;
+ *   texto de marca/contato `13px/1.6 #9bb4bb`; link de contato amarelo 700;
+ *   `.footer-bottom` `border-top: 1px solid rgba(255,255,255,.12)`,
+ *   `padding-block: 18px`, `font-size: 11px`, `#78949a`.
+ *   <=960: `1.4fr 1fr 1fr` com o contato em linha inteira.
+ *   <=720: `1fr 1fr` com marca e contato em linha inteira, rodape vira bloco.
+ *
+ * A grade de 4 colunas da especificacao pressupoe MARCA + CONTATO alem das
+ * colunas de menu. O modulo so emite os blocos que tem dado real
+ * (`module.js`, estado vazio honesto): a grade usa `grid-auto-flow: column`
+ * sobre a fracao declarada, entao 2, 3 ou 4 blocos continuam alinhados sem
+ * inventar bloco vazio e sem depender da POSICAO do modulo no shell.
+ *
+ * Os links saem EXCLUSIVAMENTE dos itens de menu reais publicados, entao o
+ * bloco nao introduz cor nova. Os alvos de toque tem 28px de altura (FOOTER-02),
+ * acima do minimo de 24px da WCAG 2.2 AA (2.5.8).
+ *
+ * NENHUM seletor do shell; tokens com valor literal de reserva.
+ */
+
+/*
+ * FOOTER-01 (28/11/2026): o padrao aprovado da home e o conteudo alinhado
+ * em x=153, como hero/missao/menu/gerencias/agenda/news-band. A raiz ganhou
+ * o MESMO recuo do news-band 0.3.0 (commit 323a28a): `padding-inline` clamp
+ * com `box-sizing:border-box`. Os conteineres internos (`__inner`, `__note`)
+ * PERDERAM `max-width:var(--camap-container,1180px)` e `margin-inline:auto`:
+ * o conteudo ocupa a largura toda do bloco, dentro do recuo da raiz, e a
+ * faixa `__bottom` deixa de centralizar a nota. O restante (grade 1.4fr
+ * .7fr .7fr 1.2fr com gap de 50, colunas, titulos, links e cores) nao
+ * muda.
+ */
+
+/*
+ * FOOTER-02 (07/12/2026, decisao do usuario): a faixa do rodape tem 280px
+ * de altura a 1920, contra os 462px da 0.4.0. So os espacos diminuem; nenhum
+ * link, cor ou fonte muda:
+ *   - `__inner` `padding-block` 65px -> 30px (a ESPEC 4.5 dizia 65px);
+ *   - altura minima de cada link 44px -> 28px;
+ *   - intervalo entre os links 12px -> 4px.
+ * Com os 5 itens reais: 24+24 (posicao no shell) + 8+8 (raiz) + 30+30 +
+ * 5x28 + 4x4 = 280px.
+ */
+
+.camap-v3-footer{
+  box-sizing:border-box;
+  padding-block:8px;
+  padding-inline:clamp(24px,5vw,72px);
+  background:var(--camap-footer,#002d3c);
+  color:#fff
+}
+.camap-v3-footer a{color:#d6e4e6;text-decoration:none}
+.camap-v3-footer a:hover,
+.camap-v3-footer a:focus-visible{color:#fff;text-decoration:underline}
+.camap-v3-footer a:focus-visible{outline:3px solid rgba(249,198,35,.7);outline-offset:3px}
+
+.camap-v3-footer__inner{
+  display:grid;
+  grid-template-columns:1.4fr .7fr .7fr 1.2fr;
+  grid-auto-flow:column;
+  gap:50px;
+  padding-block:30px;
+  width:100%
+}
+
+.camap-v3-footer__identity{min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+.camap-v3-footer__name{
+  margin:0;
+  color:#fff;
+  font-family:Manrope,Arial,sans-serif;
+  font-size:1.125rem;
+  font-weight:800;
+  line-height:1.2
+}
+.camap-v3-footer__tagline{
+  margin:24px 0 0;
+  max-width:220px;
+  color:#9bb4bb;
+  font-size:13px;
+  line-height:1.6
+}
+
+.camap-v3-footer__columns{display:contents}
+
+.camap-v3-footer__column{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:12px;
+  min-width:0
+}
+.camap-v3-footer__column-title{
+  margin:0;
+  color:var(--camap-teal-light,#65d1bd);
+  font:700 12px Manrope,Arial,sans-serif;
+  letter-spacing:.1em;
+  text-transform:uppercase
+}
+.camap-v3-footer__links{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:4px;
+  margin:0;
+  padding:0;
+  list-style:none
+}
+.camap-v3-footer__item{display:flex;min-width:0}
+.camap-v3-footer__item a{
+  display:inline-flex;
+  align-items:center;
+  min-height:28px;
+  color:#d6e4e6;
+  font-size:13px
+}
+
+.camap-v3-footer__bottom{
+  padding-block:18px;
+  border-top:1px solid rgba(255,255,255,.12);
+  color:#78949a;
+  font-size:11px
+}
+.camap-v3-footer__note{margin:0;color:#78949a;font-size:11px}
+
+/*
+ * <=960 (prototipo L290): 1.4fr 1fr 1fr. O gap segue em 50px; o prototipo NAO
+ * reduz para 40px, e quem ocupa a linha inteira em <=960 e o bloco de contato
+ * (L291). Esta extensao nao possui bloco de contato equivalente, entao nao ha
+ * alvo para `grid-column:1/-1` neste breakpoint: a identidade segue na col. 1.
+ */
+@media (max-width:960px){
+  .camap-v3-footer__inner{grid-template-columns:1.4fr 1fr 1fr}
+}
+/*
+ * <=720 (prototipo L331-332): 1fr 1fr e a identidade (footer-brand) em linha
+ * inteira. O prototipo empilha marca E contato; aqui so a marca existe. Nao ha
+ * regra que amplie o ultimo menu; a coluna final segue com a largura da grade.
+ * O gap da base (50px) permanece: o prototipo (L331-332) so troca as colunas e
+ * o span da marca. As remocoes de `gap:32px`, `__tagline{max-width:none}`,
+ * `__bottom{padding-block:14px}` e `__note{margin-inline:0}` sao decisao do
+ * coordenador (ordem R6-B): nenhuma tem equivalente no PROTO nem evita
+ * overflow, e o `margin-inline:0` era redundante (margens auto ja resolvem
+ * para zero quando `max-width:1180px` excede o viewport).
+ */
+@media (max-width:720px){
+  .camap-v3-footer__inner{grid-template-columns:1fr 1fr}
+  .camap-v3-footer__identity{grid-column:1/-1}
+}

@@ -1,0 +1,104 @@
+/* mod_mj_mermaid — diagrama Mermaid (porta do js-mermaid-diagram). */
+
+.mod-mj-mermaid {
+  font-family: var(--mj-font, inherit);
+  color: var(--mj-ink, #1f2933);
+  padding: 1em;
+}
+
+.mod-mj-mermaid__heading {
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--mj-ink, #1f2933);
+  margin: 0 0 0.75rem;
+}
+
+/* Código-fonte Mermaid: visível até o desenho terminar (ou quando falha). */
+.mod-mj-mermaid__source {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--mj-line, #d9dee5);
+  background-color: color-mix(in srgb, var(--mj-muted, #5f6b7a) 6%, var(--mj-surface, #ffffff));
+  color: var(--mj-muted, #5f6b7a);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+/* Contêiner do desenho: largura em % (inline no HTML), centralizado. */
+.mod-mj-mermaid__target {
+  margin-left: auto;
+  margin-right: auto;
+  padding: 0.5rem 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.mod-mj-mermaid__target svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Com zoom: arraste disponível; sem zoom, o mouse segue normal. */
+.mod-mj-mermaid__target--zoomed {
+  cursor: grab;
+}
+
+.mod-mj-mermaid__target--zoomed:active {
+  cursor: grabbing;
+}
+
+/* Barra de zoom: revelada pelo bind só depois que o desenho existe. */
+.mod-mj-mermaid__zoom {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem;
+}
+
+/* O [hidden] precisa vencer o display:flex acima (a regra do UA perde na
+ * cascata para regras de autor — mesmo padrão do hero.css). */
+.mod-mj-mermaid__zoom[hidden] {
+  display: none;
+}
+
+/* Botões de zoom (+, −, Ajustar): prioridade sobre o template (regra 2 do
+ * lote 4 — raiz + classe, ≥ 2 classes) e cores do grupo "Botões" da aba
+ * Avançado do núcleo (`--mj-button-…`, no invólucro do módulo; vazio =
+ * visual atual). */
+.mod-mj-mermaid .mod-mj-mermaid__zoom-btn {
+  font-family: var(--mj-font, inherit);
+  font-size: var(--mj-button-font-size, 0.95rem);
+  font-weight: var(--mj-button-font-weight, 400);
+  text-transform: var(--mj-button-text-transform, none);
+  line-height: 1;
+  min-width: 2.2rem;
+  min-height: 2.2rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--mj-button-border-color, var(--mj-line, #d9dee5));
+  border-radius: var(--mj-button-radius, 4px);
+  background-color: var(--mj-button-bg, var(--mj-surface, #ffffff));
+  color: var(--mj-button-color, var(--mj-ink, #1f2933));
+  cursor: pointer;
+}
+
+.mod-mj-mermaid .mod-mj-mermaid__zoom-btn:hover,
+.mod-mj-mermaid .mod-mj-mermaid__zoom-btn:focus-visible {
+  border-color: var(--mj-button-hover-color, var(--mj-accent, #0b6e4f));
+  background-color: var(--mj-button-hover-bg, var(--mj-surface, #ffffff));
+  color: var(--mj-button-hover-color, var(--mj-accent, #0b6e4f));
+}
+
+.mod-mj-mermaid__error {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--mj-line, #d9dee5);
+  border-left: 3px solid var(--mj-accent, #0b6e4f);
+  color: var(--mj-muted, #5f6b7a);
+  font-size: 0.9rem;
+}

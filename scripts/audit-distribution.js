@@ -78,7 +78,14 @@ function validName(name) {
 
 function coreName(name) {
   if (CORE_VENDOR_FILES.has(name)) return true;
-  if (['index.js', 'loader.js', 'entrypoints.json', 'LICENSE.md', 'docs/licenses/GPL-2.0.txt', 'docs/licenses/fluentui-system-icons-MIT.txt', 'docs/THIRD-PARTY-NOTICES.md'].includes(name)) return true;
+  /* Revisão Luna (2ª): a cópia canônica da licença Mermaid acompanha o
+   * vendor no core (o par notices.txt/mermaid-MIT.txt). */
+  if (['index.js', 'loader.js', 'entrypoints.json', 'LICENSE.md', 'docs/licenses/GPL-2.0.txt', 'docs/licenses/fluentui-system-icons-MIT.txt', 'docs/licenses/mermaid-MIT.txt', 'docs/THIRD-PARTY-NOTICES.md'].includes(name)) return true;
+  /* Revisão F2-c1 (Luna): a mídia dos módulos NATIVOS (media/mod_*) é do
+   * núcleo — folhas, vendor e o aviso MIT do mermaid (notices.txt) que
+   * acompanha o vendor empacotado no mesmo diretório (o mesmo contrato
+   * LICENSE/notices.txt do parse-xml). */
+  if (/^media\/mod_[a-z0-9_]+\/[^/]+\/[^/]+$/.test(name)) return true;
   return /^(?:libraries\/minijoomla\/|modules\/|plugins\/content\/|components\/|layouts\/joomla\/|templates\/|media\/templates\/|administrator\/)/i.test(name) &&
     !/^libraries\/minijoomla\/(?:composition\/|infrastructure\/(?:spmiddle|sharepoint)[^/]*)/i.test(name) &&
     !/^media\/vendor\//i.test(name) &&

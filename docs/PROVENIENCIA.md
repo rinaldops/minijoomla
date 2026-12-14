@@ -3,7 +3,8 @@
 Este documento preserva, em um único lugar, a proveniência técnica e os **gates** necessários para:
 
 1) o perfil **Documentation 0.5.0 / 0.5.1** (cadeia de derivação + rebuild offline com trust roots e pins);
-2) a evidência local mínima do **grafo CAMAP (editorial)** quando preparado sob a **MIT da raiz do agregador**.
+2) a evidência local mínima do **grafo CAMAP (editorial)** quando preparado sob a **MIT da raiz do agregador**;
+3) a evidência local do **vendor Mermaid (mod_diagram)** incorporado ao núcleo (F2-c1) e da sua licença MIT, com fatos medidos no artefato retido.
 
 O objetivo aqui é ser **autossuficiente**: os detalhes abaixo devem permanecer suficientes mesmo se os documentos de origem forem removidos.
 
@@ -15,7 +16,8 @@ O objetivo aqui é ser **autossuficiente**: os detalhes abaixo devem permanecer 
 
 - [1. Documentation 0.5.x — upstream, derivação, frozen-build e rebuild](#documentation-05x)
 - [2. CAMAP — evidência local do editorial sob MIT do agregador](#camap-editorial)
-- [3. Gates comuns e limites do que NÃO é certificado](#gates)
+- [3. Mermaid (mod_diagram) — evidência local do vendor e da licença MIT](#mermaid-mod_diagram)
+- [4. Gates comuns e limites do que NÃO é certificado](#gates)
 
 ---
 
@@ -222,8 +224,106 @@ Outros módulos CAMAP têm avisos de origem upstream (Phoca Documentation, Digi 
 
 ---
 
+<a id="mermaid-mod_diagram"></a>
+## 3. Mermaid (mod_diagram) — evidência local do vendor e da licença MIT
+
+### 3.1 Conclusão delimitada
+
+O módulo nativo `mod_diagram` (F2-c1 da padronização de nomes; chave antiga
+`mod_mj_mermaid`) empacota a biblioteca Mermaid como **um único artefato
+local**, `src/media/mod_diagram/js/mermaid.min.js`, sem CDN e sem baixa em
+tempo de build. A revisão F2-c1 exigia o registro canônico dos fatos
+verificáveis e da licença incorporada (risco 8 do plano); esta seção registra
+somente o que foi **medido/observado no artefato local** — versão, avisos
+embutidos e âncoras — e não autentica a origem upstream, integridade de
+registro npm nem aquisição.
+
+### 3.2 Fatos extraídos do artefato (reproduzíveis offline)
+
+Consultas literais equivalentes às executadas (Node ≥ 24, sem rede; resultados
+comentados ao lado):
+
+```text
+node -e "console.log(require('fs').statSync('src/media/mod_diagram/js/mermaid.min.js').size)"
+# 5537838 bytes
+node -e "const t=require('fs').readFileSync('src/media/mod_diagram/js/mermaid.min.js','utf8'); const i=t.indexOf('getVersion'); console.log(t.slice(i-60,i+120))"
+# …Hui={version:"12.3.0"},qui=i(()=>Hui.version,"getVersion")… ⇒ Mermaid 12.3.0 (declarado no próprio bundle)
+node -e "const t=require('fs').readFileSync('src/media/mod_diagram/js/mermaid.min.js','utf8'); console.log(t.indexOf('Bundled license information'), t.indexOf('lodash modularize'))"
+# 5535991 5536516 — bloco de rodapé do próprio bundle declarando:
+# dompurify/dist/purify.es.mjs (DOMPurify 3.4.17 + regenerator-runtime),
+# lodash-es/lodash.js, cytoscape/dist/cytoscape.esm.mjs (4 banners internos)
+openssl dgst -sha256 src/media/mod_diagram/js/mermaid.min.js   # (ou sha256sum)
+# 336df803d87a38b70a01e736e666c8f7601d2ce42f5e47c8fafe5d721074b9a3
+```
+
+Observações complementares (busca literal no mesmo arquivo):
+
+- `v11.0.0` aparece apenas em um **aviso de migração interno** (link para
+  release notes do upstream), não como versão do bundle.
+- O wrapper `__esbuild_esm_mermaid_nm` está no primeiro byte e a exportação
+  `globalThis["mermaid"] = …` na última linha — bundle ES autosuficiente
+  gerado por esbuild; a suíte da família audita zero `import(` dinâmico
+  restante. `securityLevel:"strict"` está nas opções padrão do próprio
+  bundle.
+- **Avisos embutidos (banners textuais do próprio bundle):** DOMPurify
+  3.4.17 (Cure53 e contribuidores — Apache-2.0 E MPL-2.0, com
+  regenerator-runtime do Babel/Facebook, MIT); lodash-es (build custom,
+  OpenJS Foundation e contribuidores, MIT, baseado em Underscore.js 1.8.3);
+  cytoscape (thenable Promises/A+ 1.1.1 — Ralf S. Engelschall, MIT; objeto de
+  eventos baseado em jQuery, MIT; gerador de curvas de Bézier — Gaetan
+  Renaudeau, MIT; adaptador Runge-Kutta de Framer.js — Koen Bok, MIT).
+  São **declarações de banner locais**: não mapeiam TODO o grafo de
+  dependências do build (outros componentes transitivos — ex. mecanismos de
+  layout como dagre — não tiveram licença mapeada aqui) e não são decisão de
+  compatibilidade de licenças embutidas.
+
+### 3.3 Licença MIT incorporada (três exemplares verificáveis)
+
+O aviso MIT do Mermaid — "The MIT License (MIT)", Copyright (c) 2014 - 2022
+Knut Sveidqvist — é integralmente preservado em três cópias byte-a-byte
+idênticas:
+
+| Exemplar | Papel |
+| --- | --- |
+| `extensions/exemplos-spfx/docs/mod_mj_mermaid/LICENSE-mermaid.txt` | original da família (fonte preservada até F3) |
+| `src/media/mod_diagram/js/notices.txt` | acompanha o vendor no empacotamento (nome autorizado pelo gate `allowedFile`) |
+| `docs/licenses/mermaid-MIT.txt` | texto de referência canônico de licenças do projeto |
+
+### 3.4 Âncoras SHA-256 (migração F2-c1 e origem da família)
+
+| Arquivo | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `src/media/mod_diagram/js/mermaid.min.js` | 5.537.838 | `336df803d87a38b70a01e736e666c8f7601d2ce42f5e47c8fafe5d721074b9a3` |
+| `extensions/exemplos-spfx/media/mod_mj_mermaid/js/mermaid.min.js` | 5.537.838 | `336df803d87a38b70a01e736e666c8f7601d2ce42f5e47c8fafe5d721074b9a3` |
+| `src/media/mod_diagram/js/notices.txt` | 1.110 | `e44b44d50e98cbf0c7e047e58d701fe5f26f181d5403fdcccba371ee31400e10` |
+| `extensions/exemplos-spfx/docs/mod_mj_mermaid/LICENSE-mermaid.txt` | 1.110 | `e44b44d50e98cbf0c7e047e58d701fe5f26f181d5403fdcccba371ee31400e10` |
+| `docs/licenses/mermaid-MIT.txt` | 1.110 | `e44b44d50e98cbf0c7e047e58d701fe5f26f181d5403fdcccba371ee31400e10` |
+| `src/media/mod_diagram/css/mermaid.css` | 3.092 | `564e0321f5f9de1843c707ef330fafd1020cc62d674b81a8bd2cef128205484d` |
+| `src/modules/mod_diagram/mod_diagram.js` | 15.913 | `2af20a7bda5c1bf2647f8dcd8d9efba3f8eaba4013804d068c438f065af5e785` (3 edições documentadas da F2-c1 sobre o original de 15.472 B) |
+
+O vendor e a licença são **byte-idênticos** entre a origem da família e a
+migração: o movimento F2-c1 não alterou os bytes de terceiros. O
+`mod_diagram.js` difere do original da família APENAS nas três edições
+documentadas (comentário de topo, caminho do `mermaidScriptUrl` e `name`
+canônico) — a equivalência é assertada nos testes focalizados da F2-c1.
+
+### 3.5 Limites do que NÃO é certificado
+
+- Correspondência upstream/registro npm, aquisição autenticada e integridade
+  do ORIGINAL upstream do bundle: **pendente** (os fatos acima são todos
+  locais ao artefato retido).
+- Compatibilidade formal GPL × MIT/Apache/MPL dos componentes embutidos e
+  inventário COMPLETO das dependências transitivas do build: **pendente**
+  (avaliação do plano registrada como plano, não como clearance jurídico).
+- A compilação UMD não acompanha a fonte preferencial completa nem os scripts
+  de build do Mermaid; antes de qualquer redistribuição, aplicar o mesmo
+  requisito de corresponding source da seção TinyMCE.
+- Nada aqui altera `rightsReviewed`/`publicDistributionApproved`: seguem **false**.
+
+---
+
 <a id="gates"></a>
-## 3. Gates comuns e limites do que NÃO é certificado
+## 4. Gates comuns e limites do que NÃO é certificado
 
 - **Aprovação/clearance:** flags de aprovação permanecem **false** até decisão explícita.
 - **Frozen/vendor:** tratar bytes vendorizados como imutáveis; não “corrigir” proveniência editando vendor.

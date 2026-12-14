@@ -1,0 +1,183 @@
+/*
+ * CSS proprio da extensao `camap-v3-page-header` (spec 4.3).
+ *
+ * DUAS RESTRICOES DELIBERADAS:
+ *
+ * 1. NAO dependo de seletor do shell. Nada de `.camap-v3-template ...` nem de
+ *    posicao (`.__position--main-top > ...`, `:first-child`,
+ *    `:last-of-type`). O painel pode atribuir o modulo a QUALQUER posicao
+ *    acima do componente e o cabecalho precisa sair igual em todas. Todos os
+ *    seletores partem da raiz da propria extensao `.camap-v3-page-header`.
+ *
+ * 2. Leio os tokens do template `var(--camap-*, <fallback literal>)`. O
+ *    fallback e o valor da spec, entao o cabecalho fica correto mesmo que o
+ *    template ativo ainda nao declare o token (o host 0.17.15 chega depois
+ *    desta extensao).
+ *
+ * Valores copiados 1:1 da spec 4.3 e conferidos contra
+ * `docs/referencia-prototipo/prototipo-index.css` l.199-206 e l.335-337.
+ */
+
+/* ------------------------------------------------------------------ *
+ * Faixa (bloco unico de largura total, sem emendas)
+ * ------------------------------------------------------------------ */
+
+.camap-v3-page-header {
+  position: relative;
+  overflow: hidden;
+  background: var(--camap-navy, #003b52);
+  color: #fff;
+}
+
+/* Textura: filetes diagonais a 110deg, de 81px a 82px, sobre a faixa. O
+ * elemento e decorativo (`aria-hidden` no modulo) e fica atras do conteudo,
+ * que abre o proprio contexto de empilhamento em `__inner`. */
+.camap-v3-page-header__texture {
+  position: absolute;
+  inset: 0;
+  opacity: 0.2;
+  background: repeating-linear-gradient(
+    110deg,
+    transparent 0 80px,
+    rgba(0, 193, 159, 0.24) 81px 82px
+  );
+}
+
+/* Coluna de leitura da marca; a faixa continua pintando de ponta a ponta. */
+.camap-v3-page-header__inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: var(--camap-container, 1180px);
+  margin-inline: auto;
+  padding-block: 55px 70px;
+  padding-inline: clamp(24px, 5vw, 72px);
+}
+
+/* ------------------------------------------------------------------ *
+ * Breadcrumb
+ * ------------------------------------------------------------------ */
+
+.camap-v3-page-header__crumbs {
+  margin-bottom: 45px;
+}
+
+.camap-v3-page-header__crumb-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  color: var(--camap-crumb, #a8c2c7);
+}
+
+.camap-v3-page-header__crumb {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  list-style: none;
+  color: inherit;
+}
+
+.camap-v3-page-header__crumb-sep {
+  display: inline-block;
+  color: var(--camap-crumb, #a8c2c7);
+}
+
+.camap-v3-page-header__crumb a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.camap-v3-page-header__crumb a:hover,
+.camap-v3-page-header__crumb a:focus-visible {
+  color: #fff;
+}
+
+.camap-v3-page-header__crumb a:focus-visible {
+  outline: 3px solid rgba(249, 198, 35, 0.7);
+  outline-offset: 3px;
+}
+
+/* Ultimo item com `aria-current="page"`: e a secao atual, nao um link. */
+.camap-v3-page-header__crumb[aria-current="page"] {
+  color: #fff;
+}
+
+/* ------------------------------------------------------------------ *
+ * Eyebrow, titulo e subtitulo
+ * ------------------------------------------------------------------ */
+
+.camap-v3-page-header__eyebrow {
+  margin: 0;
+  font-family: Manrope, Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--camap-teal-light, #65d1bd);
+}
+
+.camap-v3-page-header__title {
+  max-width: 780px;
+  margin: 16px 0 0;
+  font-family: Manrope, Arial, sans-serif;
+  font-size: clamp(42px, 6vw, 66px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  color: #fff;
+}
+
+/* Permalink para o artigo-manchete: mesma aparencia do h1, sem sublinhado.
+ * O titulo so vira link quando existe artigo-manchete real. */
+.camap-v3-page-header__permalink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.camap-v3-page-header__permalink:hover,
+.camap-v3-page-header__permalink:focus-visible {
+  text-decoration: underline;
+}
+
+.camap-v3-page-header__permalink:focus-visible {
+  outline: 3px solid rgba(249, 198, 35, 0.7);
+  outline-offset: 3px;
+}
+
+/* O subtitulo so existe quando ha dado real: o introtext do manchete ou a
+ * descricao da categoria. Sem dado, o modulo nao emite o elemento. */
+.camap-v3-page-header__subtitle {
+  max-width: 650px;
+  margin: 22px 0 0;
+  font-family: "DM Sans", Arial, sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--camap-hero-sub, #c0d3d6);
+}
+
+/* ------------------------------------------------------------------ *
+ * Responsivo - breakpoints da spec 7 (960 e 720)
+ * ------------------------------------------------------------------ */
+
+/* Mobile da spec 4.3: o titulo fixa em 44px. A spec nao pede reducao do
+ * subtitulo neste breakpoint, entao ele segue em 17px. A margem do breadcrumb
+ * so encolhe AQUI (prototipo L337); nao existe regra de breadcrumb em <=960. */
+@media (max-width: 720px) {
+  .camap-v3-page-header__inner {
+    padding-block: 40px 55px;
+  }
+
+  .camap-v3-page-header__crumbs {
+    margin-bottom: 35px;
+  }
+
+  .camap-v3-page-header__title {
+    font-size: 44px;
+  }
+}

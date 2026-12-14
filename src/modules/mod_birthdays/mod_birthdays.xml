@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Native module metadata; no PHP installer is provided. -->
+<extension type="module" client="site" method="upgrade" xmlns:mj="urn:minijoomla:runtime:1" mj:order="38" mj:key="mod_birthdays">
+  <name>mod_birthdays</name>
+  <version>1.0.0</version>
+  <description>Mostra os próximos aniversários da equipe lidos de uma lista do próprio site (leitura only, pelo SharePoint REST) nos layouts cartões ou linha do tempo, com dia e mês — nunca o ano.</description>
+  <files>
+    <filename module="mod_birthdays">mod_birthdays.js</filename>
+  </files>
+  <config>
+    <fields name="params">
+      <fieldset name="basic" label="Pessoas — Aniversários">
+        <field name="title" type="text" label="Título próprio da seção (vazio oculta)" default="" />
+        <field name="layout" type="list" label="Layout" default="cards">
+          <option value="cards">Cartões</option>
+          <option value="timeline">Linha do tempo</option>
+        </field>
+        <field name="listTitle" type="text" label="Título da lista do site com os aniversários" default="Birthdays" />
+        <field name="fieldNameEmail" type="text" label="Nome interno do campo de e-mail" default="email" />
+        <field name="fieldNameBirthday" type="text" label="Nome interno do campo de data de aniversário" default="Birthday" />
+        <field name="fieldNameJobTitle" type="text" label="Nome interno do campo de cargo" default="JobTitle" />
+        <field name="numberDays" type="number" label="Janela de próximos dias (1 a 60)" min="1" max="60" default="30" />
+        <field name="pageSize" type="number" label="Aniversariantes por página (6 a 12)" min="6" max="12" default="6" />
+        <field name="gridHeight" type="number" label="Altura da área dos cartões, em px (400 a 800)" min="400" max="800" default="600" />
+        <field name="todayBirthdaysMessage" type="text" label="Mensagem para os aniversariantes de hoje" default="Congratulations !" />
+        <field name="upcomingBirthdaysMessage" type="text" label="Mensagem para os próximos aniversariantes" default="Upcoming Birthdays" />
+        <field name="noBirthdaysMessage" type="text" label="Mensagem quando não há aniversários" default="No Upcoming Birthdays" />
+        <field name="todayBirthdaysColor" type="text" label="Cor do texto da mensagem de hoje (#rgb, #rrggbb, rgb() ou rgba())" default="" />
+        <field name="upcomingBirthdaysColor" type="text" label="Cor do texto da mensagem de próximos (#rgb, #rrggbb, rgb() ou rgba())" default="" />
+        <field name="todayImage" type="text" label="URL da imagem de fundo dos cartões de hoje (vazio usa neutro)" default="" />
+        <field name="upcomingImage" type="text" label="URL da imagem de fundo dos cartões de próximos (vazio usa neutro)" default="" />
+      </fieldset>
+      <fieldset name="advanced" label="Avançado">
+        <field name="moduleClass" type="text" label="Classe CSS do módulo" default="" />
+        <field name="headerTag" type="list" label="Tag do título" default="h2">
+          <option value="h1">h1</option>
+          <option value="h2">h2</option>
+          <option value="h3">h3</option>
+          <option value="h4">h4</option>
+          <option value="h5">h5</option>
+          <option value="h6">h6</option>
+          <option value="div">div</option>
+          <option value="span">span</option>
+          <option value="p">p</option>
+        </field>
+        <field name="headerClass" type="text" label="Classe CSS do título" default="" />
+        <field name="moduleMarginTop" type="number" label="Margem superior (px)" min="0" max="400" />
+        <field name="moduleMarginRight" type="number" label="Margem direita (px)" min="0" max="400" />
+        <field name="moduleMarginBottom" type="number" label="Margem inferior (px)" min="0" max="400" />
+        <field name="moduleMarginLeft" type="number" label="Margem esquerda (px)" min="0" max="400" />
+        <field name="moduleAlign" type="list" label="Alinhamento na posição">
+          <option value="">Padrão</option>
+          <option value="left">Esquerda</option>
+          <option value="center">Centralizado</option>
+          <option value="right">Direita</option>
+        </field>
+        <field name="moduleWidth" type="number" label="Largura na posição (%)" min="10" max="100" />
+        <field name="moduleButtonBackground" type="color" label="Botões — cor de fundo" />
+        <field name="moduleButtonText" type="color" label="Botões — cor do texto" />
+        <field name="moduleButtonHoverBackground" type="color" label="Botões — fundo ao passar o mouse" />
+        <field name="moduleButtonHoverText" type="color" label="Botões — texto ao passar o mouse" />
+        <field name="moduleButtonActiveBackground" type="color" label="Botões — fundo do botão ativo ou selecionado" />
+        <field name="moduleButtonActiveText" type="color" label="Botões — texto do botão ativo ou selecionado" />
+        <field name="moduleButtonBorderColor" type="color" label="Botões — cor da borda" />
+        <field name="moduleButtonRadius" type="number" label="Botões — raio dos cantos (px)" min="0" max="40" />
+        <field name="moduleButtonFontSize" type="number" label="Botões — tamanho da letra (px)" min="10" max="32" />
+        <field name="moduleButtonFontWeight" type="list" label="Botões — peso da letra">
+          <option value="">Padrão</option>
+          <option value="normal">Normal</option>
+          <option value="bold">Negrito</option>
+        </field>
+        <field name="moduleButtonTextTransform" type="list" label="Botões — caixa da letra">
+          <option value="">Padrão</option>
+          <option value="none">Normal</option>
+          <option value="uppercase">MAIÚSCULAS</option>
+        </field>
+      </fieldset>
+    </fields>
+  </config>
+</extension>

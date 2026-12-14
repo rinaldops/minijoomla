@@ -369,7 +369,11 @@ function scanTemplateLayoutFunctions(template, registeredModuleKeys, report) {
     const info = resolveLayoutTarget(rawTarget, { registeredModuleKeys });
     if (info === null) { report({ code: 'layout-target-invalid', target: rawTarget }); continue; }
     if (info.refused === true) { report({ code: 'layout-target-refused', target: rawTarget }); continue; }
-    if (targetCount >= LAYOUT_MAX_TARGETS) {
+    // Aliases do mesmo módulo compartilham um único alvo e seus limites.
+    const indexedTarget = info.kind === 'module' ? MODULE_TARGET_PREFIX + info.moduleKey : info.kind === 'view' ? rawTarget : null;
+    if (indexedTarget === null) continue;
+    const previous = ownDataField(targets, indexedTarget);
+    if (!previous && targetCount >= LAYOUT_MAX_TARGETS) {
       if (!targetsLimitReported) { report({ code: 'layout-targets-limit' }); targetsLimitReported = true; }
       continue;
     }
@@ -380,8 +384,9 @@ function scanTemplateLayoutFunctions(template, registeredModuleKeys, report) {
 
     const nameKeys = ownNames(map);
     if (nameKeys === null) { report({ code: 'layout-entry-hostile', target: rawTarget }); continue; }
-    const names = Object.create(null);
-    let nameCount = 0;
+    const names = Object.assign(Object.create(null), previous ?? {});
+    let nameCount = Object.getOwnPropertyNames(names).length;
+    let added = 0;
     let namesLimitReported = false;
     for (const rawName of nameKeys) {
       const nameDescriptor = ownDataField(map, rawName);
@@ -396,6 +401,7 @@ function scanTemplateLayoutFunctions(template, registeredModuleKeys, report) {
         report({ code: 'layout-shell-alternative', target: rawTarget, name });
         continue;
       }
+      if (Object.hasOwn(names, name)) { report({ code: 'layout-name-duplicate', target: rawTarget, name }); continue; }
       if (nameCount >= LAYOUT_MAX_PER_TARGET) {
         if (!namesLimitReported) { report({ code: 'layout-names-limit', target: rawTarget }); namesLimitReported = true; }
         continue;
@@ -407,20 +413,18 @@ function scanTemplateLayoutFunctions(template, registeredModuleKeys, report) {
         report({ code: 'layout-not-synchronous', target: rawTarget, name });
         continue;
       }
-      if (Object.hasOwn(names, name)) { report({ code: 'layout-name-duplicate', target: rawTarget, name }); continue; }
       defineData(names, name, fn);
       nameCount += 1;
+      added += 1;
     }
-    if (nameCount) {
+    if (added) {
       Object.freeze(names);
       // Alvo canonizado: manifesto/entrypoint escritos com chave antiga
       // (`module:articles-latest`) indexam pela canônica, a MESMA forma que
       // layoutTargetOfModuleKey(name) usa para procurar em runtime. Alvos de
       // VIEW não têm moduleKey e permanecem como gravados.
-      const indexedTarget = info.kind === 'module' ? MODULE_TARGET_PREFIX + info.moduleKey : info.kind === 'view' ? rawTarget : null;
-      if (indexedTarget === null) continue;
       defineData(targets, indexedTarget, names);
-      targetCount += 1;
+      if (!previous) targetCount += 1;
     }
   }
   return targets;

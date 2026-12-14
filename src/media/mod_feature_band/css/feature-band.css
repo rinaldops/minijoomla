@@ -1,0 +1,140 @@
+/*
+ * Extensao `camap-v3-feature-band` - CAMAP V3.
+ *
+ * CSS PROPRIO da extensao (diretriz de arquitetura modular, 22/11/2026).
+ * Antes estas regras vivam em `css/template.css` com o prefixo do shell.
+ *
+ * MISSAO-01 (28/11/2026): a faixa ganha o desenho da secao `.mission` do
+ * modelo (docs/referencia-prototipo/prototipo-index.css:127-137) - imagem
+ * a esquerda, e a direita rotulo, titulo grande, texto e link verde com
+ * seta no lugar do botao amarelo do shell.
+ *
+ * FAIXA-01 (30/11/2026): imagem e texto SEMPRE na mesma altura. A grade tem
+ * duas colunas em fracoes (`--camap-v3-band-image-width` e
+ * `--camap-v3-band-text-width`, gravadas pelo module.js: imageWidth e
+ * 100 - imageWidth), repartindo a area interna MENOS o espaco entre os
+ * blocos (50 = 50/50, 30 = 30/70); a coluna de texto governa a altura da
+ * faixa (a midia nunca define a altura: a imagem e absolute no bloco
+ * relativo) e a imagem preenche o bloco (inset:0; object-fit segue o param `imageFit` via
+ * `--camap-v3-band-image-fit`, gravado inline pelo module.js). As margens
+ * e a altura minima vem de custom properties inline (Excecao de Instancia
+ * do validador de tokens). O default de `--camap-v3-band-image-fit` e
+ * `cover` (preencher, cortando bordas); o modifier `--contain` e so um
+ * guardiao do seletor para documentacao - o valor vem todo do inline.
+ *
+ * NENHUM seletor do shell; tokens com valor literal de reserva.
+ */
+
+.camap-v3-feature-band{
+  box-sizing:border-box;
+  display:grid;
+  grid-template-columns:minmax(0,var(--camap-v3-band-image-width,1fr)) minmax(0,var(--camap-v3-band-text-width,1fr));
+  gap:var(--camap-v3-band-gap,72px);
+  align-items:stretch;
+  min-height:var(--camap-v3-band-min-height,auto);
+  padding:var(--camap-v3-band-margin-top,72px) var(--camap-v3-band-margin-right,72px) var(--camap-v3-band-margin-bottom,72px) var(--camap-v3-band-margin-left,72px);
+  background:transparent
+}
+.camap-v3-feature-band--text-only{grid-template-columns:minmax(0,1fr)}
+/* Previa FAIXA-01 na home real: com a imagem no fluxo, a altura natural dela
+ * (834x624 a 50%) ainda definia a linha e o texto (310 px) so esticava. A
+ * imagem sai do fluxo (absolute no bloco relativo): a altura da linha passa a
+ * ser a do texto (ou a altura minima) e a imagem preenche o bloco. A regra
+ * geral de imagens do shell (height:auto, especificidade 0,1,1) vencia a da
+ * extensao; por isso a imagem usa (0,2,0), so com classes proprias. */
+.camap-v3-feature-band__media{
+  position:relative;
+  margin:0;
+  border:0;
+  background:none;
+  overflow:hidden
+}
+.camap-v3-feature-band .camap-v3-feature-band__image{
+  position:absolute;
+  inset:0;
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:var(--camap-v3-band-image-fit,cover)
+}
+/* So imagem, sem texto: nada da a altura da linha; a imagem volta ao fluxo na
+ * altura natural (mesma especificidade 0,2,0 do modifier, depois da regra base). */
+.camap-v3-feature-band--image-only .camap-v3-feature-band__image{
+  position:static;
+  height:auto
+}
+.camap-v3-feature-band__content{
+  display:block;
+  align-self:center;
+  min-width:0
+}
+.camap-v3-feature-band__eyebrow{
+  display:block;
+  margin:0;
+  color:var(--camap-green,#00866b);
+  font:700 12px/1 Manrope,Arial,sans-serif;
+  letter-spacing:.16em;
+  text-transform:uppercase
+}
+.camap-v3-feature-band__heading{
+  margin:16px 0 0;
+  color:var(--camap-navy,#003b52);
+  font:600 clamp(32px,4vw,48px)/1.08 Manrope,Arial,sans-serif;
+  letter-spacing:-.035em
+}
+.camap-v3-feature-band__text{
+  margin:26px 0 0;
+  color:#234c58;
+  font:400 20px/1.55 var(--camap-font-body,'DM Sans',Arial,sans-serif)
+}
+.camap-v3-feature-band__text + .camap-v3-feature-band__text{
+  margin-top:16px;
+  color:var(--camap-muted,#627a82);
+  font-size:16px;
+  line-height:1.7
+}
+.camap-v3-feature-band__action{margin:25px 0 0}
+/* PADRONIZACAO (12/12/2026): o link de acao le as variaveis do contrato
+ * --mj-button-* (grupo "Botoes" da aba Avancado), com o desenho atual como
+ * reserva — sem nenhuma opcao preenchida o link continua o texto verde com
+ * seta. Os seletores ganham o prefixo da raiz (0,2,0) para vencer a regra
+ * generica de `button` do shell do template. */
+.camap-v3-feature-band .camap-v3-feature-band__link{
+  display:inline-flex;
+  align-items:center;
+  gap:12px;
+  padding:0;
+  border:0;
+  border-color:var(--mj-button-border-color,transparent);
+  border-radius:var(--mj-button-radius,0);
+  background:var(--mj-button-bg,none);
+  color:var(--mj-button-color,var(--camap-green,#00866b));
+  font:700 16px/1.5 var(--camap-font-body,'DM Sans',Arial,sans-serif);
+  font-size:var(--mj-button-font-size,16px);
+  font-weight:var(--mj-button-font-weight,700);
+  text-transform:var(--mj-button-text-transform,none);
+  text-decoration:none
+}
+.camap-v3-feature-band .camap-v3-feature-band__link:hover{
+  background:var(--mj-button-hover-bg,none);
+  color:var(--mj-button-hover-color,var(--camap-green-dark,#006f5a));
+  text-decoration:underline
+}
+.camap-v3-feature-band .camap-v3-feature-band__link:focus-visible{
+  outline:3px solid rgba(249,198,35,.7);
+  outline-offset:3px
+}
+@media (max-width:960px){
+  .camap-v3-feature-band{
+    grid-template-columns:minmax(0,1fr);
+    gap:45px;
+    min-height:0;
+    padding-block:48px
+  }
+  /* Uma coluna: sem texto ao lado para dar a altura, a imagem volta ao fluxo
+   * na altura natural (sem recorte). */
+  .camap-v3-feature-band .camap-v3-feature-band__image{
+    position:static;
+    height:auto
+  }
+}

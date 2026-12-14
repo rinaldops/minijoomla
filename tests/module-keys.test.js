@@ -118,13 +118,35 @@ const SAME_RENDER_CASES = [
       extensionKey: 'articles-category', title: 'Categoria', position: 'sidebar-right', enabled: true, ordering: 1,
       settingsJson: JSON.stringify({ limit: 3, category: 'news' })
     }]
+  },
+  /* F2-b: par da família CAMAP — a instância gravada com a chave antiga
+   * canoniza na canônica e desenha o MESMO HTML do módulo migrado
+   * (sob demanda pelo carregador nativo, mesma rota dos 17). */
+  {
+    legacy: 'camap-v3-hero', canonical: 'mod_banner_hero',
+    instances: () => [{
+      extensionKey: 'camap-v3-hero', title: 'Hero CAMAP', position: 'banner', enabled: true, ordering: 1,
+      settingsJson: JSON.stringify({ kicker: 'K', title: 'T', lead: 'L' })
+    }]
+  },
+  /* F2-c1: par do Mermaid — mesma regra (a instância legada canoniza na
+   * mod_diagram; classes .mod-mj-mermaid* preservadas — decisão 5). O
+   * render é síncrono (HTML de origem visível); o VENDOR não é provado
+   * aqui: a suíte própria (tests/mod-diagram.test.js) cobre o bind. */
+  {
+    legacy: 'mod_mj_mermaid', canonical: 'mod_diagram',
+    instances: () => [{
+      extensionKey: 'mod_mj_mermaid', title: 'Diagrama', position: 'main-bottom', enabled: true, ordering: 1,
+      settingsJson: JSON.stringify({ mermaidText: 'graph TD\nA --> B' })
+    }]
   }
 ];
 
 export async function runModuleKeysTests() {
-  /* (1) A tabela: 17 entradas, todas canônicas mod_*, canonização idempotente. */
+  /* (1) A tabela: 27 entradas (17 F1a + 9 CAMAP F2-b + mod_diagram F2-c1),
+   * todas canônicas mod_*, canonização idempotente. */
   const entries = Object.keys(LEGACY_MODULE_KEYS);
-  assert.equal(entries.length, 17, 'a tabela de correspondência tem as 17 entradas nativas');
+    assert.equal(entries.length, 41, 'a tabela de correspondência tem as 41 entradas (17 F1a + 9 CAMAP + diagram + 14 SPFx)');
   for (const [legacy, canonical] of Object.entries(LEGACY_MODULE_KEYS)) {
     assert.ok(canonical.startsWith('mod_'), `${legacy} → ${canonical} começa com mod_`);
     assert.ok(isLegacyModuleKey(legacy), `${legacy} é reconhecida como chave antiga`);
@@ -136,12 +158,12 @@ export async function runModuleKeysTests() {
   for (const value of [null, undefined, 42, {}, [], true]) {
     assert.strictEqual(canonicalModuleKey(value), value, `valor não-string ${String(value)} passa intacto`);
   }
-  assert.equal(BUILTIN_MODULE_TYPES.length, 17, 'os 17 tipos nativos continuam no catálogo');
+    assert.equal(BUILTIN_MODULE_TYPES.length, 41, 'os tipos nativos continuam no catálogo (total 41 da F2-c2)');
   assert.deepEqual(new Set(BUILTIN_MODULE_TYPES.map((type) => type.key)), new Set(Object.values(LEGACY_MODULE_KEYS)), 'as chaves do catálogo builtin são exatamente as canônicas da tabela');
   assert.deepEqual(new Set(BUILTIN_MODULE_KEYS), new Set(Object.values(LEGACY_MODULE_KEYS)), 'BUILTIN_MODULE_KEYS é a lista canônica');
-  assert.equal(NATIVE_MODULE_PACKAGES.length, 17, 'o número de pacotes nativos não muda');
+    assert.equal(NATIVE_MODULE_PACKAGES.length, 41, 'o número de pacotes nativos acompanha o catálogo');
   for (const pack of NATIVE_MODULE_PACKAGES) assert.equal(pack.folder, pack.key, `a pasta de ${pack.key} é a própria chave`);
-  console.log('ok - keys (1) tabela com 17 entradas canônicas mod_*, canonização idempotente');
+    console.log('ok - keys (1) tabela com 41 entradas canônicas mod_* (17 F1a + 9 CAMAP + diagram + 14 SPFx F2-c2), canonização idempotente');
 
   /* (2) Chave antiga e canônica desenham o MESMO HTML numa página completa. */
   for (const { legacy, canonical, instances } of SAME_RENDER_CASES) {
@@ -178,6 +200,30 @@ export async function runModuleKeysTests() {
     // O catálogo do painel resolve as DUAS formas para achar o tipo.
     assert.ok(findModuleType(moduleTypeCatalog([]), 'articles-latest'), 'findModuleType acha o tipo pela chave antiga');
     assert.ok(findModuleType(moduleTypeCatalog([]), 'mod_articles_latest'), 'findModuleType acha o tipo pela canônica');
+  }
+  {
+    const repositories = repositoriesFixture();
+    repositories.extensions = createFakeRepository([
+      { id: 1, key: 'articles-latest', type: 'Module', enabled: false },
+      { id: 2, key: 'articles-featured', type: 'Module', enabled: true },
+      { id: 3, key: 'third-party-block', type: 'Module', enabled: true }
+    ]);
+    repositories.moduleInstances = createFakeRepository([
+      { id: 10, etag: '"old"', title: 'Antigo', extensionKey: 'articles-latest', position: 'sidebar-right', settingsJson: '{"limit":3}' },
+      /* Chave de extensão genuinamente externa (nenhum alias/nativo): a
+       * F2-b tornou `camap-v3-*` alias — o exemplo externo agora é uma
+       * extensão de terceiros sem correspondência no núcleo. */
+      { id: 11, etag: '"external"', title: 'Externo', extensionKey: 'third-party-block', position: 'sidebar-right', settingsJson: '{}' }
+    ]);
+    const admin = createAdminService(repositories);
+    const native = await admin.moduleInstances.create({ title: 'Recentes', extensionKey: 'articles-latest', position: 'sidebar-right', settings: { limit: 3 } });
+    assert.equal(native.extensionKey, 'mod_articles_latest', 'registro legado desabilitado não toma a posse do nativo');
+    const featured = await admin.moduleInstances.create({ title: 'Destaque legado', extensionKey: 'articles-featured', position: 'sidebar-right', settings: {} });
+    assert.equal(featured.extensionKey, 'articles-featured', 'extensão articles-featured registrada mantém a posse');
+    await admin.moduleInstances.update(10, { title: 'Atualizado' }, { etag: '"old"' });
+    assert.equal((await admin.moduleInstances.get(10)).extensionKey, 'mod_articles_latest', 'edição converte a chave nativa antiga');
+    await admin.moduleInstances.update(11, { title: 'Externo atualizado' }, { etag: '"external"' });
+    assert.equal((await admin.moduleInstances.get(11)).extensionKey, 'third-party-block', 'edição preserva a chave da extensão externa');
   }
   console.log('ok - keys (3) painel aceita antiga e canônica e grava sempre a canônica');
 
@@ -249,20 +295,36 @@ export async function runModuleKeysTests() {
   }
   console.log('ok - keys (6) dados de exemplo gravam só chaves canônicas');
 
-  /* (7) Chave desconhecida ou de extensão passa intacta. */
+  /* (7) Chave desconhecida ou de extensão passa intacta; alias de família
+   * migrada (F2-b/CAMAP, F2-c1/diagram, F2-c2/SPFx) canoniza — o
+   * comportamento é DIFERENTE por design desde que a família é nativa. */
   {
-    for (const untouched of ['camap-v3-hero', 'mod_mj_hero', 'extensao-qualquer', 'mod_desconhecido']) {
+    for (const untouched of ['extensao-qualquer', 'mod_desconhecido', 'third-party-block', 'mod_mj_widget_nao_migrado']) {
       assert.equal(canonicalModuleKey(untouched), untouched, `${untouched} passa intacta`);
       assert.equal(isLegacyModuleKey(untouched), false, `${untouched} não é tratada como chave antiga de nativo`);
     }
-    // No resolvedor de entradas, a chave de extensão também chega como está.
+    // F2-b: a família CAMAP agora é alias — canoniza na fronteira.
+    for (const [alias, canonical] of [['camap-v3-hero', 'mod_banner_hero'], ['camap-v3-mission', 'mod_quote_band'], ['camap-v3-footer', 'mod_footer_menu']]) {
+      assert.equal(canonicalModuleKey(alias), canonical, `${alias} canoniza para ${canonical} (F2-b)`);
+      assert.equal(isLegacyModuleKey(alias), true, `${alias} é reconhecida como chave antiga da família migrada`);
+    }
+    // F2-c2: os 14 SPFx agora são aliases — canonizam na fronteira
+    // (`mod_mj_*` era chaves de extensão até a F2-c2; a migração as torna
+    // legado com canônica nativa, a MESMA regra da F2-b/F2-c1).
+    for (const [alias, canonical] of [['mod_mj_hero', 'mod_articles_showcase'], ['mod_mj_news', 'mod_news_feed'], ['mod_mj_group_viewer', 'mod_site_groups'], ['mod_mj_enhanced_button', 'mod_button']]) {
+      assert.equal(canonicalModuleKey(alias), canonical, `${alias} canoniza para ${canonical} (F2-c2)`);
+      assert.equal(isLegacyModuleKey(alias), true, `${alias} é reconhecida como chave antiga da família migrada (F2-c2)`);
+    }
+    // No resolvedor de entradas, a chave de extensão também chega como está;
+    // a da família migrada canoniza (alias ativo).
     const entries = resolveModuleEntries([
       { extensionKey: 'camap-v3-hero', position: 'sidebar', enabled: true },
-      { extensionKey: 'mod_mj_hero', position: 'sidebar', enabled: true }
+      { extensionKey: 'mod_mj_hero', position: 'sidebar', enabled: true },
+      { extensionKey: 'third-party-block', position: 'sidebar', enabled: true }
     ]);
-    assert.deepEqual(entries.sidebar.map((entry) => entry.name), ['camap-v3-hero', 'mod_mj_hero'], 'chaves de extensão trafegam sem canonização');
+    assert.deepEqual(entries.sidebar.map((entry) => entry.name), ['mod_banner_hero', 'mod_articles_showcase', 'third-party-block'], 'as chaves das famílias migradas (CAMAP F2-b, SPFx F2-c2) canonizam no resolvedor; a de extensão externa trafega como está');
   }
-  console.log('ok - keys (7) chave desconhecida ou de extensão (camap-v3-hero, mod_mj_hero) passa intacta');
+  console.log('ok - keys (7) chave desconhecida ou de extensão passa intacta; alias das famílias migradas (CAMAP F2-b, diagram F2-c1, SPFx F2-c2) canoniza');
 
   console.log('module keys f1a: 7 grupos de testes aprovados');
 }

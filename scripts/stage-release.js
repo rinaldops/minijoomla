@@ -3,6 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateModuleManifests } from './module-manifests.js';
+import { assertNativeModuleArtifact } from './native-module-metadata.js';
 
 const PROJECT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = join(PROJECT, 'tmp');
@@ -129,9 +130,16 @@ function jsReferences(text, name) {
         if (list[j].value === 'function' || list[j].value === 'class') break;
       }
     }
-    if (token.value === 'URL' && list[i - 1]?.value === 'new' && list[i + 1]?.value === '(' &&
-      list[i + 2]?.type === 'string' && list.slice(i + 3, i + 9).map((entry) => entry.value).join('') === ',import.meta.url') {
-      references.push({ ...list[i + 2], directory: list[i + 2].value.endsWith('/') });
+    if (token.value === 'URL' && list[i - 1]?.value === 'new' && list[i + 1]?.value === '(' && list[i + 2]?.type === 'string') {
+      /* Duas bases literais equivalentes: o idiomático `import.meta.url` e
+       * o `String(importMetaUrl)` (o módulo do diagrama F2-c1 resolve o
+       * vendor contra a mesma URL do módulo; ambas são estáticas e locais
+       * — nenhum especificador dinâmico passa pelo grafo). No formato com
+       * String(...) os seis tokens do tail incluem os DOIS fechamentos. */
+      const tail = list.slice(i + 3, i + 9).map((entry) => entry.value).join('');
+      if (tail === ',import.meta.url' || tail === ',String(importMetaUrl))') {
+        references.push({ ...list[i + 2], directory: list[i + 2].value.endsWith('/') });
+      }
     }
   }
   return [...new Map(references.map((entry) => [entry.start, entry])).values()];
@@ -191,6 +199,31 @@ export function stageRelease({ version, output, target = 'all', sourceRoot: sour
   noLinks(destination);
   if (existsSync(destination)) throw new Error(`Destino já existe; sobrescrita proibida: ${destination}`);
   const src = sourceRoot(sourceOption, SOURCE);
+  const nativeInputs = new Map();
+  const nativeDirectories = new Map();
+  const catalogFile = join(src, 'libraries/minijoomla/application/native-module-catalog.generated.js');
+  if (src === SOURCE || existsSync(catalogFile)) {
+    noLinks(catalogFile);
+    if (!lstatSync(catalogFile).isFile()) throw new Error('Catálogo nativo não é arquivo regular.');
+    assertWithin(src, realpathSync(catalogFile));
+    nativeInputs.set(catalogFile, readFileSync(catalogFile));
+    const modulesRoot = join(src, 'modules');
+    noLinks(modulesRoot);
+    assertWithin(src, realpathSync(modulesRoot));
+    nativeDirectories.set(modulesRoot, readdirSync(modulesRoot).sort());
+    for (const entry of readdirSync(modulesRoot, { withFileTypes: true })) {
+      if (!/^mod_[a-z0-9_]+$/.test(entry.name)) continue;
+      const folder = join(modulesRoot, entry.name);
+      noLinks(folder);
+      if (!lstatSync(folder).isDirectory()) continue;
+      const manifest = join(folder, `${entry.name}.xml`);
+      noLinks(manifest);
+      if (!lstatSync(manifest).isFile()) throw new Error('Manifesto nativo não é arquivo regular.');
+      assertWithin(src, realpathSync(manifest));
+      nativeInputs.set(manifest, readFileSync(manifest));
+    }
+    assertNativeModuleArtifact(src);
+  }
   // Core never opens the sibling, even if it is absent. An unused fixture
   // override still cannot authorize paths outside tmp or through links.
   if (target === 'core' && packageOption !== undefined) {
@@ -201,8 +234,8 @@ export function stageRelease({ version, output, target = 'all', sourceRoot: sour
   const packages = target === 'core' ? null : sourceRoot(packageOption, PACKAGES);
   if (within(src, destination) || within(destination, src) || (packages && (within(packages, destination) || within(destination, packages)))) throw new Error('Destino e fontes não podem se sobrepor.');
   const files = new Map();
-  const originals = new Map();
-  const sourceDirectories = new Map();
+  const originals = new Map(nativeInputs);
+  const sourceDirectories = new Map(nativeDirectories);
   const queue = [];
   const coreThirdPartyLicenses = [];
   function enqueue(source, destinationName) {
@@ -219,6 +252,7 @@ export function stageRelease({ version, output, target = 'all', sourceRoot: sour
     assertWithin(root, realpathSync(source));
     if (!files.has(destinationName)) {
       const data = readFileSync(source);
+      if (originals.has(source) && !originals.get(source).equals(data)) throw new Error(`Fonte alterada durante o estágio; tente novamente após estabilizar: ${source}`);
       files.set(destinationName, data);
       originals.set(source, data);
       queue.push({ source, target: destinationName });
@@ -305,6 +339,18 @@ export function stageRelease({ version, output, target = 'all', sourceRoot: sour
         }
       }
     }
+    /* Revisão F2-c1 (Luna): o target site tem grafo FECHADO a partir do
+     * mount site — sem isso as folhas de módulo nativo (F2-b/F2-c1) e o
+     * VENDOR do diagrama ficavam de fora do pacote (o js+xml entravam, o
+     * css/js de mídia não). NATIVE_MODULE_STYLES declara os caminhos
+     * RELATIVOS ao loader; cada caminho ../../../media/… entra no grafo
+     * como dependência REAL (o mesmo critério do template-runtime). */
+    if (target === 'libraries/minijoomla/modules/native-module-loader.js') {
+      for (const asset of text.matchAll(/['"](\.\.\/\.\.\/\.\.\/media\/[^'"]+\.css)['"]/g)) {
+        const path = resolve(dirname(source), asset[1]);
+        enqueue(path, releasePath(src, path));
+      }
+    }
     for (const edit of edits.sort((a, b) => b.start - a.start)) rewritten = rewritten.slice(0, edit.start) + edit.replacement + rewritten.slice(edit.end);
     if (edits.length) files.set(target, Buffer.from(rewritten));
   }
@@ -361,10 +407,28 @@ export function stageRelease({ version, output, target = 'all', sourceRoot: sour
       files.set(name, data);
       coreThirdPartyLicenses.push(name);
     }
-    const parseXmlNotice = coreThirdPartyLicenses.length
-      ? '\n\nBundled parser: @rgrove/parse-xml 5.0.0, ISC License. See libraries/vendor/parse-xml/LICENSE and notices.txt.\nBundled icon artwork: Fluent UI System Icons (@fluentui/svg-icons), MIT License, Copyright (c) Microsoft Corporation. See docs/licenses/fluentui-system-icons-MIT.txt.'
-      : '';
-    files.set('docs/THIRD-PARTY-NOTICES.md', Buffer.from(`# Notices for the core staging target\n\nOriginal MINIJOOMLA code: GPL-2.0-or-later. See ../LICENSE.md and licenses/GPL-2.0.txt.${parseXmlNotice}\n\nThis target contains the local public runtime and injectable administration UI,\nincluding MINIJOOMLA's editor bridge, but no TinyMCE runtime or SPMIDDLE source.\nTheir notices and unresolved distribution obligations are not a claim of\ncompliance for this target and still apply to distributions that include them.\n\nJoomla/Atum/Cassiopeia are references, not an endorsement or a grant of trademark\nrights. This staging operation does not audit rights, data or release readiness.\n`));
+    /* Revisão Luna (2ª): o vendor Mermaid entra no core pelo grafo fechado
+     * dos módulos nativos — o aviso MIT acompanha o vendor SEMPRE que ele
+     * é incluído, em qualquer target (o mesmo contrato do parse-xml:
+     * notices.txt ao lado + cópia canônica em docs/licenses/). */
+    if (files.has('media/mod_diagram/js/mermaid.min.js')) {
+      const noticesName = 'media/mod_diagram/js/notices.txt';
+      enqueue(join(src, ...noticesName.split('/')), noticesName);
+      const canonicalName = 'docs/licenses/mermaid-MIT.txt';
+      const source = join(PROJECT, canonicalName);
+      noLinks(source);
+      if (!existsSync(source) || !lstatSync(source).isFile()) throw new Error(`Licença de terceiro ausente: ${canonicalName}`);
+      const data = readFileSync(source);
+      originals.set(source, data);
+      files.set(canonicalName, data);
+      coreThirdPartyLicenses.push(noticesName, canonicalName);
+    }
+    const thirdPartyNotice = [];
+    if (files.has('libraries/vendor/parse-xml/parse-xml.js')) thirdPartyNotice.push('Bundled parser: @rgrove/parse-xml 5.0.0, ISC License. See libraries/vendor/parse-xml/LICENSE and notices.txt.');
+    if (files.has('libraries/minijoomla/icons/icons.js')) thirdPartyNotice.push('Bundled icon artwork: Fluent UI System Icons (@fluentui/svg-icons), MIT License, Copyright (c) Microsoft Corporation. See docs/licenses/fluentui-system-icons-MIT.txt.');
+    if (files.has('media/mod_diagram/js/mermaid.min.js')) thirdPartyNotice.push('Bundled diagram library: Mermaid 12.3.0, MIT License, Copyright (c) 2014 - 2022 Knut Sveidqvist. See media/mod_diagram/js/notices.txt and docs/licenses/mermaid-MIT.txt.');
+    const thirdPartyText = thirdPartyNotice.length ? `\n\n${thirdPartyNotice.join('\n')}` : '';
+    files.set('docs/THIRD-PARTY-NOTICES.md', Buffer.from(`# Notices for the core staging target\n\nOriginal MINIJOOMLA code: GPL-2.0-or-later. See ../LICENSE.md and licenses/GPL-2.0.txt.${thirdPartyText}\n\nThis target contains the local public runtime and injectable administration UI,\nincluding MINIJOOMLA's editor bridge, but no TinyMCE runtime or SPMIDDLE source.\nTheir notices and unresolved distribution obligations are not a claim of\ncompliance for this target and still apply to distributions that include them.\n\nJoomla/Atum/Cassiopeia are references, not an endorsement or a grant of trademark\nrights. This staging operation does not audit rights, data or release readiness.\n`));
   }
   if (target !== 'core') {
     // Preserve the project's original license and bounded notices alongside
@@ -376,6 +440,22 @@ export function stageRelease({ version, output, target = 'all', sourceRoot: sour
       const data = readFileSync(source);
       originals.set(source, data);
       files.set(name, data);
+    }
+    /* Revisão F2-c1 (Luna): o vendor Mermaid empacotado exige o aviso MIT
+     * ao lado (o mesmo contrato de vendor do projeto: parse-xml/tinymce).
+     * O nome notices.txt é o basename autorizado pelo allowedFile. */
+    if (files.has('media/mod_diagram/js/mermaid.min.js')) {
+      const noticesPath = 'media/mod_diagram/js/notices.txt';
+      enqueue(join(src, ...noticesPath.split('/')), noticesPath);
+      // A cópia canônica de referência também acompanha (documentação de
+      // third-party do projeto já lista docs/licenses/).
+      const canonicalNotice = 'docs/licenses/mermaid-MIT.txt';
+      const source = join(PROJECT, canonicalNotice);
+      noLinks(source);
+      if (!existsSync(source) || !lstatSync(source).isFile()) throw new Error(`Aviso/licença do projeto ausente: ${canonicalNotice}`);
+      const data = readFileSync(source);
+      originals.set(source, data);
+      files.set(canonicalNotice, data);
     }
   }
   if ([...files.keys()].some((name) => name.startsWith('libraries/vendor/spmiddle/'))) {
@@ -407,7 +487,7 @@ ${Object.entries(available).map(([key, path]) => `    ${key}: await import('./${
   files.set('entrypoints.json', Buffer.from(json({
     version, target, entrypoints: available, loader: 'loader.js', editorBase: files.has('media/vendor/tinymce/tinymce.min.js') ? 'media/vendor/tinymce/' : null,
     ...(target !== 'core' ? {
-      licenses: ['LICENSE.md', 'docs/licenses/GPL-2.0.txt', 'docs/THIRD-PARTY-NOTICES.md', ...(files.has('libraries/vendor/spmiddle/LICENSE') ? ['libraries/vendor/spmiddle/LICENSE'] : []), ...(files.has('libraries/vendor/parse-xml/LICENSE') ? ['libraries/vendor/parse-xml/LICENSE', 'libraries/vendor/parse-xml/notices.txt'] : []), ...(files.has('docs/licenses/fluentui-system-icons-MIT.txt') ? ['docs/licenses/fluentui-system-icons-MIT.txt'] : [])],
+      licenses: ['LICENSE.md', 'docs/licenses/GPL-2.0.txt', 'docs/THIRD-PARTY-NOTICES.md', ...(files.has('libraries/vendor/spmiddle/LICENSE') ? ['libraries/vendor/spmiddle/LICENSE'] : []), ...(files.has('libraries/vendor/parse-xml/LICENSE') ? ['libraries/vendor/parse-xml/LICENSE', 'libraries/vendor/parse-xml/notices.txt'] : []), ...(files.has('docs/licenses/fluentui-system-icons-MIT.txt') && files.has('libraries/minijoomla/icons/icons.js') ? ['docs/licenses/fluentui-system-icons-MIT.txt'] : []), ...(files.has('media/mod_diagram/js/notices.txt') ? ['media/mod_diagram/js/notices.txt', 'docs/licenses/mermaid-MIT.txt'] : [])],
       publicationApproved: false
     } : {}),
     hostInjection: target === 'core'

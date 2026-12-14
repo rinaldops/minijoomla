@@ -1,0 +1,247 @@
+/* mod-mj-quick-links-pro — todos os seletores nascem da raiz .mod-mj-quick-links-pro */
+.mod-mj-quick-links-pro {
+  font-family: var(--mj-font, inherit);
+  padding: 20px;
+}
+
+.mod-mj-quick-links-pro__description {
+  color: var(--mj-muted, #5f6b7a);
+  margin: 0 0 16px;
+}
+
+.mod-mj-quick-links-pro__grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Todos os estilos: itens com o mesmo tamanho do maior — <li> flex e
+ * link esticado (`flex: 1`), colunas iguais e `grid-auto-rows: 1fr`. */
+.mod-mj-quick-links-pro__entry {
+  display: flex;
+}
+
+/* ícone (imagem de introdução ou inicial) */
+.mod-mj-quick-links-pro__icon {
+  font-size: 28px;
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  color: var(--mj-accent, #0b6e4f);
+  flex-shrink: 0;
+}
+
+.mod-mj-quick-links-pro__icon--initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--mj-accent, #0b6e4f);
+  color: var(--mj-surface, #ffffff);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.mod-mj-quick-links-pro__icon--svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mj-accent, #0b6e4f);
+}
+
+.mod-mj-quick-links-pro__icon--svg svg {
+  display: block;
+}
+
+/* ===== CARDS ===== */
+.mod-mj-quick-links-pro__grid--cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  /* Cartões com a mesma altura: linhas iguais ao cartão mais alto. */
+  grid-auto-rows: 1fr;
+  gap: 20px;
+}
+
+.mod-mj-quick-links-pro__card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background-color: var(--mj-surface, #ffffff);
+  border: 1px solid var(--mj-line, #d9dee5);
+  border-radius: 10px;
+  padding: 20px;
+  text-decoration: none;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
+}
+
+.mod-mj-quick-links-pro__card:hover {
+  transform: translateY(-4px) scale(1.02);
+  box-shadow: 0 8px 14px rgba(0, 0, 0, 0.15);
+  border-color: var(--mj-accent, #0b6e4f);
+}
+
+.mod-mj-quick-links-pro__card-icon {
+  margin-bottom: 10px;
+}
+
+.mod-mj-quick-links-pro__card-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mod-mj-quick-links-pro__card-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--mj-ink, #1f2933);
+  margin-bottom: 6px;
+  /* Título longo quebra linha dentro do cartão, sem cortar. */
+  overflow-wrap: anywhere;
+}
+
+.mod-mj-quick-links-pro__summary {
+  font-size: 13px;
+  color: var(--mj-muted, #5f6b7a);
+  line-height: 1.4;
+}
+
+/* ===== BUTTONS ===== */
+/* Pílulas com o mesmo tamanho: grade com colunas iguais e linhas iguais
+ * (título longo quebra dentro da pílula, sem cortar). */
+.mod-mj-quick-links-pro__grid--buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 12px;
+}
+
+/* Pílula de link usada como botão: regra 2 do lote 4 — o seletor tem duas
+ * classes (especificidade (0,2,0)) para vencer o `.camap-v3-template
+ * button` do template e define explicitamente o visual completo. Cores do
+ * grupo "Botões" da aba Avançado (`--mj-button-…`, no invólucro do módulo);
+ * sem opção preenchida, o visual é o atual. */
+.mod-mj-quick-links-pro .mod-mj-quick-links-pro__button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  background: var(--mj-button-bg, linear-gradient(90deg, var(--mj-accent, #0b6e4f), var(--mj-accent-dark, #084f39)));
+  color: var(--mj-button-color, #fff);
+  border: none;
+  border-radius: var(--mj-button-radius, 6px);
+  font-size: var(--mj-button-font-size, 14px);
+  font-weight: var(--mj-button-font-weight, 500);
+  text-transform: var(--mj-button-text-transform, none);
+  min-height: 44px;
+  text-decoration: none;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.mod-mj-quick-links-pro .mod-mj-quick-links-pro__button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+  background: var(--mj-button-hover-bg, linear-gradient(90deg, var(--mj-accent, #0b6e4f), var(--mj-accent-dark, #084f39)));
+  color: var(--mj-button-hover-color, #fff);
+}
+
+.mod-mj-quick-links-pro__button .mod-mj-quick-links-pro__icon {
+  font-size: 16px;
+  width: 20px;
+  height: 20px;
+  color: #fff;
+  background: transparent;
+  margin-bottom: 0;
+}
+
+.mod-mj-quick-links-pro__button .mod-mj-quick-links-pro__icon--initial {
+  background: transparent;
+  font-size: 14px;
+}
+
+.mod-mj-quick-links-pro__button .mod-mj-quick-links-pro__icon--svg {
+  width: 20px;
+  height: 20px;
+  margin-bottom: 0;
+}
+
+.mod-mj-quick-links-pro__button .mod-mj-quick-links-pro__icon--svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mod-mj-quick-links-pro__text {
+  overflow-wrap: anywhere;
+}
+
+/* ===== largura em % (novo cardWidth) ===== */
+/* Com cardWidth definido (5–100) o module.js coloca A PRÓPRIA grade
+ * inline no <ul>: grid-template-columns:repeat(auto-fit, calc(N% − Gpx))
+ * com justify-content:center — a track é N% da largura do módulo MENOS
+ * o gap G do estilo (20/12/4 px), então ~⌊100/N⌋ itens cabem por linha
+ * contando o espaçamento (30% ⇒ ~3; 50% ⇒ 2; 90/100% ⇒ 1) e a grade
+ * fica centralizada quando sobra espaço. A classe __grid--percent abaixo
+ * só desliga o teto de largura da Lista quando há largura em %. */
+/* Duas classes: tem de vencer o `max-width:320px` de __grid--list, declarado mais abaixo (revisão M4b, 10/12). */
+.mod-mj-quick-links-pro__grid--list.mod-mj-quick-links-pro__grid--percent,
+.mod-mj-quick-links-pro__grid--percent {
+  max-width: none;
+}
+
+/* ===== LIST ===== */
+.mod-mj-quick-links-pro__grid--list {
+  display: grid;
+  /* Mesma altura de linha e largura uniforme, como pedido. */
+  grid-auto-rows: 1fr;
+  gap: 4px;
+  max-width: 320px;
+}
+
+.mod-mj-quick-links-pro__list-item {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  text-decoration: none;
+  transition: padding-left 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+  color: var(--mj-ink, #1f2933);
+  background-color: var(--mj-surface, #ffffff);
+  border-left: 3px solid transparent;
+}
+
+.mod-mj-quick-links-pro__list-item:hover {
+  background-color: rgba(11, 110, 79, 0.08);
+  color: var(--mj-accent, #0b6e4f);
+  border-left-color: var(--mj-accent, #0b6e4f);
+  padding-left: 16px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.mod-mj-quick-links-pro__list-item .mod-mj-quick-links-pro__icon {
+  font-size: 18px;
+  width: 24px;
+  height: 24px;
+  margin-bottom: 0;
+}
+
+.mod-mj-quick-links-pro__list-item .mod-mj-quick-links-pro__icon--initial {
+  font-size: 13px;
+}
+
+.mod-mj-quick-links-pro__list-item .mod-mj-quick-links-pro__icon--svg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mod-mj-quick-links-pro__list-item .mod-mj-quick-links-pro__icon--svg svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

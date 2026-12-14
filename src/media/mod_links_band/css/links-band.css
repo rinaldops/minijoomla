@@ -1,0 +1,113 @@
+/*
+ * Extensao `camap-v3-links-band` - CAMAP V3.
+ *
+ * CSS PROPRIO da extensao (diretriz de arquitetura modular, 22/11/2026).
+ * Paridade estrutural com `.links-section` / `.links-title` / `.quick-links`
+ * do prototipo (docs/referencia-prototipo/prototipo-index.css L179-189),
+ * conforme docs/ESPEC-PARIDADE-VISUAL.md secao 6: fundo ice, grade de ties
+ * colunas com bordas #c8dbd7 (literais dados pela secao 6 para este bloco),
+ * uma coluna em <=720.
+ *
+ * LINKS-01 (28/11/2026): reescrita no padrao aprovado da home (modelo
+ * news-band 0.3.0, commit 323a28a). A raiz ganha `box-sizing:border-box` e o
+ * recuo `clamp(24px,5vw,72px)` que alinha o conteudo em x=153, como
+ * hero/missao/gerencias/agenda/noticias; os contêineres internos PERDERAM
+ * `width:min(1180px,...)`, `max-width:1180px` e `margin-inline:auto` — nao
+ * existe mais a coluna central de 1180px. O cabecalho EMPILHA eyebrow sobre
+ * heading a esquerda, como no modelo (o bloco `link-filters` do prototipo
+ * nao e reproduzido: filtros so existiriam com tags reais).
+ *
+ * Contrato de classes conferido linha a linha em
+ * `extensions/camap-v3-links-band/module.js` — nao sao nomes supostos:
+ *   section.camap-v3-links-band
+ *   div.camap-v3-links-band__head > span.__eyebrow + h2.__heading
+ *   ul.camap-v3-links-band__list > li.__item > a.__link
+ *     a.__link > span.__label + span.__icon (LINKS-01)
+ *   p.camap-v3-links-band__empty        (estado vazio honesto)
+ *
+ * Contraste/§2 (decisao do coordenador, msg_e1c497fcfec9): o eyebrow e o
+ * icone usam `--camap-green-dark` (5.668:1 sobre o ice, AA) — o `#00866b` da
+ * ordem cai para 4.196:1 sobre o ice e reprovava a checagem normativa §2; o
+ * anel de foco segue o par §2 (outline-offset:3px). O cabecalho EMPILHA o
+ * eyebrow sobre o heading, ambos a esquerda, como no modelo `.links-title`
+ * (a linha `space-between` da tabela nao se aplica: o markup nao tem o bloco
+ * de filtros como segundo item do flex).
+ *
+ * NENHUM seletor do shell.
+ */
+
+.camap-v3-links-band{
+  box-sizing:border-box;
+  background:var(--camap-ice,#eef8f6);
+  padding:75px clamp(24px,5vw,72px)
+}
+.camap-v3-links-band__head{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start
+}
+.camap-v3-links-band__eyebrow{
+  display:block;
+  margin:0;
+  color:var(--camap-green-dark,#006f5a);
+  font:700 12px/1 Manrope,Arial,sans-serif;
+  letter-spacing:.16em;
+  text-transform:uppercase
+}
+.camap-v3-links-band__heading{
+  margin:10px 0 0;
+  color:var(--camap-navy,#003b52);
+  font:600 40px/1.08 Manrope,Arial,sans-serif;
+  letter-spacing:-.035em
+}
+.camap-v3-links-band__list{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  margin:35px 0 0;
+  padding:0;
+  list-style:none;
+  border-top:1px solid #c8dbd7
+}
+.camap-v3-links-band__item{
+  margin:0;
+  border-bottom:1px solid #c8dbd7
+}
+.camap-v3-links-band__item:nth-child(3n+2){
+  border-inline:1px solid #c8dbd7
+}
+.camap-v3-links-band__link{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:16px;
+  height:100%;
+  box-sizing:border-box;
+  padding:22px 18px;
+  color:var(--camap-navy,#003b52);
+  font:600 16px/1.4 "DM Sans",Arial,sans-serif;
+  text-decoration:none
+}
+.camap-v3-links-band__link:hover{
+  color:var(--camap-green-dark,#006f5a);
+  background:#fff
+}
+.camap-v3-links-band__link:focus-visible{
+  outline:3px solid rgba(249,198,35,.7);
+  outline-offset:3px
+}
+/* LINKS-01: o rotulo vive no proprio span, para nao colar no icone; o icone e
+ * decorativo (aria-hidden no markup) e nunca encolhe a linha do rotulo. */
+.camap-v3-links-band__icon{
+  flex:none;
+  color:var(--camap-green-dark,#006f5a);
+  font:700 16px/1 "DM Sans",Arial,sans-serif
+}
+.camap-v3-links-band__empty{
+  margin:0;
+  color:var(--camap-ink,#173e4c)
+}
+
+@media (max-width:720px){
+  .camap-v3-links-band__list{grid-template-columns:minmax(0,1fr)}
+  .camap-v3-links-band__item:nth-child(3n+2){border-inline:0}
+}
