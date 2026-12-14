@@ -343,6 +343,30 @@ body{margin:0;background:var(--atum-bg-light)}
 .admin-discovery-list li{border:1px solid var(--atum-border);padding:.75rem 1rem;background:#fff}
 .admin-discovery-list li.admin-discovery-error{color:var(--atum-gray-900);background:var(--atum-danger-bg);border-color:var(--atum-danger);border-inline-start-width:.25rem}
 
+/* R-03 history metadata: readable, labeled rows without the browser's default
+ * inline definition-list indentation; scoped to this page only. */
+.admin-shell .admin-history-page [data-history-list][hidden],
+.admin-shell .admin-history-page [data-history-patch-summary][hidden],
+.admin-shell .admin-history-page [data-history-patch-empty][hidden]{display:none}
+.admin-shell .admin-history-page [data-history-list],
+.admin-shell .admin-history-page [data-history-patch-summary]{list-style:none;padding:0;margin:0;display:grid;gap:.5rem}
+.admin-shell .admin-history-page [data-history-list]>li,
+.admin-shell .admin-history-page [data-history-patch-summary]>li{border:1px solid var(--atum-border);padding:.75rem 1rem;background:#fff}
+.admin-shell .admin-history-page [data-history-list] dl,
+.admin-shell .admin-history-page [data-history-patch-summary] dl{display:grid;gap:.35rem;margin:0}
+.admin-shell .admin-history-page [data-history-list] dl>div,
+.admin-shell .admin-history-page [data-history-patch-summary] dl>div{display:grid;grid-template-columns:minmax(8rem,.35fr) minmax(0,1fr);gap:.5rem;align-items:baseline;min-width:0}
+.admin-shell .admin-history-page [data-history-list] dt,
+.admin-shell .admin-history-page [data-history-patch-summary] dt{font-weight:600;color:var(--atum-gray-700)}
+.admin-shell .admin-history-page [data-history-list] dd,
+.admin-shell .admin-history-page [data-history-patch-summary] dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.admin-shell .admin-history-page [data-history-patch-empty]{margin:0;padding:.5rem .75rem;text-align:left}
+.admin-shell .admin-history-page .admin-form-actions{margin-block:.75rem}
+@media(max-width:36rem){
+  .admin-shell .admin-history-page [data-history-list] dl>div,
+  .admin-shell .admin-history-page [data-history-patch-summary] dl>div{grid-template-columns:minmax(5.5rem,.4fr) minmax(0,1fr);gap:.375rem}
+}
+
 /* Foco sólido: azul no claro, branco no menu e nas ações preenchidas. */
 .admin-shell :focus-visible{outline:2px solid var(--atum-link);outline-offset:2px}
 .admin-header :focus-visible{outline-color:#fff;outline-offset:-4px}

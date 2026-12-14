@@ -1,0 +1,30 @@
+{
+  "source": "GET /_api/web/lists(guid'{R03-Prova-Versoes}')/items(1)/versions?$select=VersionId,VersionLabel,IsCurrentVersion,Title,Fase0Marker,Created,Modified,Author,ID",
+  "status": 200,
+  "contentType": "application/json;odata=nometadata",
+  "responseShape": "{ value: Version[] }",
+  "nextLink": null,
+  "metadataOnly": true,
+  "versions": [
+    { "VersionId": 2048, "VersionLabel": "4.0", "IsCurrentVersion": true, "Title": "R03 phase0 synthetic version probe", "Fase0Marker": "edit-3", "Created": "<redacted-date>", "Modified": "<redacted-date>", "Author": "<redacted-author>", "ID": 1 },
+    { "VersionId": 1536, "VersionLabel": "3.0", "IsCurrentVersion": false, "Title": "R03 phase0 synthetic version probe", "Fase0Marker": "edit-2", "Created": "<redacted-date>", "Modified": "<redacted-date>", "Author": "<redacted-author>", "ID": 1 },
+    { "VersionId": 1024, "VersionLabel": "2.0", "IsCurrentVersion": false, "Title": "R03 phase0 synthetic version probe", "Fase0Marker": "edit-1", "Created": "<redacted-date>", "Modified": "<redacted-date>", "Author": "<redacted-author>", "ID": 1 },
+    { "VersionId": 512, "VersionLabel": "1.0", "IsCurrentVersion": false, "Title": "R03 phase0 synthetic version probe", "Fase0Marker": "baseline", "Created": "<redacted-date>", "Modified": "<redacted-date>", "Author": "<redacted-author>", "ID": 1 }
+  ],
+  "versionFieldsEndpoint": {
+    "path": "versions(512)",
+    "status": 200,
+    "responseShape": "version object with selected values",
+    "authorShape": { "type": "object", "keys": ["LookupId", "LookupValue", "Email"], "values": "<redacted>" }
+  },
+  "fieldsSubpath": {
+    "path": "versions(512)/fields",
+    "status": 200,
+    "responseShape": "{ value: FieldDefinition[] }",
+    "containsVersionValues": false
+  },
+  "notes": [
+    "This was the initial four-row read. Later three guarded R03 readback probes created versions; final GET returned 8 rows despite MajorVersionLimit=3, so exact retention semantics remain unproven.",
+    "All dynamic identity/date values redacted; values in this fixture are synthetic only."
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "list": "R03-Prova-Versoes",
+  "itemId": 1,
+  "status": 200,
+  "versioning": true,
+  "versionLimitSetting": 3,
+  "syntheticPayload": {
+    "Title": "R03 phase0 synthetic version probe",
+    "Fase0Marker": "typed-edit-1",
+    "Fase0Bool": true,
+    "Fase0Number": 7,
+    "Fase0Date": "2026-12-13T19:00:00Z",
+    "Fase0Json": "{\"sample\":\"synthetic\",\"count\":1}"
+  },
+  "fields": [
+    { "internalName": "Fase0Marker", "type": "Text", "value": "typed-edit-1" },
+    { "internalName": "Fase0Bool", "type": "Boolean", "value": true },
+    { "internalName": "Fase0Number", "type": "Number", "value": 7 },
+    { "internalName": "Fase0Date", "type": "DateTime", "value": "2026-12-13T19:00:00Z" },
+    { "internalName": "Fase0Json", "type": "Note/MultilineText", "value": "{\"sample\":\"synthetic\",\"count\":1}" }
+  ],
+  "merge": { "status": 204, "readbackStatus": 200, "etagAdvanced": true },
+  "pagination": { "nometadata": "value[] all 8; $top ignored; no nextLink", "verbose": "d.results one when $top=1; no __next" },
+  "authorShape": { "type": "object", "keys": ["LookupId", "LookupValue", "Email"], "values": "<redacted>" },
+  "limitations": [
+    "MajorVersionLimit=3 while final history has 8 versions; retention cap not proven.",
+    "Author/date values are redacted; no real content was read.",
+    "Pagination has not been demonstrated for a list larger than this small history."
+  ]
+}

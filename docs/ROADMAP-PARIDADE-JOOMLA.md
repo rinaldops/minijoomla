@@ -1,12 +1,12 @@
 # Roadmap: o que falta do Joomla no MiniJoomla
 
-Situação: roadmap de paridade aprovado; R-01 teve implementação/publicação em 0.23.0 e validação visual/funcional complementar isolada concluída, com **aceite integral em produção/Fiori e integração/fechamento Git ainda pendentes**. Os demais itens mantêm o requisito de plano próprio e aprovação antes de virar código. Itens independentes devem avançar em paralelo sempre que isso não interferir em outras frentes.
+Situação (13/12/2026): R-01 foi integrado ao `main` (`6120bf7`) e enviado por SSH; os agregadores estão registrados em `b1c1be3` e `9619e72`. A validação visual/funcional complementar isolada foi concluída. **O aceite integral no Fiori/produção continua pendente**, separado do fechamento Git já concluído. A MiniJoomla 0.24.1 foi publicada no `main` em `7dec3ca`; o plano 0.25 em `d32bd64` e a branch provisória `feat/padronizacao-nomes` (`5729559`) não são release integrada/publicada; a nova equipe ainda não foi apresentada. **R-03 tem fase 0 dedicada concluída nos casos sintéticos observados e implementação/testes locais focados; proposta 0.24.2, sem publicação. R-06 tem fase 0 parcial, não implementação/ativação.** Nenhuma lista final de conteúdo recebeu gravação de fase 0. Ver planos e recibos para limites; não inferir aceite ou publicação.
 
 ## 1. Base da comparação
 
 - **Joomla:** cópia de referência em `web-devs/JOOMLA` (6.2.1). Tem 36 componentes no painel, 25 módulos de site e 23
   grupos de plugins.
-- **MiniJoomla na base original desta comparação:** 0.21.0, com a Linha de colunas; a implementação R-01 foi publicada depois na 0.23.0 (situação atual descrita no item R-01). Tem:
+- **MiniJoomla na base original desta comparação:** 0.21.0, com a Linha de colunas; a implementação R-01 foi publicada depois na 0.23.0 e integrada ao `main` (situação atual descrita no item R-01). Tem:
   - 11 componentes no painel: `com_categories`, `com_config`, `com_content`, `com_installer`, `com_media`,
     `com_menus`, `com_minijoomla`, `com_modules`, `com_plugins`, `com_tags` e `com_templates`;
   - 17 módulos nativos;
@@ -71,12 +71,12 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
 
 | Id | Item | Joomla | Esforço | Depende de |
 | --- | --- | --- | --- | --- |
-| R-01 | Sobreposição de layouts e layouts alternativos — implementado em 0.23.0; validação visual complementar isolada concluída, aceite integral Fiori/produção e fechamento Git pendentes | overrides em `html/` do template | G | — |
+| R-01 | Sobreposição de layouts e layouts alternativos — implementado/publicado em 0.23.0, integrado ao `main` (`6120bf7`) e enviado por SSH; validação visual complementar isolada concluída; aceite integral Fiori/produção pendente | overrides em `html/` do template | G | — |
 | R-02 | Templates filhos | child templates | M | R-01 (desejável) |
-| R-03 | Histórico de versões | `com_contenthistory` | M | — |
+| R-03 | Histórico de versões — fase 0 sintética concluída com limites; implementação/testes focados locais; proposta de patch 0.24.2, sem publicar | `com_contenthistory` | M | — |
 | R-04 | Campos personalizados | `com_fields` + plugins de campos | G | — |
 | R-05 | Botões extras do editor | plugins `editors-xtd` | P a M | R-04 para "inserir campo" |
-| R-06 | Registro de visitas (fundação) | sem equivalente direto | M | — |
+| R-06 | Registro de visitas (fundação) — fase 0 parcial; cross-user, índices e volume pendentes; não implementado/ativado | sem equivalente direto | M | — |
 | R-07 | Últimos usuários | `mod_users_latest` | P | R-06 |
 | R-08 | Quem está online | `mod_whosonline` | M (com prova de conceito) | R-06 |
 | R-09 | Mais lidos | `hits` + `mod_articles_popular` | P | R-06 |
@@ -92,7 +92,7 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
 | R-19 | RSS do próprio site | `mod_syndicate` | M | — |
 | R-20 | Acessibilidade na edição e na navegação | plugins `jooa11y` e `skipto` | P | — |
 
-### R-01 — Sobreposição de layouts e layouts alternativos — implementação em 0.23.0, aceite aberto
+### R-01 — Sobreposição de layouts e layouts alternativos — implementação em 0.23.0, Git concluído, aceite Fiori/produção aberto
 
 - **No Joomla:** o template pode trocar o HTML de qualquer componente ou módulo pondo um arquivo em `html/`. Também
   pode oferecer **layouts alternativos**, que o administrador escolhe por módulo ou por item de menu.
@@ -120,6 +120,15 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
   falhas. Esses testes limitados pós-merge não equivalem a uma nova suíte
   completa. O candidato `r01demo` 0.1.1 foi validado/revisado sem mudar o
   template global `camap-v3`.
+- **Integração Git e publicações posteriores:** R-01 foi integrado ao `main`
+  (`6120bf7`) e enviado por SSH; os agregadores estão registrados em
+  `b1c1be3` e `9619e72`. O MiniJoomla 0.24.0 foi publicado em 13/12/2026
+  (`main` em `bc5aa5a`, documentação em `9d59ecd`); a 0.24.1 foi publicada
+  depois no `main` em `7dec3ca`. O plano 0.25 em `d32bd64` permanece local no
+  TimeClaude e não é release publicada. As páginas
+  híbridas foram aposentadas em 13/12/2026: os recibos de header/footer abaixo
+  são evidência histórica, não uma solicitação de nova publicação nem de
+  `update-hybrid-pages`.
 - **Validação visual/funcional isolada complementar concluída:** a execução
   Orca em `tmp/demo-r01-aceite/aceite-definitivo/capturas/2026-12-13T12-48-04-279Z/`
   produziu PNGs A/B/C/D/E distintos em 1920×1080/DPR1, com markers/assertions
@@ -167,9 +176,10 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
   estético final do CAMAP-V3. Não houve overflow global na página-base anterior.
   A validação funcional/visual complementar isolada está concluída, mas não é
   validação independente do Fiori real nem prova de gravação/persistência dos
-  clones. O aceite integral em produção/Fiori e fechamento Git/integração no
-  `main` seguem pendentes; recibos/readbacks remotos e a assinatura continuam
-  como evidência complementar separada.
+  clones. O aceite integral em produção/Fiori segue pendente. O fechamento
+  Git/integração no `main` está concluído conforme os commits indicados acima;
+  recibos/readbacks remotos e a assinatura continuam como evidência
+  complementar separada.
 - **Contrato/rollback:** layout de módulo usa coluna `ModuleLayout`, nunca
   `settingsJson`; a versão de rollback anterior é 0.22.0 e conserva a coluna
   aditiva. Apenas rollback até 0.21.0 requer desativar antes a instância
@@ -187,14 +197,15 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
 
 ### R-03 — Histórico de versões
 
+- **Estado (13/12/2026):** fase 0 sintética da lista dedicada concluída; implementação e cinco suítes focadas estão nesta worktree, com validação local registrada em 184/0/0 e exemplos SPFX 218/218. Não é aceite de produção nem release. Proposta de próxima patch 0.24.2 compatível com 0.24.1; 0.25 permanece reservada. Stage provisório offline e plano de publicação/rollback estão em `tmp/roadmap/r03-release/`; `package.json` continua 0.24.1. Lista final sem escrita. Limites de retenção e paginação não foram comprovados amplamente. Ver [`PLANO-R-03.md`](PLANO-R-03.md).
+
 - **No Joomla:** comparar versões de artigos, categorias e módulos e restaurar uma delas.
 - **Proposta:**
   - usar o **controle de versões das próprias listas do SharePoint** (`/_api/…/items(id)/versions`);
   - no painel, um botão "Versões" no editor, com a lista de versões (data e autor), a comparação de campos e
     "Restaurar";
   - restaurar grava os valores antigos como **versão nova**, sem apagar histórico.
-- **Pré-requisito:** confirmar que o controle de versões está ligado nas listas do MiniJoomla e qual é o limite de
-  versões.
+- **Fase 0 aprovada:** confirmar por leitura GET-only as configurações disponíveis nas listas finais; verificar payload, endpoints e limites por meio de prova na lista dedicada de teste. Não alterar configuração nem gravar nas listas finais.
 - **Justificativa:** o dado já existe no SharePoint, então custa pouco e protege contra edição errada.
 
 ### R-04 — Campos personalizados
@@ -221,27 +232,28 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
 
 ### R-06 — Registro de visitas (fundação)
 
+- **Estado (13/12/2026):** fase 0 parcial nas duas listas dedicadas `R06-Prova-Visitantes`/`R06-Prova-Leituras`, conforme `tmp/roadmap/fase0-r03-r06/journal.json`; `AuthorId` sintético conferido e `ReadSecurity=1`/`WriteSecurity=2` relido nelas. Teste com duas contas, efetividade cross-user, índices, concorrência e volume >5.000/custo permanecem pendentes. Não implementado nem ativado; listas finais de conteúdo intocadas. Ver [`PLANO-R-06.md`](PLANO-R-06.md).
+
 **Por que é uma fundação:** últimos usuários (R-07), quem está online (R-08), mais lidos (R-09), estatísticas (R-10),
 votação (R-11) e cliques de banners (R-16) dependem de saber **quem visitou o quê e quando**. O Joomla tira isso do
 próprio servidor. No SharePoint, o site precisa registrar.
 
-- **Identidade:** todo visitante está autenticado no SharePoint. O site obtém o usuário atual por
-  `/_api/web/currentuser` (nome, login e e-mail), sem permissão extra e sem chave de API. A foto vem pelo mesmo
-  caminho já usado pelo Organograma.
+- **Identidade:** todo visitante está autenticado no SharePoint. O host obtém `Id,Title` por
+  `/_api/web/currentuser`; o registro usa o `AuthorId` nativo atribuído pelo SharePoint como autoridade. Não
+  persistir login, e-mail ou foto; `session.name`/`Title` é somente apresentação.
 - **Onde gravar:** listas próprias, separadas das listas de conteúdo:
   - **`MiniJoomlaVisitantes`:** um item por pessoa, atualizado a cada visita, com primeira visita, última visita,
     última rota e contagem;
   - **leituras de artigo:** um item por pessoa e artigo, para "mais lidos" contar leitores distintos sem disputa de
     escrita no mesmo contador.
-- **Permissão:** o visitante pode **adicionar e editar só os próprios itens** nessas listas (permissão por item do
-  SharePoint), nunca nas listas de conteúdo.
+- **Permissão:** decisão aprovada para **adicionar, editar somente os próprios e ler todos** nas listas dedicadas,
+  via permissões nativas SharePoint comprovadas na fase 0. Nunca conceder escrita nas listas de conteúdo.
 - **Volume:**
   - uma gravação por sessão para a visita e uma por artigo lido pela primeira vez;
   - colunas indexadas, porque as listas do SharePoint limitam consultas acima de 5.000 itens;
   - retenção com limpeza periódica por fluxo agendado do Power Automate.
-- **Base legal:** não há etapa de validação de privacidade (decisão do usuário em 11/12/2026). O site é corporativo,
-  e os colaboradores já autorizaram, no contrato de trabalho, o armazenamento das suas informações pela empresa. É
-  essa autorização que respalda as iniciativas de compliance e auditoria.
+- **Privacidade/governança:** decisão aprovada de não criar etapa/gate adicional para esta frente; a fase 0 verifica
+  somente viabilidade técnica de SharePoint, autoria, permissões e consultas.
 - **Quem vê os dados:** as permissões das próprias listas no SharePoint, já que não haverá ACL no MiniJoomla.
 
 ### R-07 — Últimos usuários (particularidade definida pelo usuário)
@@ -410,7 +422,7 @@ próprio servidor. No SharePoint, o site precisa registrar.
 | 5. Busca e navegação | R-13, R-14 | A prova da Busca do SharePoint define o tamanho de R-13 |
 | 6. Complementos | R-08, R-11, R-15, R-16, R-17, R-18, R-19, R-20 | Valor menor ou dependência de ondas anteriores; podem entrar antes por pedido |
 
-As ondas indicam agrupamento e precedência sugerida, não uma fila obrigatória. **Paralelize tudo o que for possível**,
+As ondas indicam agrupamento e precedência sugerida, não uma fila obrigatória. **R-03 e R-06 têm estados distintos registrados acima**; cada frente respeita os limites e dependências de seu plano. **Paralelize tudo o que for possível**,
 inclusive planejamento, desenvolvimento e revisão de itens distintos, desde que as dependências sejam respeitadas e
 uma frente não interfira na outra. Um item não precisa esperar o fechamento de outro item independente. Separe
 worktrees e responsabilidades quando necessário; integre alterações compartilhadas de forma coordenada. Serialize
