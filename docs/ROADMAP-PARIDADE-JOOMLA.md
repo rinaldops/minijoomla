@@ -1,6 +1,6 @@
 # Roadmap: o que falta do Joomla no MiniJoomla
 
-Situação (13/12/2026): R-01 foi integrado ao `main` (`6120bf7`) e enviado por SSH; os agregadores estão registrados em `b1c1be3` e `9619e72`. A validação visual/funcional complementar isolada foi concluída. **O aceite integral no Fiori/produção continua pendente**, separado do fechamento Git já concluído. A MiniJoomla 0.24.1 foi publicada no `main` em `7dec3ca`; o plano 0.25 em `d32bd64` e a branch provisória `feat/padronizacao-nomes` (`5729559`) não são release integrada/publicada; a nova equipe ainda não foi apresentada. **R-03 tem fase 0 dedicada concluída nos casos sintéticos observados e implementação/testes locais focados; proposta 0.24.2, sem publicação. R-06 tem fase 0 parcial, não implementação/ativação.** Nenhuma lista final de conteúdo recebeu gravação de fase 0. Ver planos e recibos para limites; não inferir aceite ou publicação.
+Situação (14/12/2026): R-01 foi integrado ao `main` (`6120bf7`) e enviado por SSH; seus estados de aceite continuam conforme o respectivo plano. A versão MiniJoomla 0.24.3, commit `6333f31`, foi publicada nas páginas vigentes; R-03 teve aceite funcional dedicado confirmado no artigo de teste 96. R-06 segue com fase 0 parcial, não implementado nem ativado. A fase 0 gravou somente listas dedicadas; o aceite R-03 gravou exclusivamente o artigo de teste 96 na categoria teste e restaurou seu baseline, preservando o histórico. Ver planos e recibos para limites; não inferir capacidades não observadas. 0.25 permanece fora desta alteração.
 
 ## 1. Base da comparação
 
@@ -73,7 +73,7 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
 | --- | --- | --- | --- | --- |
 | R-01 | Sobreposição de layouts e layouts alternativos — implementado/publicado em 0.23.0, integrado ao `main` (`6120bf7`) e enviado por SSH; validação visual complementar isolada concluída; aceite integral Fiori/produção pendente | overrides em `html/` do template | G | — |
 | R-02 | Templates filhos | child templates | M | R-01 (desejável) |
-| R-03 | Histórico de versões — fase 0 sintética concluída com limites; implementação/testes focados locais; proposta de patch 0.24.2, sem publicar | `com_contenthistory` | M | — |
+| R-03 | Histórico de versões — publicado em 0.24.3; aceite funcional dedicado do artigo de teste confirmado; fechamento Git pendente do push pelo coordenador; limites de retenção/paginação permanecem | `com_contenthistory` | M | — |
 | R-04 | Campos personalizados | `com_fields` + plugins de campos | G | — |
 | R-05 | Botões extras do editor | plugins `editors-xtd` | P a M | R-04 para "inserir campo" |
 | R-06 | Registro de visitas (fundação) — fase 0 parcial; cross-user, índices e volume pendentes; não implementado/ativado | sem equivalente direto | M | — |
@@ -197,7 +197,7 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
 
 ### R-03 — Histórico de versões
 
-- **Estado (13/12/2026):** fase 0 sintética da lista dedicada concluída; implementação e cinco suítes focadas estão nesta worktree, com validação local registrada em 184/0/0 e exemplos SPFX 218/218. Não é aceite de produção nem release. Proposta de próxima patch 0.24.2 compatível com 0.24.1; 0.25 permanece reservada. Stage provisório offline e plano de publicação/rollback estão em `tmp/roadmap/r03-release/`; `package.json` continua 0.24.1. Lista final sem escrita. Limites de retenção e paginação não foram comprovados amplamente. Ver [`PLANO-R-03.md`](PLANO-R-03.md).
+- **Estado (14/12/2026):** 0.24.3 publicada pelo publisher oficial em `Default.aspx` e `Administrator.aspx` com FullBleed; readback 293/293 arquivos e páginas confirmou a release nas duas. O aceite na UI Orca/Fiori foi realizado no artigo de teste 96: comparação por campos, confirmação nativa da restauração dedicada da versão 1.0 com snapshot ETag `...,7`, readback independente em `...,8`, versão atual 8.0, baseline de título/alias/categoria e versões 1.0–8.0 preservadas. A ação funcional está confirmada; o fechamento Git da publicação aguarda push pelo coordenador. Este ensaio de um item não prova retenção máxima, paginação ampla nem cobertura universal dos valores de artigos. Ver [`PLANO-R-03.md`](PLANO-R-03.md) e evidências sanitizadas em `tmp/roadmap/r03-publicacao-recuperada/0243/FINAL.md`/`journal.jsonl`.
 
 - **No Joomla:** comparar versões de artigos, categorias e módulos e restaurar uma delas.
 - **Proposta:**
@@ -205,7 +205,7 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
   - no painel, um botão "Versões" no editor, com a lista de versões (data e autor), a comparação de campos e
     "Restaurar";
   - restaurar grava os valores antigos como **versão nova**, sem apagar histórico.
-- **Fase 0 aprovada:** confirmar por leitura GET-only as configurações disponíveis nas listas finais; verificar payload, endpoints e limites por meio de prova na lista dedicada de teste. Não alterar configuração nem gravar nas listas finais.
+- **Fase 0 e aceite:** a fase 0 usou a lista dedicada e não alterou as listas finais. O aceite 0.24.3 usou somente o item de teste 96 na categoria de teste; preflight/recibos e readback constam no plano R-03. Não extrapolar esse caso para volume/retention/paginação ampla.
 - **Justificativa:** o dado já existe no SharePoint, então custa pouco e protege contra edição errada.
 
 ### R-04 — Campos personalizados
@@ -238,20 +238,20 @@ O módulo de **troca de idioma** (`mod_languages`) sai junto com o multilíngue.
 votação (R-11) e cliques de banners (R-16) dependem de saber **quem visitou o quê e quando**. O Joomla tira isso do
 próprio servidor. No SharePoint, o site precisa registrar.
 
-- **Identidade:** todo visitante está autenticado no SharePoint. O host obtém `Id,Title` por
-  `/_api/web/currentuser`; o registro usa o `AuthorId` nativo atribuído pelo SharePoint como autoridade. Não
-  persistir login, e-mail ou foto; `session.name`/`Title` é somente apresentação.
+- **Identidade (contrato proposto, ainda sem implementação):** o host obterá `Id,Title` por
+  `/_api/web/currentuser`; o registro deverá usar o `AuthorId` nativo atribuído pelo SharePoint como autoridade. Não
+  persistir login, e-mail ou foto; `session.name`/`Title` será somente apresentação.
 - **Onde gravar:** listas próprias, separadas das listas de conteúdo:
   - **`MiniJoomlaVisitantes`:** um item por pessoa, atualizado a cada visita, com primeira visita, última visita,
     última rota e contagem;
   - **leituras de artigo:** um item por pessoa e artigo, para "mais lidos" contar leitores distintos sem disputa de
     escrita no mesmo contador.
-- **Permissão:** decisão aprovada para **adicionar, editar somente os próprios e ler todos** nas listas dedicadas,
-  via permissões nativas SharePoint comprovadas na fase 0. Nunca conceder escrita nas listas de conteúdo.
+- **Permissão:** contrato aprovado de **adicionar, editar somente os próprios e ler todos** nas listas dedicadas,
+  por permissões nativas SharePoint; a efetividade cross-user ainda não foi comprovada. Nunca conceder escrita nas listas de conteúdo.
 - **Volume:**
-  - uma gravação por sessão para a visita e uma por artigo lido pela primeira vez;
-  - colunas indexadas, porque as listas do SharePoint limitam consultas acima de 5.000 itens;
-  - retenção com limpeza periódica por fluxo agendado do Power Automate.
+  - contrato proposto: uma gravação por carga para a visita e uma por artigo lido pela primeira vez;
+  - índices/consultas e comportamento acima de 5.000 itens continuam pendentes; a fase 0 não comprovou elegibilidade nem escala real;
+  - retenção com limpeza periódica por fluxo agendado do Power Automate é proposta, não configuração existente nem garantia de limite de volume.
 - **Privacidade/governança:** decisão aprovada de não criar etapa/gate adicional para esta frente; a fase 0 verifica
   somente viabilidade técnica de SharePoint, autoria, permissões e consultas.
 - **Quem vê os dados:** as permissões das próprias listas no SharePoint, já que não haverá ACL no MiniJoomla.
