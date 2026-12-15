@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { TEST_SUITES, runTestSuites } from './run-tests.js';
@@ -8,6 +8,7 @@ import { CONTRIBUTOR_FILES } from '../scripts/stage-contributor.js';
 import { copyTestTree, removeTestDirectory } from './tooling-validation.test.js';
 
 const PROJECT = fileURLToPath(new URL('../', import.meta.url));
+const SPMIDDLE_PROJECT = resolve(PROJECT, '..', 'SPMIDDLE');
 // Suites that need the real parser closure (tmp/step2/camap-source), absent from standalone copies.
 const CLOSURE_FILES = ['xml-module-css-fallback.test.js', 'padrao-modulos-spfx.test.js', 'padrao-modulos-camap.test.js', 'mod-diagram.test.js', 'spfx-migrados.test.js', 'padrao-modulos-verificador.test.js'];
 const OPTIONAL_FILES = [
@@ -18,7 +19,8 @@ const OPTIONAL_FILES = [
   'admin-plugins-runtime.test.js', 'provisioning-model.test.js', 'query-options-main-spmiddle.test.js',
   'r01-layout-admin-menu-ui.test.js', 'r01-layout-admin-modulo-ui.test.js', 'r01-layout-admin-install-colisao.test.js',
   'r01-schema-deploy.test.js', 'r01-schema-module-layout.test.js',
-  'sharepoint-installation.test.js', 'generic-installation-package.test.js', 'generic-installation-host.test.js', 'installation-zip.test.js', 'installed-template-params-spmiddle.test.js', 'operational-upgrade-stage.test.js', 'deploy-pages-scope.test.js'
+  'sharepoint-installation.test.js', 'generic-installation-package.test.js', 'generic-installation-host.test.js', 'installation-zip.test.js', 'installed-template-params-spmiddle.test.js', 'operational-upgrade-stage.test.js', 'deploy-pages-scope.test.js',
+  'r03-admin-integration.test.js', 'r03-article-history.test.js', 'r06-post-render-hook.test.js', 'r06-visits-adapter.test.js'
 ];
 
 function put(path, content) {
@@ -30,11 +32,13 @@ function runIsolated(project, files) {
   // Exercise real manifest/sources. Exclude this suite to prevent recursion;
   // negative regressions may select only the affected suites and continuations.
   const label = files ? 'negative regression' : 'complete standalone';
-  // A measured full child passed in 273425ms on this Windows host (contributor
-  // 179882ms, release-stage 45964ms), exceeding the previous 240s budget without
-  // leaking. Keep a bounded 600s full budget, 60s for focused negatives, and
-  // suite-duration checkpoints rather than turning timeouts into optional skips.
-  const timeout = files ? 60000 : 600000;
+  // The integrated R03/R06 source fixture now includes additional real package
+  // staging. Measured checkpoints exceed 600s before release-stage: install
+  // services 45/57/86s, R06 package 115s, template integrations 40/56s and pilot
+  // lifecycle 86s on this Windows host. The same release-stage fixture passes
+  // independently. Keep a bounded 1200s full budget and unchanged 60s focused
+  // negative budget; missing integrations and failures remain fatal, never skips.
+  const timeout = files ? 60000 : 1200000;
   console.log(`checkpoint - runner ${label} child started; budget ${timeout / 1000}s`);
   const start = performance.now();
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
@@ -52,7 +56,8 @@ function runIsolated(project, files) {
     };
     runTestSuites({ suites: TEST_SUITES.filter(suite => suite.file !== 'runner.test.js' && (!files || files.includes(suite.file))), report })
       .catch(error => { console.error(error); process.exitCode = 1; });
-  `], { cwd: project, encoding: 'utf8', timeout, maxBuffer: 8 * 1024 * 1024 });
+    `], { cwd: project, encoding: 'utf8', timeout, maxBuffer: 8 * 1024 * 1024,
+      env: files ? process.env : { ...process.env, MINIJOOMLA_RUNNER_FIXTURE: '1' } });
   const duration = Math.round(performance.now() - start);
   console.log(`checkpoint - runner ${label} child finished: ${duration}ms; status ${result.status}; error ${result.error?.code ?? 'none'}`);
   const checkpoints = (result.stdout ?? '').split(/\r?\n/).filter(line => /^checkpoint - child suite [a-z0-9.-]+ elapsed_ms \d+$/.test(line));
@@ -100,19 +105,45 @@ export async function runRunnerTests({ completeStandalone = true } = {}) {
     // discovery, suspended fixtures, tmp, siblings or omissions of script deps.
     for (const file of CONTRIBUTOR_FILES) copyTestTree(join(PROJECT, file), join(project, file));
     for (const suite of TEST_SUITES) assert.ok(CONTRIBUTOR_FILES.includes(`tests/${suite.file}`), `Standalone selection must include ${suite.file}`);
-    const coreCount = TEST_SUITES.length - OPTIONAL_FILES.length - CLOSURE_FILES.length - 1;
-    const standaloneSkips = OPTIONAL_FILES.length + CLOSURE_FILES.length;
+    // This is a release-integration fixture with the real sibling SPMIDDLE
+    // checkout copied beside it. Copy its runtime package sources, official
+    // host adapters used by install/deploy integrations, and license; never
+    // copy SPMIDDLE tests or metadata.
+    const packageSibling = join(base, 'standalone', 'SPMIDDLE');
+    assert.ok(existsSync(join(SPMIDDLE_PROJECT, 'packages')) && existsSync(join(SPMIDDLE_PROJECT, 'LICENSE')) && existsSync(join(SPMIDDLE_PROJECT, 'host-adapters', 'modern-script-editor')),
+      'Complete runner fixture requires real SPMIDDLE packages, host adapters and license');
+    if (completeStandalone) {
+      for (const path of ['packages', 'host-adapters/modern-script-editor', 'LICENSE']) {
+        copyTestTree(join(SPMIDDLE_PROJECT, path), join(packageSibling, path));
+      }
+      // stage-release reads this local public-host snippet as release metadata;
+      // it is deliberately not part of the contributor allowlist, so provision
+      // it only in this integrated runner fixture from its authoritative source.
+      copyTestTree(join(PROJECT, 'host-adapters', 'modern-script-editor', 'site-snippet.html'),
+        join(project, 'host-adapters', 'modern-script-editor', 'site-snippet.html'));
+    }
+    const coreCount = TEST_SUITES.length - CLOSURE_FILES.length - 1;
+    const standaloneSkips = CLOSURE_FILES.length;
     if (completeStandalone) {
       const absent = runIsolated(project);
       assert.ifError(absent.error);
       assert.equal(absent.status, 0, absent.stdout + absent.stderr);
       assert.equal((absent.stdout.match(/^SKIP - /gm) ?? []).length, standaloneSkips);
       assert.ok(absent.stdout.includes(`Suites: ${coreCount} passed, ${standaloneSkips} skipped, 0 failed`), absent.stdout);
-      for (const file of [...OPTIONAL_FILES, ...CLOSURE_FILES]) assert.ok(absent.stdout.includes(`SKIP - ${file}:`));
+      for (const file of CLOSURE_FILES) assert.ok(absent.stdout.includes(`SKIP - ${file}:`));
+      for (const file of OPTIONAL_FILES) assert.ok(absent.stdout.includes(`ok - suite ${file} (`), `Real SPMIDDLE package fixture must execute ${file}`);
+      assert.ok(absent.stdout.includes('ok - suite r03-article-history.test.js (SPMIDDLE integration)'));
+      assert.ok(absent.stdout.includes('ok - suite r03-admin-integration.test.js (SPMIDDLE integration)'));
       assert.ok(absent.stdout.includes('ok - suite spmiddle-adapter.test.js (core/local)'));
       assert.ok(absent.stdout.includes('ok - suite spmiddle-error-translation.test.js (core/local)'));
       assert.ok(absent.stdout.includes('ok - suite standalone-examples.test.js (core/local)'));
-      console.log(`ok - actual standalone checkout: ${coreCount} core/local suites pass (including actual examples); ${standaloneSkips} visible integration/closure skips`);
+      for (const file of ['generic-installation-package.test.js', 'installation-zip.test.js', 'generic-installation-host.test.js', 'r01-schema-deploy.test.js', 'operational-upgrade-stage.test.js', 'deploy-pages-scope.test.js']) {
+        assert.ok(absent.stdout.includes(`ok - suite ${file} (`), `Complete real-source package fixture must pass ${file}`);
+      }
+      console.log(`ok - isolated source checkout with real SPMIDDLE packages: ${coreCount} suites pass (including actual examples and integrations); ${standaloneSkips} parser-closure skips`);
+      // Subsequent negative cases specifically prove absent/partial sibling
+      // behavior. The fixture copy is test-owned and can be removed wholesale.
+      rmSync(packageSibling, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
     }
 
     // Break a core import only in our copy and check the real process exit.

@@ -193,7 +193,7 @@ export async function runBreadcrumbsModuleTests() {
     };
     const doc = documentDouble();
     const app = createApplication({
-      documentRef: doc, autoStart: false, scope: 'header',
+      documentRef: doc, autoStart: false,
       homeUrl: '/sites/local/SitePages/Default.aspx', activeRoute: '/servicos/alfa',
       webUrl: '/sites/local', adapter: ADAPTER, config: { siteName: 'Fixture', templateKey: 'external' },
       getModuleInstances: async () => [instance()],
@@ -214,7 +214,7 @@ export async function runBreadcrumbsModuleTests() {
     };
     const doc = documentDouble();
     const app = createApplication({
-      documentRef: doc, autoStart: false, scope: 'header',
+      documentRef: doc, autoStart: false,
       homeUrl: '/sites/local/SitePages/Default.aspx', activeRoute: '/servicos/alfa',
       webUrl: '/sites/local', adapter: ADAPTER, config: { siteName: 'Fixture', templateKey: 'external' },
       getModuleInstances: async () => [instance({ position: 'top-a' })],
@@ -222,8 +222,8 @@ export async function runBreadcrumbsModuleTests() {
       importModule: async () => external
     });
     await app.start();
-    assert.ok(firstBreadcrumbNav(received.breadcrumbs), 'header: instância fora das posições de cabeçalho não substitui o embutido');
-    assert.ok(!firstBreadcrumbNav(received.modules['top-a'] ?? ''), 'header: a instância fora das posições de cabeçalho nem é desenhada no escopo');
+    assert.equal(received.breadcrumbs, '', 'full: instância desenhada em top-a substitui a trilha embutida');
+    assert.ok(firstBreadcrumbNav(received.modules['top-a'] ?? ''), 'full: a posição top-a desenha a instância');
     app.stop();
   }
   {
@@ -237,7 +237,7 @@ export async function runBreadcrumbsModuleTests() {
     };
     const doc = documentDouble();
     const app = createApplication({
-      documentRef: doc, autoStart: false, scope: 'header',
+      documentRef: doc, autoStart: false,
       homeUrl: '/sites/local/SitePages/Default.aspx', activeRoute: '/servicos/alfa',
       webUrl: '/sites/local', adapter: ADAPTER, config: { siteName: 'Fixture', templateKey: 'external' },
       getModuleInstances: async () => [instance({ ordering: 1 }), instance({ extensionKey: 'articles-category', title: 'Categoria', ordering: 2 })],
@@ -295,7 +295,7 @@ export async function runBreadcrumbsModuleTests() {
     };
     const doc = documentDouble();
     const app = createApplication({
-      documentRef: doc, autoStart: false, scope: 'header',
+      documentRef: doc, autoStart: false,
       homeUrl: '/sites/local/SitePages/Home.aspx', activeRoute: '/servicos/alfa',
       webUrl: '/sites/local', adapter: ADAPTER, config: { siteName: 'Fixture', templateKey: 'external' },
       getModuleInstances: async () => [instance({ enabled: false })],

@@ -1,0 +1,40 @@
+{
+  "title": "CAMAP V3 — Faixa de links úteis",
+  "key": "camap-v3-links-band",
+  "type": "Module",
+  "version": "0.2.0",
+  "description": "Seção Links da Home alimentada pelos artigos publicados da categoria real configurada (categoryAlias) vindos de context.articles. Cada item é um artigo real: o rótulo é o título e o destino é a rota real do artigo. Quando o conteúdo declara exatamente uma URL externa segura, ela é o destino, com sanitização estrita — nunca se fabrica um destino. Sem artigos publicados, a seção sai da composição: estado vazio honesto. O ícone ao fim de cada link vem do actionIcon (vazio oculta).",
+  "entryPointUrl": "./module.js",
+  "params": [
+    {
+      "name": "eyebrow",
+      "type": "text",
+      "label": "Linha superior — rótulo pequeno",
+      "default": ""
+    },
+    {
+      "name": "heading",
+      "type": "text",
+      "label": "Título da seção",
+      "default": ""
+    },
+    {
+      "name": "categoryAlias",
+      "type": "text",
+      "label": "Alias da categoria real que fornece os artigos (ex.: links)",
+      "default": "links"
+    },
+    {
+      "name": "limit",
+      "type": "text",
+      "label": "Quantidade máxima de itens (1 a 24)",
+      "default": "6"
+    },
+    {
+      "name": "actionIcon",
+      "type": "text",
+      "label": "Ícone ao fim de cada link (vazio oculta a seta)",
+      "default": "↗"
+    }
+  ]
+}

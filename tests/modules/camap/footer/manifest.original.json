@@ -1,0 +1,34 @@
+{
+  "title": "CAMAP V3 — Rodapé institucional",
+  "key": "camap-v3-footer",
+  "type": "Module",
+  "version": "0.5.0",
+    "description": "Rodapé institucional da posição `footer`. Os links saem exclusivamente dos itens de menu reais publicados (`context.menus`) — nunca há link, rótulo ou endereço de exemplo, e não existe lista manual: a spec 4.5 exige que as colunas reflitam os menus reais do site. O endereço passa pelo mesmo saneamento dos demais módulos. Sem link real e sem identificação configurada, o rodapé inteiro não é renderizado (estado vazio honesto): a faixa escura só aparece quando há conteúdo de verdade.",
+  "entryPointUrl": "./module.js",
+  "params": [
+    {
+      "name": "siteName",
+      "type": "text",
+      "label": "Nome do site (vazio usa o nome real do site)",
+      "default": ""
+    },
+    {
+      "name": "tagline",
+      "type": "text",
+      "label": "Frase de identificação sob o nome",
+      "default": ""
+    },
+    {
+      "name": "menuLimit",
+      "type": "text",
+      "label": "Máximo de itens de menu na coluna (1 a 12)",
+      "default": "8"
+    },
+    {
+      "name": "note",
+      "type": "text",
+      "label": "Linha inferior (rodapé legal)",
+      "default": ""
+    }
+  ]
+}

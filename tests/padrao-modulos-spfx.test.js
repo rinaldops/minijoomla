@@ -6,6 +6,7 @@ import { checkModuleFolder, checkModuleStandard } from '../scripts/padrao-modulo
 import { parseJoomlaManifest } from '../src/libraries/minijoomla/application/joomla-manifest.js';
 import { renderModuleForm } from '../src/administrator/components/com_modules/tmpl/module/edit.js';
 import { createModuleRegistry } from '../src/libraries/minijoomla/modules/registry.js';
+import { migratedPaths, parseMigratedManifest } from './exemplos-spfx/migrated-helpers.js';
 
 /*
  * Auditoria tipo a tipo do padrão de módulos (fase 2, trilha 1): os 15 módulos
@@ -36,8 +37,14 @@ import { createModuleRegistry } from '../src/libraries/minijoomla/modules/regist
  */
 
 export async function runPadraoModulosSpfxTests() {
-  const extensionRoot = join(process.cwd(), 'extensions', 'exemplos-spfx');
-  const modulesRoot = join(extensionRoot, 'modules');
+  const auditModule = async moduleName => {
+    const paths = migratedPaths(moduleName);
+    const xml = readFileSync(paths.xml, 'utf8');
+    // Audit selectors against their preserved legacy root, while metadata and
+    // actual behavior are checked against the canonical source below.
+    const probeXml = xml.replace(/<fieldset name="advanced"[\s\S]*?<\/fieldset>/, '').replace(/(<filename module=")[^"]+"/, `$1${moduleName}"`);
+    return checkModuleStandard({ manifestXml: probeXml, cssFiles: [{ name: paths.css, text: readFileSync(paths.css, 'utf8') }] });
+  };
 
   /*
    * Exceções EXPLÍCITAS do exemplos-spfx — cada entrada é { module, rule };
@@ -84,7 +91,7 @@ export async function runPadraoModulosSpfxTests() {
   const unexpected = [];
   const accepted = [];
   for (const moduleName of moduleDirectories) {
-    const { violations } = await checkModuleFolder(join(modulesRoot, moduleName));
+    const { violations } = await auditModule(moduleName);
     for (const violation of violations) {
       const sanctioned = SANCTIONED_EXCEPTIONS.some((exception) => exception.module === moduleName && exception.rule === violation.rule);
       if (sanctioned) accepted.push(`${moduleName} ${violation.rule}`);
@@ -98,7 +105,7 @@ export async function runPadraoModulosSpfxTests() {
    * em memória devolvem a mesma resposta da auditoria por pasta. */
   const probe = await checkModuleStandard({ manifestXml: PROBE_MANIFEST, cssFiles: [{ name: 'probe.css', text: PROBE_CSS }] });
   assert.deepEqual(probe.violations, [], 'probe em memória (margem com rótulo "Espaço interno" + botão lendo variável): sem violações');
-  const clean = await checkModuleFolder(join(modulesRoot, 'mod_mj_glossary'));
+  const clean = await auditModule('mod_mj_glossary');
   assert.deepEqual(clean.violations, [], 'glossário auditado por pasta: sem violações');
 
   /* (a)+(b)+(c) tipo a tipo, com os fixtures dos testes do próprio pacote
@@ -106,22 +113,22 @@ export async function runPadraoModulosSpfxTests() {
    * desenhar o HTML próprio. */
   for (const moduleName of moduleDirectories) {
     /* (a) XML ⇒ aba Parâmetros: parse real + formulário de instância. */
-    const manifestPath = join(modulesRoot, moduleName, `${moduleName}.xml`);
-    const manifestXml = readFileSync(manifestPath, 'utf8');
-    const manifest = parseJoomlaManifest(manifestXml, { baseUrl: '/padrao/', manifestPath: `modules/${moduleName}/${moduleName}.xml` });
-    assert.equal(manifest.element, moduleName, `${moduleName}: o XML é do próprio módulo`);
-    const paramsTab = paramsTabOf(moduleFormOf(moduleName, manifest.params));
+    const paths = migratedPaths(moduleName);
+    const manifestXml = readFileSync(paths.xml, 'utf8');
+    const manifest = parseMigratedManifest(moduleName, manifestXml);
+    assert.equal(manifest.element, paths.canonicalKey, `${moduleName}: o XML é do módulo canônico`);
+    const paramsTab = paramsTabOf(moduleFormOf(paths.canonicalKey, manifest.params));
     assert.ok(paramsTab.length > 0, `${moduleName}: a aba Parâmetros é desenhada a partir do XML`);
     assert.doesNotMatch(paramsTab, /name="param:module/, `${moduleName}: nenhum campo com prefixo "module" na aba Parâmetros`);
     assert.ok(manifest.params.every((param) => !/^module/.test(param.name)), `${moduleName}: o XML declara só parâmetros próprios (sem prefixo "module")`);
 
     /* (b) Render pelo registry com os settings padrão do module.js. */
-    const imported = await import(pathToFileURL(join(modulesRoot, moduleName, 'module.js')).href);
+    const imported = await import(pathToFileURL(paths.module).href);
     const moduleObject = imported.default;
     assert.ok(moduleObject && typeof moduleObject.render === 'function', `${moduleName}: module.js exporta o contrato de módulo`);
-    const registry = createModuleRegistry().register(moduleName, moduleObject);
+    const registry = createModuleRegistry().register(paths.canonicalKey, moduleObject);
     const fixture = FIXTURES[moduleName];
-    const defaultEntry = { name: moduleName, title: moduleName, position: 'main-bottom', order: 1, settings: { ...moduleObject.settings }, showTitle: false };
+    const defaultEntry = { name: paths.canonicalKey, title: paths.canonicalKey, position: 'main-bottom', order: 1, settings: { ...moduleObject.settings }, showTitle: false };
     const defaultHtml = registry.renderPosition('main-bottom', [defaultEntry], fixture.context);
     if (fixture.instanceSettings) {
       /* Padrão vazio POR DESIGN (botão sem texto, diagrama sem definição,

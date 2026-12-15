@@ -1,31 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { loadMigratedModule } from './migrated-helpers.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, '..', '..');
-const moduleDir = join(root, 'extensions', 'exemplos-spfx', 'modules', 'mod_mj_news');
-
-const mod = await import('file://' + join(moduleDir, 'module.js').replace(/\\/g, '/'));
+const migrated = await loadMigratedModule('mod_mj_news');
+const mod = migrated.namespace;
 const {
   default: modMjNews, selectNews, newsCard, clampNumber, validHeight, shortDate, reorderElements, renderNews
 } = mod;
 
-const xmlText = readFileSync(join(moduleDir, 'mod_mj_news.xml'), 'utf8');
-const cssText = readFileSync(join(root, 'extensions', 'exemplos-spfx', 'media', 'mod_mj_news', 'css', 'news.css'), 'utf8');
-const { parseJoomlaManifest } = await import('file://' + join(root, 'src', 'libraries', 'minijoomla', 'application', 'joomla-manifest.js').replace(/\\/g, '/'));
+const xmlText = migrated.xml;
+const cssText = migrated.css;
 
-const descriptor = parseJoomlaManifest(xmlText, {
-  baseUrl: '/sites/example/SiteAssets/packages/exemplos-spfx',
-  manifestPath: 'modules/mod_mj_news/mod_mj_news.xml'
-});
+const descriptor = migrated.manifest;
 
 test('XML valido no parser real', () => {
-  assert.equal(descriptor.key, 'mod_mj_news');
+  assert.equal(descriptor.key, 'mod_news_feed');
   assert.equal(descriptor.type, 'Module');
-  assert.equal(descriptor.version, '0.5.0');
+  assert.equal(descriptor.version, '1.0.0');
   assert.ok(descriptor.styles.length === 1, 'CSS do modulo declarado no media');
 });
 

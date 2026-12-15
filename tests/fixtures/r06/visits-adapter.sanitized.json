@@ -1,0 +1,17 @@
+{
+  "webUrl": "/sites/r06-fixture",
+  "lists": {
+    "visitors": "lists/getbytitle('R06-Prova-Visitantes')",
+    "reads": "lists/getbytitle('R06-Prova-Leituras')"
+  },
+  "visitor": {
+    "Id": 14,
+    "Title": "Conta de teste",
+    "AuthorId": 42,
+    "PrimeiraVisita": "2026-12-13T09:00:00.000Z",
+    "UltimaVisita": "2026-12-13T09:00:00.000Z",
+    "UltimaRota": "/",
+    "ContagemVisitas": 2,
+    "odata.etag": "W/\"opaque-item-tag:abc\""
+  }
+}

@@ -61,9 +61,10 @@ const LOAD_ERROR = '<section class="error-state" role="alert"><h1>Não foi poss�
 
 export function createApplication({
   adapter = createFakeAdapter(), config = {}, documentRef = globalThis.document,
+  onPageRendered,
   autoStart = true, template, plugins: pluginDefinitions = [],
   getModuleInstances, getExtensions = async () => [], getTemplate = async () => null, importModule, moduleStyles, moduleStyleRevisions,
-  scope = 'full', homeUrl, activeRoute, webUrl = '/'
+  scope = 'full', webUrl = '/'
 } = {}) {
   const siteConfig = createConfig(config);
   const events = new EventBus();
@@ -82,20 +83,10 @@ export function createApplication({
     canRegister: (key) => key !== 'mod_articles_featured' || featuredOwnership === 'native'
   });
   const templateRuntime = createTemplateRuntime({ importModule, documentRef, registeredModuleKeys: () => modules.keys() });
-  const headerScope = scope === 'header';
-  const footerScope = scope === 'footer';
-  const partialScope = headerScope || footerScope;
-  let internalHomeUrl = '';
-  if (partialScope) {
-    const valid = canonicalServerRelativeUrl(homeUrl, webUrl);
-    if (valid) internalHomeUrl = valid;
-    else console.warn('MINIJOOMLA: data-minijoomla-home-url ausente ou inválido; links internos usam hash local.');
-  }
+  if (scope !== 'full') throw new TypeError('Escopos parciais foram aposentados; use uma página completa do MiniJoomla.');
   const routeLink = (path, params) => {
-    const hash = router.link(path, params);
-    return internalHomeUrl ? `${escapeHtml(internalHomeUrl)}${hash}` : hash;
+    return router.link(path, params);
   };
-  const toHomeHashLink = (markup) => internalHomeUrl ? markup.replace(/href="#(\/[^\"]*)"/g, (_match, hash) => `href="${escapeHtml(internalHomeUrl)}#${hash}"`) : markup;
   const externalStyles = createModuleStyles({ moduleStyles, moduleStyleRevisions, releaseStyles: NATIVE_MODULE_STYLES, documentRef });
   const templateKey = template ?? siteConfig.templateKey;
   let activeRenderer = renderShell;
@@ -104,8 +95,9 @@ export function createApplication({
   let renderConfig=siteConfig;
   let cleanupShell = () => {};
   function renderPage(args) {
-    try { return activeRenderer({...args,config:renderConfig,...(headerScope?{scope:'header'}:footerScope?{scope:'footer'}:{})}); }
+    try { return activeRenderer({...args,config:renderConfig}); }
     catch {
+      args.renderFailed = true;
       console.warn('MINIJOOMLA: falha no template selecionado.');
       return renderShell({ ...args, content: LOAD_ERROR, componentVisible: true });
     }
@@ -311,111 +303,10 @@ export function createApplication({
     return `${await plugins.contentBeforeDisplay(display)}${html}${await plugins.contentAfterDisplay(display)}`;
   }
 
-  // Escopo footer: rende somente as posições de rodapé do template com a
-  // mesma resolução de atribuição por item de menu usada no site.
-  async function renderFooterOnly(navigationId) {
-    cleanupShell();
-    cleanupShell = () => {};
-    // Sem pintura de "Carregando": o escopo footer não rende componente/conteúdo,
-    // e o rodapé aparece direto já com as posições de rodapé.
-    try {
-      const [menuRows, moduleInstances, extensions, templates] = await Promise.all([
-        adapter.listMenus(),
-        getModuleInstances ? getModuleInstances() : [],
-        getExtensions(),
-        getTemplate()
-      ]);
-      if (navigationId !== latestNavigation) return;
-      const selectedTemplate = await templateRuntime.resolve(templateKey, templates);
-      if (navigationId !== latestNavigation) return;
-      let footerRenderConfig = siteConfig;
-      if (!BUILTIN_TEMPLATES.includes(selectedTemplate.key)) {
-        const selectedConfig = { ...siteConfig, templateKey: selectedTemplate.key };
-        const params = resolveTemplateParams(selectedConfig, selectedTemplate.definitions);
-        footerRenderConfig = { ...selectedConfig, templateParams: params, styleParams: params, templateStyleId: resolveTemplateStyleId(selectedConfig) };
-      }
-      renderConfig = footerRenderConfig;
-      // Posições de rodapé: padrão ['footer'], limitadas às posições do manifesto.
-      const declaredFooter = selectedTemplate.supportsFooter === true && Array.isArray(selectedTemplate.footerPositions)
-        ? selectedTemplate.footerPositions
-        : [];
-      const manifestPositions = selectedTemplate.positions?.length ? [...selectedTemplate.positions] : [...TEMPLATE_MODULE_POSITIONS];
-      const footerPositions = (declaredFooter.length ? declaredFooter : ['footer'])
-        .filter((position) => manifestPositions.includes(position) && position !== 'component');
-      const menuActivePath = typeof activeRoute === 'string' ? activeRoute : '';
-      const activeLocation = router.match(menuActivePath.startsWith('#') ? menuActivePath : `#${menuActivePath}`, ROUTES);
-      const entries = resolveModuleEntries(moduleInstances, {
-        route: activeLocation.route?.name,
-        categoryAlias: activeLocation.route?.name === 'category' ? activeLocation.params.alias : undefined,
-        menuItemId: menuActivePath ? resolveActiveMenuItemId(menuRows, menuActivePath) : undefined
-      }, new Date(), manifestPositions, moduleExtensionKeys(extensions));
-      await extensionLoader.ensurePluginsRegistered(plugins, extensions, {});
-      if (navigationId !== latestNavigation) return;
-      const moduleContext = {
-        menus: menuRows, activePath: menuActivePath, sanitizeEditorHtml, webUrl,
-        // 0.19.0 — `context.icon`: mesmo contrato dos demais escopos.
-        icon: renderIcon,
-        articleLink: (alias) => routeLink(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
-        link: (path, params) => routeLink(path, params),
-        siteName: siteConfig.siteName, session: siteConfig.session, componentParams: siteConfig.componentParams?.content,
-        categories: await moduleCategories(Object.values(entries).flat().some((entry) => entry.name === 'mod_articles_categories'))
-      };
-      const footerModules = {};
-      // Chaves de extensão efetivamente renderizadas nas posições de rodapé
-      // (entry.name, como o escopo full faz com activeModuleKeys) — as chaves
-      // do mapa CSS são de extensão, não de posição (achado 1 da revisão).
-      const footerModuleKeys = new Set();
-      const footerAvailable = {};
-      for (const position of footerPositions) {
-        const ordered = (entries[position] ?? []).sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
-        footerAvailable[position] = [];
-        for (const entry of ordered) {
-          if (!await ensureModuleReady(entry.name, extensions)) continue;
-          footerAvailable[position].push(entry);
-          footerModuleKeys.add(entry.name);
-        }
-      }
-      // R-01: índice de layouts reconstruído APÓS o registro das extensões
-      // atribuídas — instâncias instaladas elegíveis já na primeira navegação.
-      const footerLayoutIndex = moduleLayoutScope(selectedTemplate);
-      for (const position of footerPositions) {
-        footerModules[position] = modules.renderPosition(position, footerAvailable[position], moduleContext, footerLayoutIndex ? { index: footerLayoutIndex } : undefined);
-      }
-      externalStyles.apply([...footerModuleKeys], extensions);
-      activeRenderer = selectedTemplate.render;
-      templateRuntime.applyStyles(selectedTemplate);
-      const footerHtml = selectedTemplate.supportsFooter === true
-        ? selectedTemplate.render({
-            config: footerRenderConfig, scope: 'footer', homeUrl: internalHomeUrl || undefined,
-            activeRoute: typeof activeRoute === 'string' ? activeRoute : undefined,
-            menus: '', breadcrumbs: '', content: '', modules: footerModules, busy: false, componentVisible: false
-          })
-        : `<footer class="minijoomla-footer" data-template-scope="footer">${footerPositions.map((position) => `<div data-mj-position="${escapeHtml(position)}">${footerModules[position]}</div>`).join('')}</footer>`;
-      if (navigationId !== latestNavigation) return;
-      documentRef.body.innerHTML = toHomeHashLink(footerHtml);
-      // O bind do template só é chamado quando o template declara supportsFooter
-      // (o markup do fallback não pertence ao contrato do template).
-      const cleanupTemplate = selectedTemplate.supportsFooter === true ? selectedTemplate.bind?.(documentRef.body) ?? (() => {}) : () => {};
-      // 0.18.0: comportamento de módulo no navegador por chave renderizada,
-      // depois do template, como no site completo.
-      const footerContext = { webUrl, link: moduleContext.link, articleLink: moduleContext.articleLink, sanitizeEditorHtml, icon: renderIcon, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
-      const footerCleanups = [...footerModuleKeys].map((key) => modules.bind(key, documentRef.body, footerContext));
-      cleanupShell = () => { footerCleanups.forEach((cleanup) => { try { cleanup(); } catch { /* limpeza de módulo também não pode derrubar o host */ } }); cleanupTemplate(); };
-    } catch (error) {
-      console.warn('MINIJOOMLA: falha ao renderizar o rodapé.', error instanceof TypeError ? 'invalid-contract' : 'load-failed');
-      documentRef.body.innerHTML = `<footer class="minijoomla-footer" data-template-scope="footer"></footer>`;
-    }
-  }
-
   let lastPath;
   const router = new Router({ base: siteConfig.basePath, onNavigate: async (location) => {
     const navigationId = ++latestNavigation;
-    if (headerScope && location.path !== '/') return;
-    if (footerScope) {
-      // Escopo footer: sem router, sem hash, sem título — apenas o rodapé.
-      await renderFooterOnly(navigationId);
-      return;
-    }
+    let navigationFailed = false;
     let menus = [];
     let body = '<section class="loading-state" role="status" aria-live="polite" aria-atomic="true"><h1>Carregando…</h1></section>';
     const crumbs = [{ label: 'Início', href: router.link('/') }];
@@ -437,13 +328,13 @@ export function createApplication({
     let renderDeferred = null;
     let articleDraw = renderArticle;
     let componentVisible = true;
-    let menuActivePath = headerScope ? (typeof activeRoute === 'string' ? activeRoute : '') : location.path;
+    let menuActivePath = location.path;
     const componentParams = siteConfig.componentParams;
     // 0.17.39: item de menu ativo compara só a base /category/<alias> (menuPathKey),
     // com ou sem parâmetros no endereço — a página segue o item de menu da categoria.
     cleanupShell();
     cleanupShell = () => {};
-    if (documentRef && !headerScope) documentRef.body.innerHTML = renderPage({ config: siteConfig, menus: '', breadcrumbs: '', content: body, busy: true });
+    if (documentRef) documentRef.body.innerHTML = renderPage({ config: siteConfig, menus: '', breadcrumbs: '', content: body, busy: true });
     try {
       await events.emit('onBeforeRender', location);
       // Escopo header precisa também das instâncias e extensões para renderizar
@@ -457,7 +348,7 @@ export function createApplication({
       ]);
       if (navigationId !== latestNavigation) return;
       menus = menuRows;
-      if (!headerScope) {
+      {
         const legacyFeatured = Array.isArray(extensions) && extensions.some(row=>row?.key==='articles-featured'&&row.type==='Module');
         // F1b: o módulo featured deixa de ser registrado aqui em cima; o
         // carregador nativo registra `mod_articles_featured` sob demanda
@@ -473,125 +364,7 @@ export function createApplication({
         const params=resolveTemplateParams(selectedConfig,selectedTemplate.definitions);
         renderConfig={...selectedConfig,templateParams:params,styleParams:params,templateStyleId:resolveTemplateStyleId(selectedConfig)};
       }
-      if (headerScope) {
-        // 0.22.0: instâncias de `menu` em posição de cabeçalho são desenhadas
-        // como qualquer módulo; o menu embutido abaixo só é passado ao
-        // template quando NENHUMA instância desenhada ocupa o lugar dele.
-        // Posições de cabeçalho: as declaradas pelo template (limitadas ao
-        // manifesto pelo template-runtime), como o escopo footer faz com as
-        // de rodapé.
-        const manifestPositions = selectedTemplate.positions?.length ? [...selectedTemplate.positions] : [...TEMPLATE_MODULE_POSITIONS];
-        const headerPositions = (selectedTemplate.supportsHeader === true && Array.isArray(selectedTemplate.headerPositions)
-          ? selectedTemplate.headerPositions
-          : []
-        ).filter((position) => manifestPositions.includes(position) && position !== 'component');
-        const menuActiveLocation = router.match(menuActivePath.startsWith('#') ? menuActivePath : `#${menuActivePath}`, ROUTES);
-        const entries = resolveModuleEntries(moduleInstances, {
-          route: menuActiveLocation.route?.name,
-          categoryAlias: menuActiveLocation.route?.name === 'category' ? menuActiveLocation.params.alias : undefined,
-          menuItemId: menuActivePath ? resolveActiveMenuItemId(menus, menuActivePath) : undefined
-        }, new Date(), manifestPositions, moduleExtensionKeys(extensions));
-        await extensionLoader.ensurePluginsRegistered(plugins, extensions, {});
-        if (navigationId !== latestNavigation) return;
-        // activeItem/breadcrumbs: nó mais profundo marcado como corrente pela
-        // rota de activeRoute (itens de URL externa comparam a string inteira).
-        // 0.24.0: a trilha é calculada ANTES do laço dos módulos para que uma
-        // instância de `breadcrumbs` em posição de cabeçalho desenhe a MESMA
-        // trilha que o embutido desenharia (valor idêntico ao de antes).
-        const menuForest = buildMenuTree(menus);
-        menuForest.forEach((node) => markActive(node, menuActivePath));
-        const trail = activeMenuTrail(menuForest);
-        const activeNode = trail.at(-1);
-        const activeItem = activeNode ? { title: activeNode.item.title, path: activeNode.item.path } : undefined;
-        const breadcrumbItems = [{ label: 'Início', href: routeLink('/') },
-          ...trail.slice(0, -1).map((node) => ({ label: node.item.title, href: /^https?:\/\//i.test(node.item.path) ? node.item.path : routeLink(node.item.path) }))];
-        const headerBreadcrumbItems = activeItem ? [...breadcrumbItems, { label: activeItem.title }] : breadcrumbItems;
-        const moduleContext = {
-          menus: menuRows, activePath: menuActivePath, sanitizeEditorHtml, webUrl,
-          // 0.19.0 — `context.icon` (docs/CONTRATOS.md "Ícones"): renderIcon
-          // da biblioteca do host; nome desconhecido ⇒ ''.
-          icon: renderIcon,
-          articleLink: (alias) => routeLink(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
-          link: (path, params) => routeLink(path, params),
-          siteName: siteConfig.siteName, session: siteConfig.session, componentParams: siteConfig.componentParams?.content,
-          categories: await moduleCategories(Object.values(entries).flat().some((entry) => entry.name === 'mod_articles_categories'))
-        };
-        const headerModules = {};
-        // Chaves de extensão efetivamente renderizadas (entry.name), como o
-        // escopo footer — o mapa CSS é por chave de extensão, não de posição.
-        const headerModuleKeys = new Set();
-        const headerAvailable = {};
-        for (const position of headerPositions) {
-          const ordered = (entries[position] ?? []).sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
-          headerAvailable[position] = [];
-          for (const entry of ordered) {
-            if (!await ensureModuleReady(entry.name, extensions)) continue;
-            headerAvailable[position].push(entry);
-            headerModuleKeys.add(entry.name);
-          }
-        }
-        // R-01: índice de layouts reconstruído APÓS o registro das extensões
-        // atribuídas (instâncias instaladas elegíveis na primeira navegação).
-        const headerLayoutIndex = moduleLayoutScope(selectedTemplate);
-        for (const position of headerPositions) {
-          // 0.24.0: a trilha da página (context.items) vai SÓ para as instâncias
-          // de breadcrumbs — cada instância é desenhada com o próprio contexto,
-          // como o escopo full faz; outro módulo da mesma posição (ex.:
-          // articles-category, que também lê `items`) não vê o override.
-          // A ordem e o filtro são os do renderPosition (order crescente).
-          const layoutOption = headerLayoutIndex ? { index: headerLayoutIndex } : undefined;
-          const rendered = headerAvailable[position].some((entry) => entry.name === 'mod_breadcrumbs')
-            ? [...headerAvailable[position]].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-              .map((entry) => modules.renderPosition(position, [entry], entry.name === 'mod_breadcrumbs' ? { ...moduleContext, items: headerBreadcrumbItems } : moduleContext, layoutOption))
-              .join('')
-            : modules.renderPosition(position, headerAvailable[position], moduleContext, layoutOption);
-          // Qualquer instância de menu com HTML não vazio assume o lugar do
-          // menu embutido (substituição sem duplicar).
-          if (!menuInstanceDrawn && headerAvailable[position].some((entry) => entry.name === 'mod_menu') && rendered.trim()) menuInstanceDrawn = true;
-          // 0.24.0: o mesmo contrato para os breadcrumbs embutidos.
-          if (!breadcrumbsInstanceDrawn && headerAvailable[position].some((entry) => entry.name === 'mod_breadcrumbs') && rendered.trim()) breadcrumbsInstanceDrawn = true;
-          headerModules[position] = rendered;
-        }
-        const menuHtml = menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'mod_menu', (context) => modules.render('mod_menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
-        externalStyles.apply([...headerModuleKeys], extensions);
-        // R-01: breadcrumbs embutidos no shell — override `default` do template.
-        // 0.24.0: instância desenhada assume o lugar (substituição sem duplicar).
-        const breadcrumbsHtml = breadcrumbsInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'mod_breadcrumbs', (context) => modules.render('mod_breadcrumbs', context))({
-          items: headerBreadcrumbItems
-        });
-        activeRenderer = selectedTemplate.render;
-        templateRuntime.applyStyles(selectedTemplate);
-        const headerHtml = selectedTemplate.supportsHeader
-         ? selectedTemplate.render({ config: renderConfig, scope: 'header', homeUrl: internalHomeUrl, activeRoute: typeof activeRoute === 'string' ? activeRoute : undefined, menus: menuHtml, breadcrumbs: breadcrumbsHtml, activeItem, content: '', modules: headerModules, busy: false, componentVisible: false })
-          : (() => {
-            const logo = `<a href="${internalHomeUrl ? `${escapeHtml(internalHomeUrl)}#/` : '#/'}">${escapeHtml(renderConfig.templateParams?.siteTitle || renderConfig.siteName || 'MINIJOOMLA')}</a>`;
-            const content = selectedTemplate.headerPositions?.length
-              ? selectedTemplate.headerPositions.map((position) => `<div data-mj-position="${escapeHtml(position)}">${position === 'menu' || position === 'mod_menu' ? menuHtml : ''}</div>`).join('')
-              : menuHtml;
-            return `<header class="minijoomla-header" data-template-scope="header">${logo}${content}</header>`;
-          })();
-        documentRef.body.innerHTML = toHomeHashLink(headerHtml);
-        const cleanupTemplate = selectedTemplate.bind?.(documentRef.body) ?? (() => {});
-        const cleanupMenu = bindMenuTree(documentRef.body);
-        // 0.18.0: comportamento de módulo no navegador por chave renderizada,
-        // na mesma ordem do site completo (template, menu, depois módulos).
-        const headerContext = { webUrl, link: moduleContext.link, articleLink: moduleContext.articleLink, sanitizeEditorHtml, icon: renderIcon, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
-        const headerCleanups = [...headerModuleKeys].map((key) => modules.bind(key, documentRef.body, headerContext));
-        cleanupShell = () => { cleanupMenu(); cleanupTemplate(); headerCleanups.forEach((cleanup) => { try { cleanup(); } catch { /* limpeza de módulo também não pode derrubar o host */ } }); };
-        if (internalHomeUrl) {
-          const root = documentRef.body;
-          for (const form of root.querySelectorAll?.('form[role="search"]') ?? []) {
-            form.setAttribute?.('action', `${escapeHtml(internalHomeUrl)}#/search`);
-            form.addEventListener?.('submit', (event) => {
-              event?.preventDefault?.();
-              const query = form.querySelector?.('[name="q"]')?.value ?? '';
-              globalThis.location.href = `${internalHomeUrl}${router.link('/search', { q: query })}`;
-            });
-          }
-        }
-        return;
-      }
-      if (!headerScope) await extensionLoader.ensurePluginsRegistered(plugins, extensions, {
+      await extensionLoader.ensurePluginsRegistered(plugins, extensions, {
         onRegister: (name) => started ? plugins.init({ config: siteConfig }, name) : undefined,
         onRemove: (name) => started ? plugins.finalize({ config: siteConfig }, name) : undefined
       });
@@ -862,6 +635,7 @@ export function createApplication({
       if (pendingArticle) body = await renderArticleBody(pendingArticle, location, moduleContext, renderedModules, articleDraw);
       if (renderDeferred) body = await renderDeferred((result) => prepareCards(result, moduleContext, renderedModules));
     } catch (error) {
+      navigationFailed = true;
       activeModuleKeys.clear();
       citedModuleKeys.clear();
       componentVisible = true;
@@ -869,15 +643,6 @@ export function createApplication({
       console.warn('MINIJOOMLA: falha na navegação.', error instanceof TypeError ? 'invalid-contract' : 'load-failed');
     }
     if (navigationId !== latestNavigation) return;
-    if (headerScope) {
-      // R-01: fallback do escopo header (template sem supportsHeader) também
-      // usa o override `default` do menu quando o template declarar.
-      // O menu embutido só entra quando nenhuma instância foi desenhada antes da falha.
-      const menuHtml = menuInstanceDrawn ? '' : shellModuleDraw(selectedTemplate, 'mod_menu', (context) => modules.render('mod_menu', context))({ menus, link: (path) => routeLink(path), activePath: menuActivePath });
-      documentRef.body.innerHTML = `<header class="minijoomla-header" data-template-scope="header"><a href="${internalHomeUrl ? `${escapeHtml(internalHomeUrl)}#/` : '#/'}">${escapeHtml(siteConfig.siteName || 'MINIJOOMLA')}</a>${menuHtml}</header>`;
-      cleanupShell = bindMenuTree(documentRef.body);
-      return;
-    }
     externalStyles.apply([...activeModuleKeys], activeExtensions);
     if (selectedTemplate) {
       activeRenderer = selectedTemplate.render;
@@ -887,7 +652,7 @@ export function createApplication({
       if (documentRef.documentElement) documentRef.documentElement.lang = siteConfig.language;
       const title = crumbs[crumbs.length - 1].label;
       documentRef.title = title === 'Início' ? siteConfig.siteName : `${title} | ${siteConfig.siteName}`;
-      documentRef.body.innerHTML = renderPage({
+      const pageArgs = {
         config: siteConfig,
         // R-01: menu/breadcrumbs embutidos no shell — override `default` do
         // template quando declarado (fallback intacto para builtins).
@@ -897,7 +662,8 @@ export function createApplication({
         // exatamente como antes, inclusive omitido com componentVisible:false.
         breadcrumbs: componentVisible && !breadcrumbsInstanceDrawn ? shellModuleDraw(selectedTemplate, 'mod_breadcrumbs', (context) => modules.render('mod_breadcrumbs', context))({ items: crumbs }) : '',
         content: body, modules: renderedModules, busy: false, componentVisible
-      });
+      };
+      documentRef.body.innerHTML = renderPage(pageArgs);
       const cleanupTemplate = selectedTemplate?.bind?.(documentRef.body) ?? (() => {});
       const cleanupMenu = bindMenuTree(documentRef.body);
       // 0.18.0: `bind` por chave de módulo renderizada nesta navegação (o
@@ -932,6 +698,11 @@ export function createApplication({
       documentRef.body.querySelector?.('#main-content')?.focus?.({ preventScroll: true });
       if (lastPath !== undefined && lastPath !== location.path) documentRef.body.querySelector?.('#site-top')?.scrollIntoView?.({ block: 'start' });
       lastPath = location.path;
+      if (!navigationFailed && !pageArgs.renderFailed) {
+        const warnRenderHook = () => { try { console.warn('MINIJOOMLA: falha em observador de renderização.'); } catch { /* Observer diagnostics cannot affect navigation. */ } };
+        try { void Promise.resolve(onPageRendered?.({ route: location.path, session: siteConfig.session })).catch(warnRenderHook); }
+        catch { warnRenderHook(); }
+      }
     }
     try { await events.emit('onAfterRender', { location, body }); }
     catch { console.warn('MINIJOOMLA: falha em observador de renderização.'); }
@@ -939,11 +710,9 @@ export function createApplication({
   const application = {
     config: siteConfig, events, router, modules, plugins,
     start: () => {
-      if (started) return partialScope ? undefined : router.handle();
+      if (started) return router.handle();
       started = true;
       plugins.init({ config: siteConfig });
-      if (headerScope) return router.onNavigate(router.match('#/', ROUTES));
-      if (footerScope) return router.onNavigate(router.match('#/', ROUTES));
       return router.start(ROUTES);
     },
     stop: () => {

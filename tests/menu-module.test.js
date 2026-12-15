@@ -144,16 +144,17 @@ export async function runMenuModuleTests() {
     };
     const doc = documentDouble();
     const app = createApplication({
-      documentRef: doc, autoStart: false, scope: 'header',
+      documentRef: doc, autoStart: false,
       homeUrl: '/sites/local/SitePages/Default.aspx', activeRoute: '/servicos/alfa',
       webUrl: '/sites/local', adapter: ADAPTER, config: { siteName: 'Fixture', templateKey: 'external' },
       getModuleInstances: async () => [{ extensionKey: 'menu', title: 'Menu principal', position: 'menu', enabled: true, settingsJson: '{}', ordering: 1 }],
       getTemplate: async () => [{ key: 'external', enabled: true, entryPointUrl: '/template.js', positionsJson: '["menu","footer"]' }],
       importModule: async () => external
     });
-    await app.start();
+    app.router.routes = [{ name: 'fixture', pattern: /^\/servicos\/alfa$/, keys: [] }];
+    await app.router.navigate('#/servicos/alfa');
     assert.equal(received.menus, '', 'com instância desenhada, o menu embutido NÃO é passado ao template');
-    const expected = neutralize(registry.render('menu', { menus: MENUS, link: (path) => `/sites/local/SitePages/Default.aspx#${path}`, activePath: '/servicos/alfa' }));
+    const expected = neutralize(registry.render('menu', { menus: MENUS, link: (path) => `#${path}`, activePath: '/servicos/alfa' }));
     assert.ok(neutralize(received.modules.menu).includes(expected), 'o HTML da instância é idêntico ao do menu embutido do escopo header (routeLink)');
     app.stop();
   }
@@ -165,7 +166,7 @@ export async function runMenuModuleTests() {
     };
     const doc = documentDouble();
     const app = createApplication({
-      documentRef: doc, autoStart: false, scope: 'header',
+      documentRef: doc, autoStart: false,
       homeUrl: '/sites/local/SitePages/Default.aspx', activeRoute: '/servicos/alfa',
       webUrl: '/sites/local', adapter: ADAPTER, config: { siteName: 'Fixture', templateKey: 'external' },
       getModuleInstances: async () => [],
@@ -190,7 +191,7 @@ export async function runMenuModuleTests() {
     };
     const menuLayout = (context) => `<div data-r01-menu-layout="default">${menuModule.render(context)}</div>`;
 
-    for (const scope of ['full', 'header']) {
+    for (const scope of ['full']) {
       for (const hasInstance of [false, true]) {
         let received;
         const template = {

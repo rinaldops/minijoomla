@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
-import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
-import modMjQuickLinksPro, { resolveProItems, introImage, articleIconName, resolveCardWidth, percentGridStyle } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_pro/module.js';
+import { dirname } from 'node:path';
+import { loadMigratedModule, migratedPaths, parseMigratedManifest } from './migrated-helpers.js';
+
+const { module: modMjQuickLinksPro, css } = await loadMigratedModule('mod_mj_quick_links_pro');
+const { resolveProItems, introImage, articleIconName, resolveCardWidth, percentGridStyle } = await import('../../src/modules/mod_links_styles/mod_links_styles.js');
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(here, '../..');
+void here;
 
 /* Módulo falso do contrato de ícones da MiniJoomla 0.19.0 (frente C em
  * paralelo): `context.icon(nome, { size })` devolve `<svg …>` para nomes da
@@ -34,10 +36,10 @@ function settings(overrides = {}) {
 
 export function runModMjQuickLinksProTests() {
   // 1. XML válido no parser real.
-  const xml = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/modules/mod_mj_quick_links_pro/mod_mj_quick_links_pro.xml'), 'utf8');
-  const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_pro/mod_mj_quick_links_pro.xml' });
-  assert.equal(manifest.key, 'mod_mj_quick_links_pro');
-  assert.equal(manifest.version, '0.5.0');
+  const xml = readFileSync(migratedPaths('mod_mj_quick_links_pro').xml, 'utf8');
+  const manifest = parseMigratedManifest('mod_mj_quick_links_pro', xml);
+  assert.equal(manifest.key, 'mod_links_styles');
+  assert.equal(manifest.version, '1.0.0');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-pro.css')));
 
   // 2. Defaults do XML = settings; schema casa.
@@ -165,7 +167,6 @@ export function runModMjQuickLinksProTests() {
   assert.match(embeddedIcon, /<img class="mod-mj-quick-links-pro__icon" src="\/uploads\/icone\.jpg" alt="Ícone"/, '<img> do texto vira ícone');
 
   // 13. CSS: sem url(/@import/!important; seletores começam pela raiz.
-  const css = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/media/mod_mj_quick_links_pro/css/quick-links-pro.css'), 'utf8');
   assert.ok(!css.includes('url(') && !css.includes('@import') && !css.includes('!important'));
   for (const line of css.split('\n')) {
     const match = /^([^@}]+)\{\s*$/.exec(line.trim());
@@ -254,7 +255,7 @@ export function runModMjQuickLinksProTests() {
   assert.equal(percentGridStyle('', 'cards'), '', 'sem cardWidth = sem style');
 
   // 13i-0. Na Lista, o teto de 320px nao pode vencer a largura em % (revisao M4b): regra com as duas classes.
-  { const cssList = readFileSync(new URL('../../extensions/exemplos-spfx/media/mod_mj_quick_links_pro/css/quick-links-pro.css', import.meta.url), 'utf8');
+  { const cssList = readFileSync(migratedPaths('mod_mj_quick_links_pro').css, 'utf8');
     assert.match(cssList, /\.mod-mj-quick-links-pro__grid--list\.mod-mj-quick-links-pro__grid--percent[^{]*\{[^}]*max-width:\s*none/, 'Lista com % sem teto de 320px'); }
   // 13i. cardWidth nos 3 estilos: grade com modificador __grid--percent +
   // grid-template-columns auto-fit inline no <ul>; vazio não emite nada.

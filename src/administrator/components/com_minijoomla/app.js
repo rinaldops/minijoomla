@@ -55,6 +55,7 @@ import { createExtensionPages, EXTENSION_OVERVIEW_ITEMS, MODULE_INSTANCE_COUNT_D
 import { bindIconPicker } from './icon-picker.js';
 import { ARTICLE_ICON_FIELD } from './field-schemas.js';
 import { rememberListFilters, recallListFilters } from './list-memory.js';
+import { loadArticleHistoryPage } from './article-history-page.js';
 import { columnsForDomain, parseMulti, canonicalizeParams, bindColumnFilters } from './column-filter.js';
 import { dashboardIcon, articleIcon, categoryIcon, tagIcon, menuIcon, moduleIcon, pluginIcon, configIcon, searchIcon, backIcon, plusIcon, trashIcon, desktopIcon, imageIcon } from './icons.js';
 
@@ -530,7 +531,10 @@ function renderDomainFormPage(domain, values, { isNew, link, relationOptions, im
   const deletable = !isNew && (!['articles', 'categories', 'tags'].includes(domain) || values.state === 'Trashed');
   const deleteButton = !deletable ? '' : `<button type="button" class="admin-btn admin-btn-danger" data-admin-delete="true" data-confirm="Excluir este registro de ${escapeHtml(label)}? Esta ação não pode ser desfeita.">${trashIcon()}Excluir</button>`;
   const body = `${renderCapabilities(domain)}<p role="status" aria-live="polite" aria-atomic="true" class="admin-form-status"></p>${form}${deleteButton}`;
-  return shell({ activeKey: domain, pageTitle: title, breadcrumbItems: [{ label: 'Painel de controle', href: link('/') }, { label, href: backHref }, { label: isNew ? 'Novo' : 'Editar' }], bodyHtml: body, link });
+  const toolbarActionsHtml = domain === 'articles' && !isNew
+    ? `<a class="admin-btn admin-btn-ghost" data-admin-article-versions href="${link(`/articles/${values.id}/versoes`, returnParams)}">Versões</a>`
+    : '';
+  return shell({ activeKey: domain, pageTitle: title, breadcrumbItems: [{ label: 'Painel de controle', href: link('/') }, { label, href: backHref }, { label: isNew ? 'Novo' : 'Editar' }], toolbarActionsHtml, bodyHtml: body, link });
 }
 
 /*
@@ -578,6 +582,7 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
   let activeRichTextEditors = [];
   let pendingRichTextElementIds = [];
   let editorMounts = Promise.resolve();
+  let activePageCleanup = null;
 
   async function renderRoute(location, navigationId) {
     const link = (path, params) => router.link(path, params);
@@ -590,6 +595,8 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
       return loadExtensionMigrationPage({ adminService, repositories, discoveryService, journalFactory: extensionMigrationJournalFactory, documentRef, router, shell, isCurrent, keyFilter: location.params?.key });
     }
     if (location.path === '/templates/revision') return loadTemplateRevisionPage({ templateRevisionService, adminService, documentRef, router, shell, isCurrent });
+    const articleHistoryMatch = location.path.match(/^\/articles\/(\d+)\/versoes$/);
+    if (articleHistoryMatch) return loadArticleHistoryPage({ articleHistoryService: adminService.articles, articleId: Number(articleHistoryMatch[1]), location, documentRef, router, shell, isCurrent });
     // Toda listagem de conteúdo/extensão passa por aqui: a query efetiva é a
     // URL quando ela vem com parâmetros, ou a memória da última visita quando
     // a URL chega limpa (clique na sidebar). As páginas recebem a memória
@@ -1121,6 +1128,8 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
     await editorMounts;
     if (navigationId !== latestNavigation) return;
     if (!documentRef) return;
+    activePageCleanup?.();
+    activePageCleanup = null;
     cleanupRichTextEditors();
     // Keep plugin/configuration screens available to repair the catalog. Saves
     // still recheck it and fail closed, rather than running without plugins.
@@ -1128,7 +1137,7 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
     bindSidebarToggle();
     bindSidebarGroups();
     bindTabHandlers();
-    if (bind) { await bindRichTextEditors(navigationId); if (navigationId === latestNavigation) bind(); return; }
+    if (bind) { await bindRichTextEditors(navigationId); if (navigationId === latestNavigation) activePageCleanup = bind() ?? null; return; }
     bindListSearch(location, navigationId);
     bindListClearFilters(location, navigationId);
     bindManagementHandlers(management, location, navigationId);
@@ -1163,6 +1172,8 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
     latestNavigation += 1;
     router.stop();
     cleanupRichTextEditors();
+    activePageCleanup?.();
+    activePageCleanup = null;
     return pluginRuntime?.stop?.();
   } };
   if (autoStart) application.start();

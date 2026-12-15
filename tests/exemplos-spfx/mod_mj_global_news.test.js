@@ -3,23 +3,24 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
-import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
+import { parseCanonicalManifest as parseJoomlaManifest } from './migrated-helpers.js';
 
 const moduleDirectory = fileURLToPath(new URL('.', import.meta.url));
-const extensionRoot = join(moduleDirectory, '..', '..', 'extensions', 'exemplos-spfx');
+const modulesRoot = join(moduleDirectory, '..', '..', 'src', 'modules');
+const mediaRoot = join(moduleDirectory, '..', '..', 'src', 'media');
 
-const { default: module, buildNewsUrl, normalizePagesize, normalizeSources, normalizeArticle, parseNewsResponse, formatPublishedDate, bindGlobalNews, normalizeEndpoint, stripTags, parseRssDocument, parseFeedPayload, stripTitleTexts, parseTitleStripLines, sortArticlesByDateDesc, isRedundantDescription } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_global_news', 'module.js')).href);
+const { default: module, buildNewsUrl, normalizePagesize, normalizeSources, normalizeArticle, parseNewsResponse, formatPublishedDate, bindGlobalNews, normalizeEndpoint, stripTags, parseRssDocument, parseFeedPayload, stripTitleTexts, parseTitleStripLines, sortArticlesByDateDesc, isRedundantDescription } = await import(pathToFileURL(join(modulesRoot, 'mod_news_external', 'mod_news_external.js')).href);
 const { parseXml } = await import(pathToFileURL(join(moduleDirectory, '..', '..', 'src', 'libraries', 'vendor', 'parse-xml', 'parse-xml.js')).href);
-const xml = readFileSync(join(extensionRoot, 'modules', 'mod_mj_global_news', 'mod_mj_global_news.xml'), 'utf8');
-const css = readFileSync(join(extensionRoot, 'media', 'mod_mj_global_news', 'css', 'global-news.css'), 'utf8');
+const xml = readFileSync(join(modulesRoot, 'mod_news_external', 'mod_news_external.xml'), 'utf8');
+const css = readFileSync(join(mediaRoot, 'mod_news_external', 'css', 'global-news.css'), 'utf8');
 
-const manifestOptions = { baseUrl: '/x/', manifestPath: 'modules/mod_mj_global_news/mod_mj_global_news.xml' };
+const manifestOptions = { baseUrl: '/x/releases/0.25.0', manifestPath: 'modules/mod_news_external/mod_news_external.xml' };
 
 test('mod_mj_global_news: XML válido no parser real', () => {
   const manifest = parseJoomlaManifest(xml, manifestOptions);
-  assert.equal(manifest.key, 'mod_mj_global_news');
+  assert.equal(manifest.key, 'mod_news_external');
   assert.equal(manifest.type, 'Module');
-  assert.deepEqual([...manifest.styles], ['/x/media/mod_mj_global_news/css/global-news.css']);
+  assert.deepEqual([...manifest.styles], ['/x/releases/0.25.0/media/mod_news_external/css/global-news.css']);
   const byName = Object.fromEntries(manifest.params.map((param) => [param.name, param]));
   assert.equal(byName.category.options.length, 8, 'categoria: 7 opções + Todas');
   assert.equal(byName.country.options.length, 55, 'país: 54 + Todos');

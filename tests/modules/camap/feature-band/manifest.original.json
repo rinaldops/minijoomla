@@ -1,0 +1,130 @@
+{
+  "title": "CAMAP V3 — Faixa de apresentação",
+  "key": "camap-v3-feature-band",
+  "type": "Module",
+  "version": "0.6.0",
+  "description": "Faixa de duas colunas no desenho da seção .mission do modelo: imagem real à esquerda, rótulo, título grande, texto e link verde com seta à direita. O texto pode vir de campos próprios da instância ou do artigo publicado indicado por articleAlias; a imagem aponta para um arquivo já publicado em SiteAssets/minijoomla/uploads. A imagem preenche sempre a altura do bloco de texto, com largura (% da área interna), margens, espaço entre os blocos, altura mínima e modo de ajuste configuráveis. Sem imagem configurada a faixa renderiza só a coluna de texto, e sem nenhum conteúdo ela não é renderizada.",
+  "entryPointUrl": "./module.js",
+  "params": [
+    {
+      "name": "eyebrow",
+      "type": "text",
+      "label": "Linha superior — rótulo pequeno",
+      "default": ""
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "label": "Título (vazio usa o título do artigo)",
+      "default": ""
+    },
+    {
+      "name": "body",
+      "type": "textarea",
+      "label": "Texto (vazio usa o conteúdo do artigo)",
+      "default": ""
+    },
+    {
+      "name": "articleAlias",
+      "type": "text",
+      "label": "Alias do artigo real que fornece título, texto e link",
+      "default": ""
+    },
+    {
+      "name": "articleUrl",
+      "type": "text",
+      "label": "URL do link (opcional, sobrepõe o alias)",
+      "default": ""
+    },
+    {
+      "name": "image",
+      "type": "text",
+      "label": "URL da imagem real",
+      "default": ""
+    },
+    {
+      "name": "imageAlt",
+      "type": "text",
+      "label": "Texto alternativo da imagem",
+      "default": ""
+    },
+    {
+      "name": "actionLabel",
+      "type": "text",
+      "label": "Rótulo do botão de ação (vazio oculta o botão)",
+      "default": ""
+    },
+    {
+      "name": "actionIcon",
+      "type": "text",
+      "label": "Ícone do link (opcional, vazio oculta o ícone)",
+      "default": "→"
+    },
+    {
+      "name": "imageWidth",
+      "type": "number",
+      "label": "Largura da imagem (% da área interna, 20 a 80)",
+      "min": 20,
+      "max": 80,
+      "default": 50
+    },
+    {
+      "name": "imageFit",
+      "type": "select",
+      "label": "Ajuste da imagem",
+      "default": "cover",
+      "options": [
+        { "value": "cover", "label": "Preencher o bloco (pode cortar as bordas)" },
+        { "value": "contain", "label": "Mostrar a imagem inteira (sem cortar)" }
+      ]
+    },
+    {
+      "name": "marginTop",
+      "type": "number",
+      "label": "Espaço interno superior (px)",
+      "min": 0,
+      "max": 600,
+      "default": 72
+    },
+    {
+      "name": "marginRight",
+      "type": "number",
+      "label": "Espaço interno direito (px)",
+      "min": 0,
+      "max": 600,
+      "default": 72
+    },
+    {
+      "name": "marginBottom",
+      "type": "number",
+      "label": "Espaço interno inferior (px)",
+      "min": 0,
+      "max": 600,
+      "default": 72
+    },
+    {
+      "name": "marginLeft",
+      "type": "number",
+      "label": "Espaço interno esquerdo (px)",
+      "min": 0,
+      "max": 600,
+      "default": 72
+    },
+    {
+      "name": "gap",
+      "type": "number",
+      "label": "Espaço entre a imagem e o texto (px)",
+      "min": 0,
+      "max": 600,
+      "default": 72
+    },
+    {
+      "name": "minHeight",
+      "type": "number",
+      "label": "Altura mínima da faixa (px, 0 = altura do texto)",
+      "min": 0,
+      "max": 2000,
+      "default": 0
+    }
+  ]
+}

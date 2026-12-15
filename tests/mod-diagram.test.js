@@ -93,7 +93,7 @@ export async function runModDiagramTests() {
     /* O novo caminho do vendor aponta para a mídia migrada, não à origem. */
     assert.ok(source.includes('../../media/mod_diagram/js/mermaid.min.js'), 'mermaidScriptUrl aponta para ../../media/mod_diagram/js/mermaid.min.js (literal para o grafo de referências)');
     assert.ok(!source.includes('media/mod_mj_mermaid'), 'nenhuma referência à pasta antiga sobrou no module.js migrado');
-    const familySource = existsSync(FAMILY_ROOT) ? readFileSync(join(FAMILY_ROOT, 'modules', 'mod_mj_mermaid', 'module.js'), 'utf8') : null;
+    const familySource = existsSync(join(FAMILY_ROOT, 'modules', 'mod_mj_mermaid', 'module.js')) ? readFileSync(join(FAMILY_ROOT, 'modules', 'mod_mj_mermaid', 'module.js'), 'utf8') : null;
     /* Equivalência com a fonte original: o CORPO do módulo (funções de
      * desenho/zoom/pan e o default export de DADOS) segue byte-a-byte da
      * família; as diferenças são as quatro EDIÇÕES documentadas (cabeçalho,
@@ -130,7 +130,7 @@ export async function runModDiagramTests() {
     const license = readFileSync(licensePath, 'utf8');
     assert.match(license, /The MIT License \(MIT\)/, 'licença MIT junto ao vendor');
     assert.match(license, /Knut Sveidqvist/, 'copyright do mermaid original na licença');
-    if (existsSync(FAMILY_ROOT)) assert.equal(readFileSync(join(FAMILY_ROOT, 'docs', 'mod_mj_mermaid', 'LICENSE-mermaid.txt'), 'utf8'), license, 'a licença é a MESMA da família original');
+    if (existsSync(join(FAMILY_ROOT, 'docs', 'mod_mj_mermaid', 'LICENSE-mermaid.txt'))) assert.equal(readFileSync(join(FAMILY_ROOT, 'docs', 'mod_mj_mermaid', 'LICENSE-mermaid.txt'), 'utf8'), license, 'a licença é a MESMA da família original');
     const canonicalLicense = readFileSync(fileURLToPath(new URL('../docs/licenses/mermaid-MIT.txt', import.meta.url)), 'utf8');
     assert.equal(canonicalLicense, license, 'docs/licenses/mermaid-MIT.txt é a MESMA licença byte-a-byte (registro canônico de terceiros do projeto)');
     /* A documentação canônica cita o arquivo pelo nome autorizado. */
@@ -156,7 +156,7 @@ export async function runModDiagramTests() {
     assert.deepEqual(NATIVE_MODULE_STYLES.mod_diagram, ['../../../media/mod_diagram/css/mermaid.css'], 'folha da release só o CSS (o vendor js não é folha)');
     assert.ok(NATIVE_MODULE_KEYS.includes('mod_diagram'), 'mod_diagram é chave nativa no carregador');
     const vendorBytes = statSync(vendorPath).size;
-    if (existsSync(FAMILY_ROOT)) assert.equal(vendorBytes, statSync(join(FAMILY_ROOT, 'media', 'mod_mj_mermaid', 'js', 'mermaid.min.js')).size, 'vendor tem o mesmo tamanho da família');
+    if (existsSync(join(FAMILY_ROOT, 'media', 'mod_mj_mermaid', 'js', 'mermaid.min.js'))) assert.equal(vendorBytes, statSync(join(FAMILY_ROOT, 'media', 'mod_mj_mermaid', 'js', 'mermaid.min.js')).size, 'vendor tem o mesmo tamanho da família');
     assert.ok(vendorBytes > 5_000_000, `vendor medido no disco: ${vendorBytes} bytes (> 5 MB; o custo do empacotamento)`);
     /* O CONTRATO de document do bind: modulo original injeta em
      * globalThis.document (o navegador do host), NÃO no double do núcleo —

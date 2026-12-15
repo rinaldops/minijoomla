@@ -2,6 +2,21 @@
 
 Guia autossuficiente de escopo do produto, implementação por área, gaps/pendências ativas, gates de publicação e lições operacionais (worktrees, rollback, sequenciamento, validação/aceite). Contratos de dados, instalação/publicação/recuperação e critérios de teste/validação detalhados não são repetidos aqui — ver `docs/CONTRATOS.md`, `docs/INSTALACAO.md` e `docs/DESENVOLVIMENTO.md#validacao`.
 
+## Encerramento operacional da 0.25.0 — 15/12/2026
+
+Implementação, publicação do par público/painel e migração autorizada concluídas.
+Estado da etapa: **manutenção**, com pendências delimitadas de paridade visual,
+template remoto e consolidação Git em [OPERACAO-025.md](OPERACAO-025.md).
+Esse registro substitui as versões e exclusões de escopo históricas abaixo:
+41 tipos canônicos, 24 módulos CAMAP/SPFx incorporados por decisão explícita,
+quatro temas builtin e R03 implementado; R06 integrado, desativado por padrão.
+
+Últimas validações: MiniJoomla **197/197**, sem skips/falhas; template CAMAP
+**13/13**; SPFx canônico **218/218**. Publicação: **376/376 arquivos** relidos
+por hash. Migração: 36 instâncias, 18 títulos, 23 registros reciclados e
+10 raízes antigas retiradas. Snapshots e scripts reversos permanecem privados.
+Não houve commit/push de fechamento, e o MAIN não representa ainda essa release.
+
 ## Escopo do produto
 
 MINIJOOMLA é um CMS JavaScript modular, Joomla-like, com adapters de dados

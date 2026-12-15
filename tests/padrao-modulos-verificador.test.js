@@ -206,7 +206,11 @@ export async function runPadraoModulosVerificadorTests() {
   assert.deepEqual(rootRule, [], 'a própria raiz (.mod-probe) não é regra de botão, mesmo declarando tipografia');
 
   /* ---- Auditoria real: as regras do exemplos-spfx passam no verificador. ---- */
-  const { violations } = await checkModuleFolder(join(process.cwd(), 'extensions', 'exemplos-spfx', 'modules', 'mod_mj_glossary'));
+  const { readFileSync } = await import('node:fs');
+  const { violations } = await checkModuleStandard({
+    manifestXml: '<?xml version="1.0"?><extension type="module"><name>Glossário</name><version>1.0.0</version><files><filename module="mod_mj_glossary">module.js</filename></files></extension>',
+    cssFiles: [{ name: 'glossary.css', text: readFileSync(join(process.cwd(), 'src', 'media', 'mod_glossary', 'css', 'glossary.css'), 'utf8') }]
+  });
   assert.deepEqual(violations, [], 'glossário (violacao real corrigida no hover da letra) passa limpo');
   console.log('ok - verificador: sondas sintéticas provam as regras das seções 4 e 5 (bloqueante 1 e importante 1 da revisão)');
 }

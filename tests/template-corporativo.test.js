@@ -162,12 +162,14 @@ export async function runTemplateCorporativoTests() {
   /* 4. Escopo header: só o cabeçalho. */
   const headerScope = renderShell({ scope: 'header', config: { siteName: 'Portal' }, menus, modules: { search: '<p>s</p>' } });
   assert.match(headerScope, /id="site-top"/, 'corporativo: escopo header contém o cabeçalho');
-  assert.doesNotMatch(headerScope, /data-template-hero|<main|<footer/, 'corporativo: escopo header sem banner, main e rodapé');
+  assert.match(headerScope, /<main/);
+  assert.match(headerScope, /<footer/);
+  assert.doesNotMatch(headerScope, /data-template-scope=/, 'corporativo: opção legada não produz página parcial');
 
   /* 5. Escopo footer: contém o crédito e não contém site-top. */
   const footerScope = renderShell({ scope: 'footer',modules: { footer: '<p>slot:footer</p>' } });
   assert.match(footerScope, /data-template-credit/, 'corporativo: escopo footer contém o crédito');
-  assert.doesNotMatch(footerScope, /site-top/, 'corporativo: escopo footer sem o cabeçalho');
+  assert.match(footerScope, /site-top/, 'corporativo: opção legada mantém página completa');
   assert.match(footerScope, /corp-footer__widgets/, 'corporativo: escopo footer com módulo renderiza os widgets');
 
   /* 6. Crédito: exatamente 1 no escopo full, sem link externo. */

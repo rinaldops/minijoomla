@@ -158,13 +158,14 @@ export async function runTemplateCriativoTests() {
   /* 4. Escopo header. */
   const headerScope = renderShell({ scope: 'header', menus, modules });
   assert.match(headerScope, /id="site-top"/);
-  assert.match(headerScope, /data-template-scope="header"/);
-  assert.doesNotMatch(headerScope, /data-template-hero|<main |<footer/);
+  assert.doesNotMatch(headerScope, /data-template-scope=/);
+  assert.match(headerScope, /<main /);
+  assert.match(headerScope, /<footer/);
 
   /* 5. Escopo footer. */
   const footerScope = renderShell({ scope: 'footer', modules });
   assert.match(footerScope, /data-template-credit/);
-  assert.doesNotMatch(footerScope, /site-top/);
+  assert.match(footerScope, /site-top/);
 
   /* 6. Crédito. */
   assert.equal(occurrences(html, 'data-template-credit'), 1);

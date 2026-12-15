@@ -1,0 +1,19 @@
+{
+  "title": "CAMAP V3 — Hero",
+  "key": "camap-v3-hero",
+  "type": "Module",
+  "version": "0.4.0",
+  "description": "Faixa de destaque institucional (kicker, título, linha rotativa, texto de apoio, imagem, CTA). Substitui o antigo mecanismo de parâmetro fixo do template — agora é um módulo instalável de verdade, com posição configurável, habilitar/desabilitar e múltiplas instâncias pelo painel.",
+  "entryPointUrl": "./module.js",
+  "params": [
+    { "name": "kicker", "type": "text", "label": "Linha 1 — rótulo pequeno (ex.: CAMAP-AGP)", "default": "" },
+    { "name": "title", "type": "text", "label": "Linha 2 — título grande", "default": "" },
+    { "name": "rotatingWords", "type": "text", "label": "Linha 3 — itens separados por | (alternam sem parar; 1 item fica estático)", "default": "" },
+    { "name": "lead", "type": "textarea", "label": "Linha 4 — texto de apoio", "default": "" },
+    { "name": "actionLabel", "type": "text", "label": "Texto do botão de ação", "default": "" },
+    { "name": "actionUrl", "type": "url", "label": "URL do botão de ação", "default": "" },
+    { "name": "actionIcon", "type": "text", "label": "Ícone do botão (opcional)", "default": "→" },
+    { "name": "image", "type": "url", "label": "Imagem institucional", "default": "" },
+    { "name": "imageAlt", "type": "text", "label": "Texto alternativo da imagem", "default": "" }
+  ]
+}

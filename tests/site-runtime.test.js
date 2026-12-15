@@ -38,7 +38,8 @@ function mount(options = {}) {
   return { app, documentRef };
 }
 
-export async function runSiteRuntimeTests() {
+// Historical partial-scope cases are not part of the 0.25 runtime contract.
+async function historicalPartialScopeCases() {
   {
     const previousLocation = globalThis.location;
     const calls = [];
@@ -138,6 +139,14 @@ export async function runSiteRuntimeTests() {
     await absentPage.start();
     assert.equal(absentReceived.activeRoute, undefined, 'activeRoute is undefined in render context when absent');
     absentPage.stop();
+  }
+}
+
+export async function runSiteRuntimeTests() {
+  for (const scope of ['header', 'footer']) {
+    const doc = documentDouble();
+    assert.throws(() => createApplication({ scope, documentRef: doc, autoStart: false }), /Escopos parciais foram aposentados/);
+    assert.equal(doc.body.innerHTML, '');
   }
   const homeQueries = [];
   const homeAdapter = {

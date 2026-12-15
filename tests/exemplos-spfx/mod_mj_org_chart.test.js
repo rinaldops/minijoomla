@@ -1,27 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { loadMigratedModule, parseMigratedManifest, migratedPaths, basicFieldsXml } from './migrated-helpers.js';
 import { readFileSync } from 'node:fs';
 
-const MODULE_URL = new URL('../../extensions/exemplos-spfx/modules/mod_mj_org_chart/module.js', import.meta.url);
-const CSS_URL = new URL('../../extensions/exemplos-spfx/media/mod_mj_org_chart/css/org-chart.css', import.meta.url);
-const XML_URL = new URL('../../extensions/exemplos-spfx/modules/mod_mj_org_chart/mod_mj_org_chart.xml', import.meta.url);
-const PARSER_URL = new URL('../../src/libraries/minijoomla/application/joomla-manifest.js', import.meta.url);
-
-const { parseJoomlaManifest } = await import(PARSER_URL.href);
-const module = (await import(MODULE_URL.href)).default;
-const pure = await import(MODULE_URL.href);
+const { module, namespace: pure, xml } = await loadMigratedModule('mod_mj_org_chart');
+const CSS_URL = migratedPaths('mod_mj_org_chart').css;
 
 /* ---------- XML + defaults ---------- */
 
 test('XML válido no parser real e defaults iguais ao settings', () => {
-  const manifest = parseJoomlaManifest(readFileSync(XML_URL), {
-    baseUrl: '/x/',
-    manifestPath: 'modules/mod_mj_org_chart/mod_mj_org_chart.xml'
-  });
-  assert.equal(manifest.key, 'mod_mj_org_chart');
-  assert.equal(manifest.version, '0.5.0');
-  const xml = readFileSync(XML_URL, 'utf8');
-  for (const match of xml.matchAll(/<field name="([^"]+)"[^>]*default="([^"]*)"/g)) {
+  const manifest = parseMigratedManifest('mod_mj_org_chart', xml);
+  assert.equal(manifest.key, 'mod_org_chart');
+  assert.equal(manifest.version, '1.0.0');
+  for (const match of basicFieldsXml(xml).matchAll(/<field name="([^"]+)"[^>]*default="([^"]*)"/g)) {
     assert.ok(match[1] in module.settings, `settings deve ter ${match[1]}`);
     const expected = match[1] === 'showPhotos' ? true : match[2];
     assert.equal(String(module.settings[match[1]]), String(expected), `default de ${match[1]}`);

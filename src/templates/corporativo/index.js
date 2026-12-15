@@ -265,17 +265,7 @@ ${renderNavigation(menu, positions.search ?? '', homeUrl)}
 </div>
 ${region('below-top', positions['below-top'], { classes: 'grid-child container-below-top' })}
 </header>`;
-  if (scope === 'header') {
-    return `<div class="${classes}" data-template="corporativo" data-hero-height="${params.heroHeight}" data-template-scope="header">
-${header}
-</div>`;
-  }
   const footerHtml = renderFooter(positions, params, siteName);
-  if (scope === 'footer') {
-    return `<div class="${classes}" data-template="corporativo" data-hero-height="${params.heroHeight}" data-template-scope="footer">
-${footerHtml}
-</div>`;
-  }
   const backTop = params.backTop
     ? `<a href="#site-top" id="back-top" class="back-to-top-link" aria-label="Voltar ao topo" data-shell-anchor="site-top">${BACK_TOP_ICON}</a>`
     : '';

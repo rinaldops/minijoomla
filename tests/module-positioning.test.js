@@ -192,7 +192,7 @@ export async function runModulePositioningTests() {
     globalThis.location = { hash: '#/article/untouched' };
     const documentRef = documentDouble();
     const app = createApplication({
-      documentRef, autoStart: false, scope: 'footer', homeUrl: '/sites/local/SitePages/NossoTime.aspx', activeRoute: '/article/nosso-time', webUrl: '/sites/local',
+      documentRef, autoStart: false, webUrl: '/sites/local',
       adapter: SCOPE_ADAPTER, config: { siteName: 'Fixture' },
       getModuleInstances: async () => [footerInstance],
       getExtensions: async () => [{ key: 'probe', type: 'Module', enabled: true, entryPointUrl: '/fixtures/probe.js' }],
@@ -209,7 +209,7 @@ export async function runModulePositioningTests() {
     const headerInstance = { ...footerInstance, position: 'topbar', title: 'Topo' };
     const documentRef = documentDouble();
     const app = createApplication({
-      documentRef, autoStart: false, scope: 'header', homeUrl: '/sites/local/SitePages/Default.aspx', activeRoute: '/article/nosso-time', webUrl: '/sites/local',
+      documentRef, autoStart: false, webUrl: '/sites/local',
       adapter: SCOPE_ADAPTER, config: { siteName: 'Fixture' },
       template: 'cassiopeia',
       getModuleInstances: async () => [headerInstance],
@@ -222,7 +222,7 @@ export async function runModulePositioningTests() {
     app.stop();
     globalThis.location = previousLocation;
   }
-  console.log('ok - escopos header e footer das páginas híbridas aplicam o mesmo invólucro');
+  console.log('ok - posições topbar e footer da página completa aplicam o mesmo invólucro');
 
   // 10. bind: o root continua sendo o body do documento (o módulo localiza as
   //     próprias raízes com querySelectorAll); o invólucro não remove a raiz.
@@ -232,7 +232,7 @@ export async function runModulePositioningTests() {
     const documentRef = documentDouble();
     const bindCalls = [];
     const app = createApplication({
-      documentRef, autoStart: false, scope: 'footer', homeUrl: '/sites/local/SitePages/NossoTime.aspx', activeRoute: '/article/nosso-time', webUrl: '/sites/local',
+      documentRef, autoStart: false, webUrl: '/sites/local',
       adapter: SCOPE_ADAPTER, config: { siteName: 'Fixture' },
       getModuleInstances: async () => [footerInstance],
       getExtensions: async () => [{ key: 'probe', type: 'Module', enabled: true, entryPointUrl: '/fixtures/probe.js' }],

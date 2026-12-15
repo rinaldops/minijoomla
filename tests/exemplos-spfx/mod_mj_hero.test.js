@@ -3,28 +3,28 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
+import { parseCanonicalManifest as parseJoomlaManifest } from './migrated-helpers.js';
 
 const moduleDirectory = fileURLToPath(new URL('.', import.meta.url));
-const extensionRoot = join(moduleDirectory, '..', '..', 'extensions', 'exemplos-spfx');
-const importModuleFile = (name) => import(pathToFileURL(join(extensionRoot, 'modules', name, 'module.js')).href);
+const sourceRoot = join(moduleDirectory, '..', '..', 'src');
+const importModuleFile = () => import(pathToFileURL(join(sourceRoot, 'modules', 'mod_articles_showcase', 'mod_articles_showcase.js')).href);
 
-const module = (await importModuleFile('mod_mj_hero')).default;
-const xml = readFileSync(join(extensionRoot, 'modules', 'mod_mj_hero', 'mod_mj_hero.xml'), 'utf8');
-const css = readFileSync(join(extensionRoot, 'media', 'mod_mj_hero', 'css', 'hero.css'), 'utf8');
+const module = (await importModuleFile()).default;
+const xml = readFileSync(join(sourceRoot, 'modules', 'mod_articles_showcase', 'mod_articles_showcase.xml'), 'utf8');
+const css = readFileSync(join(sourceRoot, 'media', 'mod_articles_showcase', 'css', 'hero.css'), 'utf8');
 
 /* --- XML válido no parser real --- */
-const manifestOptions = { baseUrl: '/x/', manifestPath: 'modules/mod_mj_hero/mod_mj_hero.xml' };
+const manifestOptions = { baseUrl: '/x/releases/0.25.0/', manifestPath: 'modules/mod_articles_showcase/mod_articles_showcase.xml' };
 const manifest = parseJoomlaManifest(xml, manifestOptions);
 
 test('mod_mj_hero: XML válido no parser real', () => {
-  assert.equal(manifest.key, 'mod_mj_hero');
+  assert.equal(manifest.key, 'mod_articles_showcase');
   assert.equal(manifest.type, 'Module');
-  assert.equal(manifest.version, '0.5.0');
-  assert.equal(manifest.entryPointUrl, '/x/modules/mod_mj_hero/module.js');
-  assert.deepEqual([...manifest.styles], ['/x/media/mod_mj_hero/css/hero.css']);
-  assert.ok(manifest.requiredFiles.includes('modules/mod_mj_hero/module.js'));
-  assert.ok(manifest.requiredFiles.includes('media/mod_mj_hero/css/hero.css'));
+  assert.equal(manifest.version, '1.0.0');
+  assert.equal(manifest.entryPointUrl, '/x/releases/0.25.0/modules/mod_articles_showcase/mod_articles_showcase.js');
+  assert.deepEqual([...manifest.styles], ['/x/releases/0.25.0/media/mod_articles_showcase/css/hero.css']);
+  assert.ok(manifest.requiredFiles.includes('modules/mod_articles_showcase/mod_articles_showcase.js'));
+  assert.ok(manifest.requiredFiles.includes('media/mod_articles_showcase/css/hero.css'));
 });
 
 test('mod_mj_hero: defaults do XML = settings do module.js', () => {
@@ -183,7 +183,7 @@ function collegeHasBodyAttribute(html) {
 }
 
 test('mod_mj_hero: variante da grade reflete a contagem da página exibida (R3)', async () => {
-  const { gridVariant } = await importModuleFile('mod_mj_hero');
+  const { gridVariant } = await importModuleFile();
   assert.equal(gridVariant(1), ' mod-mj-hero__grid--one');
   assert.equal(gridVariant(3), ' mod-mj-hero__grid--three');
   assert.equal(gridVariant(2), '');
@@ -223,7 +223,7 @@ test('mod_mj_hero: paginação — data-page, hidden nas páginas 2+, botões co
 });
 
 test('mod_mj_hero: funções puras — buildHeroItems/pageCount/normalizeTotalShow', async () => {
-  const { buildHeroItems, pageCount, normalizeTotalShow } = await importModuleFile('mod_mj_hero');
+  const { buildHeroItems, pageCount, normalizeTotalShow } = await importModuleFile();
   const items = buildHeroItems({ settings: { categoryAlias: 'destaques' }, articles: [articleFixture()], articleLink: CONTEXT.articleLink });
   assert.equal(items.length, 1);
   assert.equal(items[0].title, 'Título');
@@ -291,7 +291,7 @@ function fakeHeroDom(html) {
 }
 
 test('mod_mj_hero: bind liga paginação e oculta páginas 2+', async () => {
-  const { bindHero } = await importModuleFile('mod_mj_hero');
+  const { bindHero } = await importModuleFile();
   const many = [1, 2, 3, 4, 5, 6, 7].map((id) => articleFixture({ id, title: `Item ${id}`, alias: `item-${id}` }));
   const html = module.render({ ...CONTEXT, articles: many, settings: { categoryAlias: 'destaques', showAllHero: true, isPaginated: true, totalShow: 3 } });
   const { root, items, body } = fakeHeroDom(html);
@@ -342,7 +342,7 @@ test('mod_mj_hero: bind liga paginação e oculta páginas 2+', async () => {
 });
 
 test('mod_mj_hero: bind — última página com 1 item troca a variante para --one (R3)', async () => {
-  const { bindHero } = await importModuleFile('mod_mj_hero');
+  const { bindHero } = await importModuleFile();
   /* 7 itens / 3 por página = 3 páginas; a última tem 1 item. */
   const many = [1, 2, 3, 4, 5, 6, 7].map((id) => articleFixture({ id, title: `Item ${id}`, alias: `item-${id}` }));
   const html = module.render({ ...CONTEXT, articles: many, settings: { categoryAlias: 'destaques', showAllHero: true, isPaginated: true, totalShow: 3 } });

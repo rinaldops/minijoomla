@@ -163,7 +163,7 @@ export async function runMenuModuleParidadeTests() {
   };
 
   for (const { caso, porEscopo } of REFERENCIAS.values()) {
-    for (const escopo of ['full', 'header']) {
+    for (const escopo of ['full']) {
       const referencia = porEscopo.get(escopo);
       /* (a) Instância atual, caminho real, byte a byte contra a 0.21.0. */
       const instancia = renderInstanciaAtual(registry, caso, LINKS[escopo]);
@@ -187,7 +187,7 @@ export async function runMenuModuleParidadeTests() {
     assert.notEqual(brutoA, brutoB, 'dois renders no mesmo processo diferem só pelo ordinal global');
     assert.equal(normalizarIdOrdinal(brutoA), normalizarIdOrdinal(brutoB), 'a normalização neutraliza exatamente o ordinal');
   }
-  console.log('menu-module-paridade: 3 casos × 2 escopos aprovados contra a referência congelada 0.21.0 (instância, embutido e substituição sem duplicar)');
+  console.log('menu-module-paridade: 3 casos full aprovados contra a referência congelada 0.21.0 (instância, embutido e substituição sem duplicar); header aposentado');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

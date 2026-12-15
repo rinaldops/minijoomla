@@ -3,23 +3,23 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
-import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
+import { parseCanonicalManifest as parseJoomlaManifest } from './migrated-helpers.js';
 
 const moduleDirectory = fileURLToPath(new URL('.', import.meta.url));
-const extensionRoot = join(moduleDirectory, '..', '..', 'extensions', 'exemplos-spfx');
+const sourceRoot = join(moduleDirectory, '..', '..', 'src');
 
-const { default: module, buildGlossaryTerms, groupTerms, filterTerms, lettersWithTerms, normalizeSearch, letterOf, plainText } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_glossary', 'module.js')).href);
-const xml = readFileSync(join(extensionRoot, 'modules', 'mod_mj_glossary', 'mod_mj_glossary.xml'), 'utf8');
-const css = readFileSync(join(extensionRoot, 'media', 'mod_mj_glossary', 'css', 'glossary.css'), 'utf8');
+const { default: module, buildGlossaryTerms, groupTerms, filterTerms, lettersWithTerms, normalizeSearch, letterOf, plainText } = await import(pathToFileURL(join(sourceRoot, 'modules', 'mod_glossary', 'mod_glossary.js')).href);
+const xml = readFileSync(join(sourceRoot, 'modules', 'mod_glossary', 'mod_glossary.xml'), 'utf8');
+const css = readFileSync(join(sourceRoot, 'media', 'mod_glossary', 'css', 'glossary.css'), 'utf8');
 
-const manifestOptions = { baseUrl: '/x/', manifestPath: 'modules/mod_mj_glossary/mod_mj_glossary.xml' };
+const manifestOptions = { baseUrl: '/x/releases/0.25.0', manifestPath: 'modules/mod_glossary/mod_glossary.xml' };
 
 test('mod_mj_glossary: XML válido no parser real', () => {
   const manifest = parseJoomlaManifest(xml, manifestOptions);
-  assert.equal(manifest.key, 'mod_mj_glossary');
+  assert.equal(manifest.key, 'mod_glossary');
   assert.equal(manifest.type, 'Module');
-  assert.deepEqual([...manifest.styles], ['/x/media/mod_mj_glossary/css/glossary.css']);
-  assert.ok(manifest.requiredFiles.includes('modules/mod_mj_glossary/module.js'));
+  assert.deepEqual([...manifest.styles], ['/x/releases/0.25.0/media/mod_glossary/css/glossary.css']);
+  assert.ok(manifest.requiredFiles.includes('modules/mod_glossary/mod_glossary.js'));
 });
 
 test('mod_mj_glossary: defaults XML = settings e schema', () => {
@@ -177,7 +177,7 @@ test('mod_mj_glossary: grupo e ordem alfabética pt-BR; # por último', () => {
 });
 
 test('mod_mj_glossary: bind com DOM falso — filtro por letra, busca, expandir', async () => {
-  const { bindGlossary } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_glossary', 'module.js')).href);
+  const { bindGlossary } = await import(pathToFileURL(join(sourceRoot, 'modules', 'mod_glossary', 'mod_glossary.js')).href);
   const html = module.render({
     ...CONTEXT,
     articles: [

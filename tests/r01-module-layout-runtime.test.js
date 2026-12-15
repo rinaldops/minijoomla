@@ -319,14 +319,14 @@ async function runCases(warnings) {
     const module = templateModule();
     module.layouts['module:menu'] = { default: () => '<nav data-menu-tree data-r01-mod="menu-default">menu</nav>' };
     module.layouts['module:breadcrumbs'] = { default: () => '<nav data-r01-mod="breadcrumbs-default">trilha</nav>' };
-    const view = mountSite({ module, scope: 'header', homeUrl: '/sites/local/Home.aspx' });
+    const view = mountSite({ module });
     await view.app.start();
     assert.match(view.html(), /data-r01-mod="menu-default"/, 'header híbrido: menu embutido com default do template');
     assert.match(view.html(), /data-r01-mod="breadcrumbs-default"/, 'header híbrido: breadcrumbs embutidos com default do template');
     view.app.stop();
   }
   {
-    const view = mountSite({ scope: 'footer', homeUrl: '/sites/local/Home.aspx', instances: [instance({ position: 'footer', moduleLayout: 'compacto' })] });
+    const view = mountSite({ instances: [instance({ position: 'footer', moduleLayout: 'compacto' })] });
     await view.app.start();
     assert.match(view.html(), /data-r01-mod="latest-compacto"/, 'footer híbrido: instância com alternativa da coluna');
     view.app.stop();

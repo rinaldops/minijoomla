@@ -45,6 +45,7 @@ import {
  * painel mostraria uma coisa e o filtro aplicaria outra.
  */
 import { parseMulti, buildColumnFacets } from './list-filter-params.js';
+import { createArticleHistoryService } from './article-history-service.js';
 
 /*
  * Dimensões de faceta das colunas de Artigos. `reads` extrai o valor
@@ -751,7 +752,7 @@ async function snapshots(crud, rows) {
   return result;
 }
 
-export function createAdminService(repositories, { pluginManager, initialSiteConfig, moduleLayoutColumn } = {}) {
+export function createAdminService(repositories, { pluginManager, initialSiteConfig, moduleLayoutColumn, articleVersionsPort } = {}) {
   if (pluginManager && (typeof pluginManager.beforeSave !== 'function' || typeof pluginManager.afterSave !== 'function')) {
     throw new TypeError('pluginManager deve expor beforeSave e afterSave.');
   }
@@ -1050,6 +1051,16 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
       return articleCrud.create({ ...copyFields(record), title: names.title, alias: names.alias, state: 'Draft', featured: false });
     }
   };
+  if (articleVersionsPort) {
+    const history = createArticleHistoryService({
+      articles,
+      versions: articleVersionsPort,
+      normalizeArticleInput
+    });
+    articles.versions = history.versions;
+    articles.compare = history.compare;
+    articles.restore = history.restore;
+  }
 
   function createTaxonomy(domain, base, normalize, { titleField, aliasField, deletionGuard, countsFor }) {
     const rowsOf = async () => (repositories[domain] ? listAll(requireRepository(repositories, domain)) : []);

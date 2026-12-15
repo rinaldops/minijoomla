@@ -445,7 +445,21 @@ de migração, executor e acessibilidade permanecem separados.
 
 ## Atualização operacional e publicação
 
-### Páginas híbridas: inventário e atualização no lugar
+### Publicação de páginas completas — 0.25
+
+As páginas híbridas e os scripts `update-hybrid-pages.mjs` e
+`hybrid-pages-core.mjs` foram aposentados. Antes de atualizar um site antigo,
+inventarie todas as Site Pages e confirme que nenhum MSE atual depende dos
+escopos `header`/`footer`. A publicação continua com preparação, releitura,
+ETags e rollback do par público/painel. Não aplicar o publisher de páginas
+completas a um canvas com web parts nativas que precisem ser preservadas.
+Uma página adicional ainda referenciando release antiga exige avaliação de
+seu canvas e destino; não há atualização híbrida automática.
+
+O procedimento seguinte é mantido como histórico de versões anteriores e
+seus comandos não estão disponíveis na distribuição atual.
+
+#### Histórico: páginas híbridas antes da 0.25
 
 Páginas que combinam o MSE do MINIJOOMLA com web parts nativas do SharePoint
 devem acompanhar a mesma release do site e painel, sem `deploy-sharepoint.mjs`

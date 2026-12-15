@@ -1,31 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { loadMigratedModule, parseMigratedManifest } from './migrated-helpers.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, '..', '..');
-const moduleDir = join(root, 'extensions', 'exemplos-spfx', 'modules', 'mod_mj_news_banner');
-
-const mod = await import('file://' + join(moduleDir, 'module.js').replace(/\\/g, '/'));
-const {
-  default: modMjNewsBanner, selectBannerArticles, bannerItem, longDate, renderNewsBanner
-} = mod;
-
-const xmlText = readFileSync(join(moduleDir, 'mod_mj_news_banner.xml'), 'utf8');
-const cssText = readFileSync(join(root, 'extensions', 'exemplos-spfx', 'media', 'mod_mj_news_banner', 'css', 'news-banner.css'), 'utf8');
-const { parseJoomlaManifest } = await import('file://' + join(root, 'src', 'libraries', 'minijoomla', 'application', 'joomla-manifest.js').replace(/\\/g, '/'));
-
-const descriptor = parseJoomlaManifest(xmlText, {
-  baseUrl: '/sites/example/SiteAssets/packages/exemplos-spfx',
-  manifestPath: 'modules/mod_mj_news_banner/mod_mj_news_banner.xml'
-});
+const { module: modMjNewsBanner, namespace, xml: xmlText, css: cssText } = await loadMigratedModule('mod_mj_news_banner');
+const { selectBannerArticles, bannerItem, longDate, renderNewsBanner } = namespace;
+const descriptor = parseMigratedManifest('mod_mj_news_banner', xmlText);
 
 test('XML valido no parser real', () => {
-  assert.equal(descriptor.key, 'mod_mj_news_banner');
+  assert.equal(descriptor.key, 'mod_news_banner');
   assert.equal(descriptor.type, 'Module');
-  assert.equal(descriptor.version, '0.5.0');
+  assert.equal(descriptor.version, '1.0.0');
 });
 
 test('defaults do XML = settings do module.js', () => {

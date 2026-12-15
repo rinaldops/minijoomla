@@ -31,6 +31,13 @@ import { createAdminPluginsRuntime } from '../application/admin-plugins.js';
 import { createSampleDataService } from '../application/sample-data-service.js';
 import { createTemplateRevisionService } from '../application/template-revision-service.js';
 import { assertJoomlaPackageAssets } from '../application/joomla-package-assets.js';
+import { createSharePointItemVersionsPort } from '../infrastructure/sharepoint-item-versions.js';
+
+function validArticleVersionsListPath(value) {
+  return typeof value === 'string' && value.startsWith('lists/') && !value.endsWith('/')
+    && !/[?#\\\u0000-\u0020\u007f]/.test(value) && !/%2f|%5c|%2e/i.test(value)
+    && value.split('/').every(part => part && part !== '.' && part !== '..' && /^[A-Za-z0-9_'().-]+$/.test(part));
+}
 
 /*
  * `mediaFileClientFactory`, quando informado, segue o MESMO padrão de
@@ -46,6 +53,20 @@ import { assertJoomlaPackageAssets } from '../application/joomla-package-assets.
 export function createMiniJoomlaAdminApp({ extensionsFileClientFactory, mediaFileClientFactory, templateRevisionFileClientFactory, extensionMigrationJournalFactory, pluginManager, importModule, sampleDataPackageLoader, sampleDataJournalStore, moduleLayoutColumn,
   joomlaDiscoveryRoots = [], joomlaFileClientFactory, assertAtomicExtensionKey, approvedPackageAssets, ...appOptions } = {}) {
   const app = createMiniJoomlaSharePointApp({ ...appOptions, ...(moduleLayoutColumn !== undefined ? { moduleLayoutColumn } : {}) });
+  const articleSource = app.dataSources.registry.get('articles');
+  // listPath is the registry's REST-relative route (not a physical URL).
+  // Pass it through unchanged only when it meets the versions port's route
+  // contract; unsupported/malformed references leave history unavailable.
+  const articleListReference = articleSource?.listId !== undefined
+    ? { listId: articleSource.listId }
+    : validArticleVersionsListPath(articleSource?.listPath) ? { listPath: articleSource.listPath } : null;
+  const articleVersionsPort = app.repositories.articles && articleListReference
+    ? createSharePointItemVersionsPort({
+        transport: app.dataSources.getTransport('articles'),
+        webUrl: appOptions.webUrl,
+        ...articleListReference
+      })
+    : null;
   // An explicitly injected manager (including null to opt out) has precedence;
   // never load persisted plugins into a caller-owned/public manager. Deliberate
   // omission of lists.extensions keeps legacy partial compositions plugin-free;
@@ -65,7 +86,8 @@ export function createMiniJoomlaAdminApp({ extensionsFileClientFactory, mediaFil
      * de ativar o seletor (seletor/gravação exigem a prova, qualquer que
      * seja o estado da linha).
      */
-    ...(moduleLayoutColumn !== undefined ? { moduleLayoutColumn } : {})
+    ...(moduleLayoutColumn !== undefined ? { moduleLayoutColumn } : {}),
+    ...(articleVersionsPort ? { articleVersionsPort } : {})
   });
   const fileClient = typeof extensionsFileClientFactory === 'function' ? extensionsFileClientFactory({ webUrl: appOptions.webUrl }) : null;
   const legacy = fileClient ? createExtensionDiscoveryService(fileClient) : null;
@@ -88,6 +110,6 @@ export function createMiniJoomlaAdminApp({ extensionsFileClientFactory, mediaFil
     ? createMediaUploadService(mediaFileClientFactory({ webUrl: appOptions.webUrl }))
     : null;
   const sampleData = createSampleDataService({ adminService: admin, loadPackage: sampleDataPackageLoader, journalStore: sampleDataJournalStore });
-  return Object.freeze({ ...app, admin, adminPlugins, discovery: discoveryWithTemplates, templates, templateRevision, media, sampleData,
+  return Object.freeze({ ...app, admin, articleVersionsPort, adminPlugins, discovery: discoveryWithTemplates, templates, templateRevision, media, sampleData,
     repositories: app.repositories, extensionMigrationJournalFactory: extensionMigrationJournalFactory ?? null });
 }

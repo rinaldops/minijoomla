@@ -235,7 +235,7 @@ export async function runModuleBindTests() {
         bind: (root, context) => { bindCalls.push({ root, context, htmlNoMomento: documentRef.body.innerHTML }); return () => cleanups.push('footer'); }
       } });
       const app = createApplication({
-        documentRef, autoStart: false, scope: 'footer',
+        documentRef, autoStart: false,
         homeUrl: '/sites/local/SitePages/NossoTime.aspx', activeRoute: '/article/nosso-time',
         webUrl: '/sites/local', adapter: ADAPTER,
         config: { siteName: 'Time fixture' },
@@ -274,7 +274,7 @@ export async function runModuleBindTests() {
         bind: (root, context) => { bindCalls.push({ root, context, htmlNoMomento: documentRef.body.innerHTML }); return () => cleanups.push('header'); }
       } });
       const app = createApplication({
-        documentRef, autoStart: false, scope: 'header',
+        documentRef, autoStart: false,
         homeUrl: '/sites/local/SitePages/NossoTime.aspx', activeRoute: '/article/nosso-time',
         webUrl: '/sites/local', adapter: ADAPTER,
         config: { siteName: 'Time fixture' },

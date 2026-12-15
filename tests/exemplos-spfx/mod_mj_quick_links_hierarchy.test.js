@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
-import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
-import modMjQuickLinksHierarchy, { buildTree, articleHref, bindQuickLinksHierarchy } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_hierarchy/module.js';
+import { dirname } from 'node:path';
+import { loadMigratedModule, migratedPaths, parseMigratedManifest } from './migrated-helpers.js';
+
+const { module: modMjQuickLinksHierarchy, css } = await loadMigratedModule('mod_mj_quick_links_hierarchy');
+const { buildTree, articleHref, bindQuickLinksHierarchy } = await import('../../src/modules/mod_links_tree/mod_links_tree.js');
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(here, '../..');
+void here;
 
 const CATEGORIES = [
   { id: 1, title: 'Links institucionais', alias: 'institucional', parentId: null, description: '', count: 0 },
@@ -31,10 +33,10 @@ function settings(overrides = {}) {
 
 export function runModMjQuickLinksHierarchyTests() {
   // 1. XML válido no parser real.
-  const xml = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/modules/mod_mj_quick_links_hierarchy/mod_mj_quick_links_hierarchy.xml'), 'utf8');
-  const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_hierarchy/mod_mj_quick_links_hierarchy.xml' });
-  assert.equal(manifest.key, 'mod_mj_quick_links_hierarchy');
-  assert.equal(manifest.version, '0.5.0');
+  const xml = readFileSync(migratedPaths('mod_mj_quick_links_hierarchy').xml, 'utf8');
+  const manifest = parseMigratedManifest('mod_mj_quick_links_hierarchy', xml);
+  assert.equal(manifest.key, 'mod_links_tree');
+  assert.equal(manifest.version, '1.0.0');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-hierarchy.css')));
 
   // 2. Defaults do XML = settings; radio 0/1 → checkbox.
@@ -190,7 +192,6 @@ export function runModMjQuickLinksHierarchyTests() {
   assert.equal(typeof bindQuickLinksHierarchy(null, {}), 'function');
 
   // 13. CSS: sem url(/@import/!important; seletores começam pela raiz.
-  const css = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/media/mod_mj_quick_links_hierarchy/css/quick-links-hierarchy.css'), 'utf8');
   assert.ok(!css.includes('url(') && !css.includes('@import') && !css.includes('!important'));
   for (const line of css.split('\n')) {
     const match = /^([^@}]+)\{\s*$/.exec(line.trim());

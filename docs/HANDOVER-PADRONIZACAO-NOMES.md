@@ -1,7 +1,84 @@
 # Handover: padronização dos nomes dos módulos do MiniJoomla (alvo 0.25.0)
 
-Situação em **13/12/2026**: frente **suspensa por ordem do usuário** e transferida para outra equipe. Este documento
-é o ponto de partida; o plano aprovado é [`PLANO-PADRONIZACAO-NOMES.md`](PLANO-PADRONIZACAO-NOMES.md).
+## Estado mais recente — publicação 0.25.0
+
+A 0.25.0 foi preparada, verificada e ativada no par público/painel. A migração
+das 36 instâncias, limpeza de 18 títulos, reciclagem de 23 registros antigos e
+retirada das 10 raízes presentes no inventário foram executadas com ETags,
+diários privados e releituras. Fontes/testes CAMAP foram transferidos e as
+árvores antigas retiradas. MiniJoomla 197/197 e template CAMAP 13/13 passaram.
+
+O aceite visual integral e a consolidação Git ainda não estão concluídos;
+há diferença geométrica em uma das 15 rotas e o template remoto permanece
+0.20.60. Consulte [OPERACAO-025.md](OPERACAO-025.md) para evidências atuais,
+limites e ordem de rollback. Os estados sem publicação abaixo são históricos.
+
+## Estado da retomada — 14/12/2026
+
+A frente foi retomada e segue em execução direta pelo coordenador, conforme
+pedido excepcional do usuário. O plano aprovado continua em
+[`PLANO-PADRONIZACAO-NOMES.md`](PLANO-PADRONIZACAO-NOMES.md).
+
+- A worktree `MINIJOOMLA-worktree02` preserva o checkpoint `0b08912` e um
+  merge local de `e8f2629`, ainda sem commit. O HEAD isolado não representa
+  a árvore integrada e não deve ser usado para publicação.
+- Os 24 módulos foram incorporados em `src/modules` e `src/media`, com
+  41 chaves canônicas/aliases permanentes, classes CSS preservadas e carga
+  sob demanda. As cinco suítes R03 e a fixture SPMIDDLE real foram integradas.
+- R06: serviços, adapter, composição, host opt-in e hook pós-render estão
+  integrados localmente, desativados por padrão. Testes R06/MSE: 34/34;
+  o teste do hook executa as fontes reais, não uma cópia candidata.
+- A suíte completa após essa integração passou: **198 passed, 0 skipped,
+  0 failed**. O runner isolado requer orçamento de 1200s nesta máquina;
+  uma execução medida passou em 943444ms. Negativos continuam limitados a
+  60s, e ausência de SPMIDDLE parcial continua falhando.
+- F3 em curso: testes comportamentais SPFx migrados às fontes canônicas,
+  218/218 aprovados. Os 47 arquivos antigos de `extensions/exemplos-spfx`
+  foram retirados; vendor e avisos Mermaid permanecem em `src/media` e
+  `docs/licenses`. Após essa retirada, quatro suítes focadas de padrão,
+  módulos migrados e diagrama passaram sem skips. A suíte completa 198/198
+  antecede esta retirada e não é certificação do delta posterior.
+- Preflight read-only de Site Pages: duas páginas atuais, ambas na 0.24.3,
+  sem marcadores scoped mesmo após decodificação, sem nextLink. Recibo
+  local em `tmp/nomes/f3-scoped-preflight.md`; não contém Canvas ou PII.
+- Retirada híbrida no MiniJoomla concluída localmente: caminhos parciais de
+  `index.js`, atributos do host, metadata do template runtime e branches dos
+  três templates builtin removidos. O núcleo recusa scope diferente de full
+  antes de I/O/DOM/callback. Tooling de atualização híbrida e suas duas suítes
+  exclusivas foram retirados; contratos de módulos/menus/trilha/linhas foram
+  adaptados à página completa. O hook R06 e sua exclusão em falhas permanecem.
+- A suíte completa posterior à retirada passou: **196 passed, 0 skipped,
+  0 failed**. A diferença de duas suítes é a aposentadoria dos testes exclusivos
+  do tooling híbrido; a rejeição dos escopos parciais tem cobertura própria.
+  `git diff --check` passou. Log local do harness:
+  `tool_2792aa3070013l1dOuasoIDqwx`.
+- Pendências: atualização do gerador e fontes CAMAP, documentação final, revisão dos
+  deltas e publicação/migração com janela e rollback. Nenhuma publicação
+  0.25 nem migração de dados foi executada nesta retomada.
+
+### Continuação da F3
+
+O delta de retirada híbrida e dos pacotes SPFx passou em `npm test`:
+**196 passed, 0 skipped, 0 failed**, incluindo runner isolado e distribuição.
+Log do harness: `tool_2792aa3070013l1dOuasoIDqwx`. A sintaxe passou nos 515
+arquivos JavaScript antes da rodada final de fixtures; diff-check está limpo.
+
+No CAMAP-V3, o template local deixou de exportar metadata e render parcial;
+os testes do template e do pacote passaram. O comando
+`minijoomla-template/scripts/build-xml-packages.mjs --check` verifica agora
+os nove módulos canônicos na worktree02 e passou. A geração independente
+via CLI foi desativada. A transferência dos testes comportamentais CAMAP
+foi concluída: nove grupos comportamentais executam módulos e CSS canônicos,
+com manifestos de origem preservados como fixtures. As árvores `extensions`
+e `xml-packages` CAMAP foram retiradas e a suíte do template passou em 13/13.
+O verificador de tokens e os contratos CSS usam as fontes canônicas. Os arquivos PHP
+movidos pelo usuário e as mudanças do MAIN permanecem fora desta integração.
+
+O restante deste handover conserva o registro histórico de 13/12. Seus
+hashes, estados de suspensão e diretrizes de navegador não substituem o
+estado acima nem as diretrizes atuais do workspace.
+
+## Registro histórico — 13/12/2026
 
 ## 1. Objetivo e decisões já tomadas
 

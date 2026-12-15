@@ -1,16 +1,41 @@
-# Módulos de exemplo SPFx portados (pacote `exemplos-spfx`)
+# Módulos incorporados ao MiniJoomla — referências SPFx
 
 Quinze módulos MiniJoomla com as funcionalidades dos exemplos SPFx da comunidade PnP
 (`pnp/sp-dev-fx-webparts`, pasta `samples/`), para uso em qualquer site MiniJoomla. Exigem o host
 **MiniJoomla 0.18.0** ou posterior (gancho `bind` de módulo e `webUrl`/`categories` no contexto; ver
 [CONTRATOS.md](CONTRATOS.md)).
 
-- Código: `extensions/exemplos-spfx/modules/mod_mj_*/` (XML + `module.js`) e
-  `extensions/exemplos-spfx/media/mod_mj_*/` (CSS; o Mermaid traz também a biblioteca).
+- Na distribuição 0.25, código e manifestos ficam em `src/modules/mod_*/`,
+  e CSS/vendor em `src/media/mod_*/`. Os pacotes antigos de
+  `extensions/exemplos-spfx` foram retirados após migração da cobertura.
 - Testes: `npm run test:exemplos-spfx` (um arquivo por módulo em `tests/exemplos-spfx/`).
-- Empacotamento: um pacote XML por módulo com `scripts/prepare-xml-module-package.js`, reunidos numa única raiz
-  com `scripts/prepare-xml-module-group.js` (até 16 pacotes) e publicados com
-  `scripts/publish-xml-module-package.mjs`; o CSS de cada módulo é registrado em `moduleStyles` da raiz.
+- Empacotamento: integra o núcleo por `scripts/stage-release.js`; importação
+  e CSS usam o catálogo nativo da própria release. Não instalar uma raiz SPFx
+  para esses módulos. Os identificadores antigos permanecem como aliases.
+
+## Identificadores canônicos
+
+| Alias histórico | Identificador atual |
+| --- | --- |
+| mod_mj_hero | mod_articles_showcase |
+| mod_mj_content_rollup | mod_content_rollup |
+| mod_mj_news | mod_news_feed |
+| mod_mj_news_banner | mod_news_banner |
+| mod_mj_global_news | mod_news_external |
+| mod_mj_custom_links | mod_links_list |
+| mod_mj_quick_links_grid | mod_links_grid |
+| mod_mj_quick_links_hierarchy | mod_links_tree |
+| mod_mj_quick_links_pro | mod_links_styles |
+| mod_mj_enhanced_button | mod_button |
+| mod_mj_glossary | mod_glossary |
+| mod_mj_mermaid | mod_diagram |
+| mod_mj_birthdays | mod_birthdays |
+| mod_mj_org_chart | mod_org_chart |
+| mod_mj_group_viewer | mod_site_groups |
+
+As seções técnicas abaixo conservam seus títulos históricos para manter links
+existentes; os caminhos de pacote nelas são referências históricas, não destinos
+atuais de instalação. Classes CSS e `data-mj-module` permanecem compatíveis.
 
 ## Decisões de porte
 
@@ -27,8 +52,11 @@ Quinze módulos MiniJoomla com as funcionalidades dos exemplos SPFx da comunidad
 - Os módulos foram **reescritos** para o contrato de módulos do MiniJoomla a partir do comportamento dos exemplos
   `pnp/sp-dev-fx-webparts` (licença MIT, Copyright (c) Microsoft Corporation); nenhum componente React/SPFx é
   distribuído.
-- `mod_mj_mermaid` distribui **Mermaid 12.3.0** (`media/mod_mj_mermaid/js/mermaid.min.js`, licença MIT), obtido do
-  registro npm oficial; a licença acompanha o pacote em `docs/mod_mj_mermaid/LICENSE-mermaid.txt`.
+- `mod_diagram` distribui **Mermaid 12.3.0** em
+  `src/media/mod_diagram/js/mermaid.min.js`. A licença acompanha o vendor em
+  `src/media/mod_diagram/js/notices.txt` e `docs/licenses/mermaid-MIT.txt`.
+  Consulte também [PROVENIENCIA.md](PROVENIENCIA.md) e
+  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) para os limites registrados.
 
 ## Índice
 

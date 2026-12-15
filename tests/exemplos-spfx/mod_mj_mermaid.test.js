@@ -3,25 +3,24 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
-import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
+import { parseCanonicalManifest as parseJoomlaManifest } from './migrated-helpers.js';
 
 const moduleDirectory = fileURLToPath(new URL('.', import.meta.url));
-const extensionRoot = join(moduleDirectory, '..', '..', 'extensions', 'exemplos-spfx');
+const sourceRoot = join(moduleDirectory, '..', '..', 'src');
 
-const { default: module, renderMermaid, mermaidScriptUrl, bindMermaid, drawInstance, normalizeChartWidth, clampZoom, zoomStepScale, zoomWheelScale, clampPanCoordinates, panForZoomAtPoint, ZOOM_MIN, ZOOM_MAX } = await import(pathToFileURL(join(extensionRoot, 'modules', 'mod_mj_mermaid', 'module.js')).href);
-const xml = readFileSync(join(extensionRoot, 'modules', 'mod_mj_mermaid', 'mod_mj_mermaid.xml'), 'utf8');
-const css = readFileSync(join(extensionRoot, 'media', 'mod_mj_mermaid', 'css', 'mermaid.css'), 'utf8');
+const { default: module, renderMermaid, mermaidScriptUrl, bindMermaid, drawInstance, normalizeChartWidth, clampZoom, zoomStepScale, zoomWheelScale, clampPanCoordinates, panForZoomAtPoint, ZOOM_MIN, ZOOM_MAX } = await import(pathToFileURL(join(sourceRoot, 'modules', 'mod_diagram', 'mod_diagram.js')).href);
+const xml = readFileSync(join(sourceRoot, 'modules', 'mod_diagram', 'mod_diagram.xml'), 'utf8');
+const css = readFileSync(join(sourceRoot, 'media', 'mod_diagram', 'css', 'mermaid.css'), 'utf8');
 
-const manifestOptions = { baseUrl: '/x/', manifestPath: 'modules/mod_mj_mermaid/mod_mj_mermaid.xml' };
+const manifestOptions = { baseUrl: '/x/releases/0.25.0', manifestPath: 'modules/mod_diagram/mod_diagram.xml' };
 
 test('mod_mj_mermaid: XML válido no parser real; mídia js+css declarada', () => {
   const manifest = parseJoomlaManifest(xml, manifestOptions);
-  assert.equal(manifest.key, 'mod_mj_mermaid');
+  assert.equal(manifest.key, 'mod_diagram');
   assert.equal(manifest.type, 'Module');
-  assert.deepEqual([...manifest.styles], ['/x/media/mod_mj_mermaid/css/mermaid.css']);
-  /* Ajuste do coordenador: só .js/.css no <media> (licença vive em docs/, fora do XML). */
-  assert.ok(manifest.requiredFiles.includes('media/mod_mj_mermaid/js/mermaid.min.js'));
-  assert.ok(manifest.requiredFiles.includes('media/mod_mj_mermaid/css/mermaid.css'));
+  assert.deepEqual([...manifest.styles], ['/x/releases/0.25.0/media/mod_diagram/css/mermaid.css']);
+  assert.ok(readFileSync(new URL(mermaidScriptUrl(pathToFileURL(join(sourceRoot, 'modules', 'mod_diagram', 'mod_diagram.js')).href))).length > 0, 'vendor resolvido pelo módulo canônico existe');
+  assert.ok(manifest.requiredFiles.includes('media/mod_diagram/css/mermaid.css'));
   assert.ok(!manifest.requiredFiles.some((path) => path.endsWith('.txt')));
   assert.equal(module.settings.title, manifest.params.find((param) => param.name === 'title').default);
   assert.equal(module.settings.mermaidText, manifest.params.find((param) => param.name === 'mermaidText').default);
@@ -69,10 +68,10 @@ test('mod_mj_mermaid: definição com <script> é escapada', () => {
 });
 
 test('mod_mj_mermaid: URL da mídia aponta para mermaid.min.js do pacote (sem CDN)', () => {
-  const url = mermaidScriptUrl('https://site.invalid/x/modules/mod_mj_mermaid/module.js');
-  assert.equal(url, 'https://site.invalid/x/media/mod_mj_mermaid/js/mermaid.min.js');
-  const relative = mermaidScriptUrl('file:///C:/p/exemplos-spfx/modules/mod_mj_mermaid/module.js');
-  assert.ok(relative.endsWith('/media/mod_mj_mermaid/js/mermaid.min.js'));
+  const url = mermaidScriptUrl('https://site.invalid/x/modules/mod_diagram/mod_diagram.js');
+  assert.equal(url, 'https://site.invalid/x/media/mod_diagram/js/mermaid.min.js');
+  const relative = mermaidScriptUrl('file:///C:/p/releases/0.25.0/modules/mod_diagram/mod_diagram.js');
+  assert.ok(relative.endsWith('/media/mod_diagram/js/mermaid.min.js'));
 });
 
 test('mod_mj_mermaid: largura em percentual (10–100, padrão 100) centralizada', () => {
@@ -525,7 +524,7 @@ test('mod_mj_mermaid: sem mermaid global, o bind injeta <script src=media> uma �
     /* A biblioteca "chega" quando o script carrega: onload define o global. */
     await Promise.resolve();
     assert.equal(injected.length, 1, 'um único <script> injetado');
-    assert.equal(injected[0], 'https://site.invalid/x/media/mod_mj_mermaid/js/mermaid.min.js');
+    assert.equal(injected[0], 'https://site.invalid/x/media/mod_diagram/js/mermaid.min.js');
     globalThis.mermaid = { initialize() {}, render: () => Promise.resolve({ svg: '<svg/>' }) };
     queued[0].onload?.();
     await pendingBind;
@@ -540,7 +539,7 @@ test('mod_mj_mermaid: sem mermaid global, o bind injeta <script src=media> uma �
 });
 
 test('mod_mj_mermaid: o bundle UMD é o arquivo declarado, sem dynamic import', () => {
-  const bundle = readFileSync(join(extensionRoot, 'media', 'mod_mj_mermaid', 'js', 'mermaid.min.js'), 'utf8');
+  const bundle = readFileSync(join(sourceRoot, 'media', 'mod_diagram', 'js', 'mermaid.min.js'), 'utf8');
   assert.equal((bundle.match(/\bimport\s*\(/g) ?? []).length, 0, 'build UMD não usa dynamic import');
   assert.ok(bundle.includes('mermaid'), 'conteúdo do bundle');
 });

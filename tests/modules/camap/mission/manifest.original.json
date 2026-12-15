@@ -1,0 +1,21 @@
+{
+  "title": "CAMAP V3 — Missão",
+  "key": "camap-v3-mission",
+  "type": "Module",
+  "version": "0.5.0",
+  "description": "Faixa de citação institucional (rótulo + texto formatado no editor TinyMCE do painel), com as quatro margens (superior, direita, inferior e esquerda) configuráveis uma a uma, o alinhamento do rótulo e o fundo verde-claro (o mesmo ice da faixa de Links). Módulo instalável de verdade, com posição configurável, habilitar/desabilitar e múltiplas instâncias pelo painel.",
+  "entryPointUrl": "./module.js",
+  "params": [
+    { "name": "label", "type": "text", "label": "Rótulo acima do texto (ex.: Nossa missão)", "default": "" },
+    { "name": "labelAlign", "type": "select", "label": "Alinhamento do rótulo", "default": "left", "options": [
+      { "value": "left", "label": "À esquerda" },
+      { "value": "center", "label": "Centralizado" },
+      { "value": "right", "label": "À direita" }
+    ] },
+    { "name": "quote", "type": "editor", "label": "Texto (editor)", "default": "" },
+    { "name": "marginTop", "type": "number", "label": "Espaço interno superior (px)", "default": 72, "min": 0, "max": 600 },
+    { "name": "marginRight", "type": "number", "label": "Espaço interno direito (px)", "default": 72, "min": 0, "max": 600 },
+    { "name": "marginBottom", "type": "number", "label": "Espaço interno inferior (px)", "default": 0, "min": 0, "max": 600 },
+    { "name": "marginLeft", "type": "number", "label": "Espaço interno esquerdo (px)", "default": 72, "min": 0, "max": 600 }
+  ]
+}

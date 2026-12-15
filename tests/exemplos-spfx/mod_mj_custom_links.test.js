@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
-import modMjCustomLinks from '../../extensions/exemplos-spfx/modules/mod_mj_custom_links/module.js';
+import { parseCanonicalManifest as parseJoomlaManifest } from './migrated-helpers.js';
+import modMjCustomLinks from '../../src/modules/mod_links_list/mod_links_list.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
@@ -20,11 +20,11 @@ function article(overrides = {}) {
 
 export function runModMjCustomLinksTests() {
   // 1. XML válido no parser real, com a pasta/manifestPath exigidos.
-  const xmlPath = 'extensions/exemplos-spfx/modules/mod_mj_custom_links/mod_mj_custom_links.xml';
+  const xmlPath = 'src/modules/mod_links_list/mod_links_list.xml';
   const xml = readFileSync(resolve(repoRoot, xmlPath), 'utf8');
-  const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_custom_links/mod_mj_custom_links.xml' });
-  assert.equal(manifest.key, 'mod_mj_custom_links');
-  assert.equal(manifest.version, '0.5.0');
+  const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_links_list/mod_links_list.xml' });
+  assert.equal(manifest.key, 'mod_links_list');
+  assert.equal(manifest.version, '1.0.0');
   assert.ok(manifest.styles.some((style) => style.includes('custom-links.css')), 'CSS do módulo declarado no media');
 
   // 2. Defaults do XML = settings do módulo (mesmos nomes/valores).
@@ -150,7 +150,7 @@ export function runModMjCustomLinksTests() {
   assert.ok(byDate.indexOf('Novo') < byDate.indexOf('Velho'), 'publishUp decrescente');
 
   // 11. CSS: sem url(/@import/!important; seletores começam pela raiz.
-  const css = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/media/mod_mj_custom_links/css/custom-links.css'), 'utf8');
+  const css = readFileSync(resolve(repoRoot, 'src/media/mod_links_list/css/custom-links.css'), 'utf8');
   assert.ok(!css.includes('url(') && !css.includes('@import') && !css.includes('!important'));
   for (const selectorLine of css.split('\n')) {
     const match = /^([^@}]+)\{\s*$/.exec(selectorLine.trim());

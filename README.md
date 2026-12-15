@@ -6,9 +6,10 @@ Não é distribuição oficial nem equivalência integral ao Joomla/PHP. O objet
 uma distribuição independente, não uma aplicação corporativa; temas corporativos
 são extensões opcionais, nunca requisitos do núcleo.
 
-A versão da fonte em `package.json` é **0.17.10**. Isso não certifica qual release
-está ativa em um site remoto. O [estado e limites](docs/ESTADO.md)
-distingue implementação, validações históricas e trabalho ainda pendente.
+A versão da fonte em `package.json` é **0.25.0**. A publicação e migração no
+site consumidor autorizado estão registradas em [Operação 0.25](docs/OPERACAO-025.md),
+incluindo validações, rollback e pendências de paridade visual e controle de versão.
+O [estado e limites](docs/ESTADO.md) distingue implementação e evidências históricas.
 
 ## Características que devem ser preservadas
 
@@ -20,7 +21,7 @@ distingue implementação, validações históricas e trabalho ainda pendente.
 - ETag capturado na abertura protege alterações. Não usar `*`, reescrever campos
   desconhecidos, inventar configuração padrão após corrupção ou repetir escrita
   incerta. Navegação não cancela uma gravação que já entrou no transporte.
-- Apenas `default` e `cassiopeia` são builtins (ambos usam Cassiopeia).
+- `default`, `cassiopeia`, `corporativo` e `criativo` são templates builtin.
   Templates externos são publicados, registrados e selecionados explicitamente.
 - Home somente com módulos: **Configuração global → Página inicial → Exibir
   componente na página inicial** (padrão Sim). Ao desmarcar, remove o componente
@@ -36,6 +37,12 @@ distingue implementação, validações históricas e trabalho ainda pendente.
   não são requisitos implícitos. Permissões reais vêm do backend/host.
 - Segredos, dados de instalação e evidências privadas ficam fora da distribuição.
   Operações remotas e publicação têm gates próprios; teste local não os substitui.
+- Os 41 tipos de módulo usam chaves `mod_*`; aliases históricos são permanentes.
+  Os 24 módulos incorporados CAMAP/SPFx vivem em `src/modules`/`src/media`, com
+  XML como fonte de parâmetros e importação sob demanda. As classes CSS foram preservadas.
+- A montagem pública é completa; os escopos híbridos `header`/`footer` e sua
+  ferramenta de atualização foram aposentados. R06 exige opt-in explícito e
+  permanece desativado por padrão.
 
 ## Executar e contribuir
 

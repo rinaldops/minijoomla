@@ -62,11 +62,14 @@ async function loadExample(root, page, storage, search = '') {
     fetch(...args) { networkAttempts.push(args); throw new Error('Standalone example contracts forbid network'); }
   });
   const loaded = new Map();
+  const spmiddlePackages = join(dirname(root), 'SPMIDDLE', 'packages');
+  const allowedSPMiddlePackages = ['data-core', 'sharepoint-schema'].map((name) => join(spmiddlePackages, name, 'src'));
   function localUrl(specifier, parent) {
     const url = new URL(specifier, parent);
     assert.equal(url.protocol, 'file:', `External import forbidden: ${specifier}`);
     const path = fileURLToPath(url);
-    assert.ok(['src', 'examples'].some((directory) => within(join(root, directory), path)), `Import outside standalone source: ${specifier}`);
+    assert.ok(['src', 'examples'].some((directory) => within(join(root, directory), path))
+      || allowedSPMiddlePackages.some((directory) => within(directory, path)), `Import outside standalone source and declared SPMIDDLE packages: ${specifier}`);
     assert.ok(!relative(root, path).split(sep).includes('vendor'), 'Minified vendor/editor is outside this contract');
     let current = root;
     for (const part of relative(root, path).split(sep)) {
@@ -122,11 +125,14 @@ async function loadExample(root, page, storage, search = '') {
 export async function verifyStandaloneSnapshot(root) {
   root = resolve(root);
   assert.ok(root === PROJECT || (within(join(PROJECT, 'tmp'), root) && root !== join(PROJECT, 'tmp')));
-  assert.ok(!existsSync(join(dirname(root), 'SPMIDDLE')));
+  assert.equal(existsSync(join(dirname(root), 'SPMIDDLE')), root === PROJECT, 'The temp fixture has only declared package source closures; source checkout may have a sibling');
+  assert.ok(existsSync(join(dirname(root), 'SPMIDDLE', 'packages', 'data-core', 'src', 'index.js')));
+  assert.ok(existsSync(join(dirname(root), 'SPMIDDLE', 'packages', 'sharepoint-schema', 'src', 'index.js')));
   assert.ok(!existsSync(join(root, 'src', 'administrator', 'components', 'com_minijoomla', 'vendor')));
   const values = new Map();
   const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)) };
   const site = await loadExample(root, 'index.html', storage);
+  assert.ok(![...site.loaded.keys()].some((url) => /article-history-service|sharepoint-item-versions|createMiniJoomlaAdminApp/.test(url)), 'Public example closure excludes R03 administrator/history imports');
   assert.match(site.document.body.innerHTML, /data-template="cassiopeia"/);
   assert.match(site.document.body.innerHTML, /Bem-vindo ao MINIJOOMLA/);
   assert.match(site.document.body.innerHTML, /Artigos recentes/);
@@ -280,6 +286,13 @@ export function runStandaloneExamples() {
   const root = join(base, 'checkout', 'MINIJOOMLA');
   try {
     mkdirSync(root, { recursive: true });
+    const sourcePackages = resolve(PROJECT, '..', 'SPMIDDLE', 'packages');
+    const fixturePackages = join(dirname(root), 'SPMIDDLE', 'packages');
+    for (const name of ['data-core', 'sharepoint-schema']) {
+      const source = join(sourcePackages, name, 'src');
+      assert.ok(existsSync(join(source, 'index.js')), `Declared SPMIDDLE package source exists: ${name}`);
+      cpSync(source, join(fixturePackages, name, 'src'), { recursive: true, dereference: false });
+    }
     // A source-only contributor fixture, not a minified/full distribution.
     cpSync(join(PROJECT, 'src'), join(root, 'src'), { recursive: true, dereference: false,
       filter: (path) => !relative(join(PROJECT, 'src'), path).split(sep).includes('vendor') });
@@ -290,7 +303,7 @@ export function runStandaloneExamples() {
     }
     writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'minijoomla-source-contract-fixture', type: 'module', private: true, license: 'GPL-2.0-or-later' }));
     for (const file of ['LICENSE.md', 'docs/licenses/GPL-2.0.txt', 'docs/THIRD-PARTY-NOTICES.md']) assert.deepEqual(readFileSync(join(root, file)), readFileSync(join(PROJECT, file)), 'Preserve original notices byte-for-byte');
-    assert.ok(!existsSync(join(base, 'checkout', 'SPMIDDLE')));
+    assert.ok(existsSync(join(base, 'checkout', 'SPMIDDLE', 'packages', 'data-core', 'src', 'index.js')));
     const child = spawnSync(process.execPath, ['--experimental-vm-modules', '--input-type=module', '-e', `
       import { verifyStandaloneSnapshot } from ${JSON.stringify(pathToFileURL(join(root, 'scripts', 'test-standalone-examples.js')).href)};
       await verifyStandaloneSnapshot(${JSON.stringify(root)});

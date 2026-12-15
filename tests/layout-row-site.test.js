@@ -306,17 +306,15 @@ export async function runLayoutRowSiteTests() {
     const previousLocation = globalThis.location;
     globalThis.location = { hash: '#/article/untouched' };
     const scopeDoc = documentDouble();
-    const footerApp = createApplication({
+    assert.throws(() => createApplication({
       documentRef: scopeDoc, autoStart: false, scope: 'footer',
       homeUrl: '/sites/local/SitePages/NossoTime.aspx', activeRoute: '/article/nosso-time',
       webUrl: '/sites/local', adapter: ADAPTER,
       getModuleInstances: async () => [row('footer', ['f-1', 'f-2'], { columns: 2 })],
       config: { siteName: 'Fixture' }
-    });
-    await footerApp.start();
+    }), /Escopos parciais foram aposentados/);
     assert.ok(!scopeDoc.body.innerHTML.includes('mj-layout-row'), 'escopo footer: a linha não desenha nada');
     assert.ok(!scopeDoc.body.innerHTML.includes('mj-layout-row__cell'), 'escopo footer: nenhuma célula');
-    footerApp.stop();
     globalThis.location = previousLocation;
   }
 

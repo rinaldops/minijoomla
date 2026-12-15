@@ -15,6 +15,51 @@ let extensionRootsService;
 const GENERIC_INSTALLATION = !PRECONFIGURED?.lists;
 const SITE_ROOT = '[data-minijoomla-site]';
 const ADMIN_ROOT = '[data-minijoomla-admin-root]';
+const HOST_VISITS_WARNING = 'MINIJOOMLA: registro R-06 indisponível.';
+const ownValue = (value, key) => {
+  if (!value || typeof value !== 'object') return undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined;
+};
+
+export function createHostVisitsHook(visits, warn = (...args) => globalThis.console?.warn?.(...args)) {
+  const reportFailure = () => { try { warn(HOST_VISITS_WARNING); } catch { /* R-06 must never interrupt site navigation. */ } };
+  return ({ route, session } = {}) => {
+    if (!visits || typeof visits.onPageRendered !== 'function') return;
+    const id = ownValue(session, 'id');
+    const name = ownValue(session, 'name');
+    if (!Number.isSafeInteger(id) || id <= 0 || typeof name !== 'string' || !name.trim() || name.length > 255) return;
+    try {
+      void Promise.resolve(visits.onPageRendered({ route, session: { name, id } })).catch(reportFailure);
+    } catch { reportFailure(); }
+  };
+}
+
+export function createConfiguredHostVisits({ config, createVisits, webUrl, transportFactory, warn } = {}) {
+  const visitsConfig = ownValue(config, 'visits');
+  if (!visitsConfig || typeof visitsConfig !== 'object' || ownValue(visitsConfig, 'enabled') !== true
+    || typeof createVisits !== 'function') return undefined;
+  try {
+    return createVisits({
+      config: { visits: visitsConfig }, webUrl,
+      listRefs: ownValue(visitsConfig, 'listRefs'),
+      capabilities: ownValue(visitsConfig, 'capabilities'), transportFactory, warn
+    });
+  } catch { try { warn?.(HOST_VISITS_WARNING); } catch { /* Optional R-06 diagnostics are fail-open. */ } return undefined; }
+}
+
+export function disposeVisitsWhenPageLeaves(visits, target = globalThis) {
+  if (!visits || typeof target?.addEventListener !== 'function') return () => {};
+  let disposed = false;
+  const onPageHide = event => {
+    if (event?.persisted || disposed) return;
+    disposed = true;
+    target.removeEventListener?.('pagehide', onPageHide);
+    try { visits.dispose(); } catch { /* Cleanup cannot block page exit. */ }
+  };
+  target.addEventListener('pagehide', onPageHide);
+  return () => target.removeEventListener?.('pagehide', onPageHide);
+}
 
 async function readInstalledExtensions({ writable = false } = {}) {
   const fallback = {
@@ -75,30 +120,34 @@ async function mountSite(root, extensions) {
     import('../libraries/vendor/spmiddle/sharepoint-rest-browser/src/index.js')
   ]);
   // Sem autenticação própria: a sessão exibida pelo módulo de login é a do SharePoint.
-  const rawScope = root.getAttribute?.('data-minijoomla-scope');
-  const partialScope = rawScope === 'header' || rawScope === 'footer';
-  const user = partialScope ? null : await fetch(`${CONFIG.webUrl === '/' ? '' : CONFIG.webUrl}/_api/web/currentuser?$select=Title`, { headers: { accept: 'application/json;odata=nometadata' } })
+  const user = await fetch(`${CONFIG.webUrl === '/' ? '' : CONFIG.webUrl}/_api/web/currentuser?$select=Id,Title`, { headers: { accept: 'application/json;odata=nometadata' } })
     .then((response) => (response.ok ? response.json() : null)).catch(() => null);
+  const userId = Number.isSafeInteger(user?.Id) && user.Id > 0 ? user.Id : undefined;
+  const publicSession = userId !== undefined && typeof user?.Title === 'string' && user.Title.trim()
+    ? { name: user.Title, id: userId } : undefined;
   const installed = extensions ? await extensions : null;
   const maps = installed?.configuration ?? CONFIG;
-  let scope = rawScope || 'full';
-  if (scope !== 'full' && scope !== 'header' && scope !== 'footer') {
-    console.warn('MINIJOOMLA: data-minijoomla-scope desconhecido; usando full.');
-    scope = 'full';
+  const siteConfig = CONFIG.initialSite ?? {};
+  let visits;
+  if (siteConfig.visits?.enabled === true) {
+    try {
+      const { createMiniJoomlaVisits } = await import('../libraries/minijoomla/composition/createMiniJoomlaVisits.js');
+      visits = createConfiguredHostVisits({ config: siteConfig, createVisits: createMiniJoomlaVisits,
+        webUrl: CONFIG.webUrl, transportFactory: ({ webUrl }) => createSharePointRestClient({ webUrl: webUrl || '/' }),
+        warn: () => { try { console.warn(HOST_VISITS_WARNING); } catch { /* Diagnostics cannot interrupt rendering. */ } } });
+    } catch { try { console.warn(HOST_VISITS_WARNING); } catch { /* R-06 is optional. */ } }
   }
-  const homeUrl = root.getAttribute?.('data-minijoomla-home-url') ?? undefined;
-  const activeRoute = root.getAttribute?.('data-minijoomla-active-route') ?? undefined;
-  await mountMiniJoomlaSite({
-    root,
-    moduleStyles: maps.moduleStyles ?? {},
-    moduleStyleRevisions: maps.moduleStyleRevisions ?? {},
-    config: { ...(CONFIG.initialSite ?? {}), session: user?.Title ? { name: user.Title } : undefined },
-    scope, homeUrl, activeRoute,
-    webUrl: CONFIG.webUrl,
-    lists: CONFIG.lists,
-    cacheMs: 5000,
-    transportFactory: ({ webUrl }) => createSharePointRestClient({ webUrl: webUrl || '/' })
-  });
+  const onPageRendered = createHostVisitsHook(visits);
+  try {
+    await mountMiniJoomlaSite({ root, moduleStyles: maps.moduleStyles ?? {}, moduleStyleRevisions: maps.moduleStyleRevisions ?? {},
+      config: { ...siteConfig, session: publicSession }, onPageRendered,
+      webUrl: CONFIG.webUrl, lists: CONFIG.lists, cacheMs: 5000,
+      transportFactory: ({ webUrl }) => createSharePointRestClient({ webUrl: webUrl || '/' }) });
+    disposeVisitsWhenPageLeaves(visits);
+  } catch (error) {
+    try { visits?.dispose(); } catch { /* Optional service cleanup cannot replace the mount error. */ }
+    throw error;
+  }
 }
 
 async function mountAdmin(root, extensions) {
@@ -308,5 +357,5 @@ async function mountRoot(root) {
 // Janela de montagem (8 s): toda raiz [data-minijoomla-site] da página recebe a
 // própria montagem — inclusive as que aparecem depois — e a raiz do painel
 // continua única. A falha de uma raiz nunca impede as outras.
-const { run: runMountWindow } = createMountWindow({ documentRef: document, timeoutMs: 8000 });
-await runMountWindow(mountRoot);
+const { run: runMountWindow } = createMountWindow({ documentRef: globalThis.document, timeoutMs: 8000 });
+if (globalThis.document) await runMountWindow(mountRoot);

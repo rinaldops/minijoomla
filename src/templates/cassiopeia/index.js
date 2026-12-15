@@ -185,21 +185,6 @@ ${mainRegion('main-bottom', mainBottom)}
     `colors-${params.colorName}`, params.useFontScheme === 'roboto' && 'font-roboto'
   ].filter(Boolean).join(' ');
   const headerClasses = ['header', 'container-header', 'full-width', params.stickyHeader && 'position-sticky sticky-top'].filter(Boolean).join(' ');
-  if (scope === 'header') {
-    return `<div class="${classes}" data-template="cassiopeia" data-color-name="${params.colorName}" data-template-scope="header">
-<header id="site-top" tabindex="-1" class="${headerClasses}">
-${region('topbar', positions.topbar)}
-${region('below-top', positions['below-top'], { classes: 'grid-child container-below-top' })}
-${renderBrand(params, siteName, description, homeUrl)}
-${renderNavigation(menu, positions.search ?? '', homeUrl)}
-</header>
-</div>`;
-  }
-  if (scope === 'footer') {
-    return `<div class="${classes}" data-template="cassiopeia" data-color-name="${params.colorName}" data-template-scope="footer">
-${footer ? `<footer class="container-footer footer full-width" data-template-region="footer" data-mj-position="footer"><div class="grid-child">${footer}</div></footer>` : ''}
-</div>`;
-  }
   const backTop = params.backTop
     ? `<a href="#site-top" id="back-top" class="back-to-top-link" aria-label="Voltar ao topo" data-shell-anchor="site-top">${BACK_TOP_ICON}</a>`
     : '';

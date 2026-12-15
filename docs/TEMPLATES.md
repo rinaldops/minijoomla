@@ -16,7 +16,21 @@ MINIJOOMLA suporta:
 2. **Templates instalados** (externos): registrados por manifesto e carregados em runtime via `import()` dinâmico, com gates de URL/mesma-origem.
 
 <a id="escopo-de-renderização-do-cabeçalho-e-do-rodapé"></a>
-### Escopo de renderização do cabeçalho e do rodapé
+### Aposentadoria dos escopos parciais — 0.25
+
+O MiniJoomla monta somente páginas completas. O núcleo recusa `scope` diferente
+de `full` antes de ler dados ou substituir o DOM. O host MSE não lê mais
+`data-minijoomla-scope`, `home-url` ou `active-route` para compor páginas
+híbridas. Templates não precisam declarar `supportsHeader`, `headerPositions`,
+`supportsFooter` ou `footerPositions`; essas propriedades não são consumidas.
+Cabeçalho e rodapé continuam regiões da página completa, com módulos e
+atribuições normais. O hook opcional R06 ocorre após render/bind bem-sucedidos
+e permanece desativado por padrão no host.
+
+O bloco abaixo registra o contrato histórico anterior à 0.25; não deve ser
+usado para criar ou atualizar páginas com a distribuição atual.
+
+#### Contrato histórico dos escopos parciais
 
 O host MSE pode definir `data-minijoomla-scope="header"` ou `"footer"` na raiz
 pública para compor apenas o cabeçalho ou apenas o rodapé, por exemplo em uma

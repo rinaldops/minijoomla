@@ -1,26 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { loadMigratedModule, parseMigratedManifest, migratedPaths } from './migrated-helpers.js';
 import { readFileSync } from 'node:fs';
 
-const MODULE_URL = new URL('../../extensions/exemplos-spfx/modules/mod_mj_group_viewer/module.js', import.meta.url);
-const CSS_URL = new URL('../../extensions/exemplos-spfx/media/mod_mj_group_viewer/css/group-viewer.css', import.meta.url);
-const XML_URL = new URL('../../extensions/exemplos-spfx/modules/mod_mj_group_viewer/mod_mj_group_viewer.xml', import.meta.url);
-const PARSER_URL = new URL('../../src/libraries/minijoomla/application/joomla-manifest.js', import.meta.url);
-
-const { parseJoomlaManifest } = await import(PARSER_URL.href);
-const module = (await import(MODULE_URL.href)).default;
-const pure = await import(MODULE_URL.href);
+const { module, namespace: pure, xml } = await loadMigratedModule('mod_mj_group_viewer');
+const CSS_URL = migratedPaths('mod_mj_group_viewer').css;
 
 /* ---------- XML + defaults ---------- */
 
 test('XML válido no parser real e defaults iguais ao settings', () => {
-  const manifest = parseJoomlaManifest(readFileSync(XML_URL), {
-    baseUrl: '/x/',
-    manifestPath: 'modules/mod_mj_group_viewer/mod_mj_group_viewer.xml'
-  });
-  assert.equal(manifest.key, 'mod_mj_group_viewer');
-  assert.equal(manifest.version, '0.5.0');
-  const xml = readFileSync(XML_URL, 'utf8');
+  const manifest = parseMigratedManifest('mod_mj_group_viewer', xml);
+  assert.equal(manifest.key, 'mod_site_groups');
+  assert.equal(manifest.version, '1.0.0');
   const defaults = {};
   for (const match of xml.matchAll(/<field name="([^"]+)"[^>]*default="([^"]*)"/g)) defaults[match[1]] = match[2];
   assert.ok('title' in defaults && 'description' in defaults);

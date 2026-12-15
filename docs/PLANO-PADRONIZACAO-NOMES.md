@@ -2,6 +2,23 @@
 
 Situação: **aprovado pelo usuário em 13/12/2026** (decisões na seção 8). Execução a partir da 0.24.1.
 
+## Fechamento operacional — 15/12/2026
+
+F1–F3 implementadas e validadas localmente, incluindo transferência dos testes
+CAMAP e retirada das árvores antigas e do suporte híbrido. F4 executada:
+0.25.0 no par público/painel, 376 arquivos verificados. F5 executada com ETags
+e diários: 36 instâncias, 18 títulos, 23 registros reciclados e 10 raízes
+antigas presentes no inventário retiradas (o diagnóstico inicial previa nove).
+F6 consolidada nos documentos canônicos e no CAMAP-V3.
+
+MiniJoomla 197/197 sem skips/falhas e template CAMAP 13/13. As 15 rotas atuais
+carregaram sem erro, mas a paridade geométrica integral não foi certificada:
+há diferença residual na rota Nosso Time. O template remoto continua 0.20.60;
+a retirada híbrida dele está somente nas fontes locais. Commit/push e integração
+final ao MAIN permanecem pendentes. Critérios de continuidade e rollback em
+[OPERACAO-025.md](OPERACAO-025.md). O fechamento operacional não converte essas
+pendências em aprovações implícitas.
+
 ## 1. Objetivo
 
 O MiniJoomla passa a ser distribuído como **um único produto**, que o usuário parametriza como quiser. Para isso,

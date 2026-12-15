@@ -1,0 +1,19 @@
+{
+  "title": "CAMAP V3 — Cabeçalho de seção",
+  "key": "camap-v3-page-header",
+  "type": "Module",
+  "version": "0.1.0",
+  "description": "Cabeçalho de seção das páginas internas (spec §4.3): breadcrumb, nome da seção ativa e o título + texto introdutório de um artigo-manchete. Todos os textos vêm de dado real do host — o nome da seção é o item de menu ativo ou a categoria-mãe da rota; o h1 e o subtítulo vêm do artigo-manchete de alias igual ao da seção, e sem ele caem para o título e a descrição reais da categoria; sem qualquer dado o cabeçalho não renderiza. Autolimitado à rota (nunca aparece na Home, spec §4.3) e nenhum texto é inventado.",
+  "entryPointUrl": "./module.js",
+  "params": [
+    {
+      "name": "headerCategory",
+      "type": "text",
+      "label": "Alias da categoria dos artigos-manchete (ex.: Cabecalhos)",
+      "default": ""
+    }
+  ],
+  "styles": [
+    "./media/css/page-header.css"
+  ]
+}

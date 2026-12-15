@@ -1,0 +1,34 @@
+{
+  "title": "CAMAP V3 — Faixa de notícias",
+  "key": "camap-v3-news-band",
+  "type": "Module",
+  "version": "0.3.0",
+  "description": "Faixa editorial com os artigos destacados reais (context.featuredArticles). O título, o resumo e o link vêm exclusivamente do artigo publicado — não há texto fixo, exemplo fictício nem imagem inventada. Quando o artigo destacado não tem imagem de introdução, o card não reserva área de mídia alguma: o texto ocupa o card inteiro. Com imagem real, ela é exibida e dimensionada pela classe `--media`. Sem nenhum destaque publicado, a faixa inteira não é renderizada.",
+  "entryPointUrl": "./module.js",
+  "params": [
+    {
+      "name": "eyebrow",
+      "type": "text",
+      "label": "Linha superior — rótulo pequeno",
+      "default": ""
+    },
+    {
+      "name": "heading",
+      "type": "text",
+      "label": "Título da faixa",
+      "default": ""
+    },
+    {
+      "name": "limit",
+      "type": "text",
+      "label": "Quantidade de destaques (1 a 12)",
+      "default": "3"
+    },
+    {
+      "name": "items",
+      "type": "textarea",
+      "label": "Destaques manuais — JSON ou lista separada por vírgula (vazio usa os artigos destacados reais)",
+      "default": ""
+    }
+  ]
+}

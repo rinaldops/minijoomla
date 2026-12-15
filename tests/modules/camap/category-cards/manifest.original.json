@@ -1,0 +1,31 @@
+{
+  "title": "CAMAP V3 — Cards de categoria",
+  "key": "camap-v3-category-cards",
+  "type": "Module",
+  "version": "0.6.0",
+  "description": "Renderiza artigos reais como cards, sem exigir HTML do editor. Modo lista (category): N artigos de 1 categoria. Modo vitrine (categories): 1 card por categoria listada, usando o artigo mais recente de cada — usado por Gerências (5 categorias) e Agenda/Avisos (2 categorias). O card exibe o texto integral do artigo, com parágrafos e listas.",
+  "entryPointUrl": "./module.js",
+  "params": [
+    { "name": "category", "type": "text", "label": "Modo lista — alias da categoria (ignorado se \"categorias\" abaixo estiver preenchido)", "default": "" },
+    { "name": "categories", "type": "text", "label": "Modo vitrine — aliases das categorias separados por vírgula (1 card por categoria, com o artigo mais recente dela)", "default": "" },
+    { "name": "highlightCategories", "type": "text", "label": "Modo vitrine — aliases que recebem destaque visual, separados por vírgula", "default": "" },
+    { "name": "limit", "type": "number", "label": "Modo lista — quantidade máxima de cards", "min": 1, "max": 12, "default": 5 },
+    { "name": "orderField", "type": "select", "label": "Modo lista — ordenar os artigos por", "default": "publishUp", "options": [
+      { "value": "publishUp", "label": "Data de publicação" },
+      { "value": "title", "label": "Título" },
+      { "value": "id", "label": "ID" },
+      { "value": "created", "label": "Data de criação" },
+      { "value": "modified", "label": "Data de modificação" }
+    ] },
+    { "name": "orderDirection", "type": "select", "label": "Modo lista — direção da ordem", "default": "desc", "options": [
+      { "value": "desc", "label": "Descendente (mais recente, maior ID ou Z-A primeiro)" },
+      { "value": "asc", "label": "Ascendente (mais antigo, menor ID ou A-Z primeiro)" }
+    ] },
+    { "name": "eyebrow", "type": "text", "label": "Rótulo acima do título (ex.: Gerências)", "default": "" },
+    { "name": "heading", "type": "text", "label": "Título da seção (ex.: Conheça a estrutura do CAMAP-AGP)", "default": "" },
+    { "name": "intro", "type": "text", "label": "Texto de apoio ao lado do título (opcional)", "default": "" },
+    { "name": "numbered", "type": "checkbox", "label": "Numerar os cards (01, 02, 03...)", "default": false },
+    { "name": "sideMargin", "type": "text", "label": "Margem lateral do bloco, igual à esquerda e à direita (ex.: 24px, 2rem, 5%). Unidade obrigatória; vazio = padrão responsivo. Não afeta o espaço entre os cards.", "default": "" },
+    { "name": "actionIcon", "type": "text", "label": "Ícone ao fim de cada card (vazio oculta a seta)", "default": "→" }
+  ]
+}

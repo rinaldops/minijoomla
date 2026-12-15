@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
-import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
-import modMjQuickLinksGrid, { introImage, resolveGridItems, articleIconSvg } from '../../extensions/exemplos-spfx/modules/mod_mj_quick_links_grid/module.js';
+import { dirname } from 'node:path';
+import { loadMigratedModule, migratedPaths, parseMigratedManifest } from './migrated-helpers.js';
+
+const { module: modMjQuickLinksGrid, css } = await loadMigratedModule('mod_mj_quick_links_grid');
+const { introImage, resolveGridItems, articleIconSvg } = await import('../../src/modules/mod_links_grid/mod_links_grid.js');
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(here, '../..');
+void here;
 
 /* Módulo falso do contrato de ícones da MiniJoomla 0.19.0 (frente C em
  * paralelo): `context.icon(nome, { size })` devolve `<svg …>` para nomes da
@@ -30,11 +32,10 @@ function article(overrides = {}) {
 
 export function runModMjQuickLinksGridTests() {
   // 1. XML válido no parser real.
-  const xmlPath = 'extensions/exemplos-spfx/modules/mod_mj_quick_links_grid/mod_mj_quick_links_grid.xml';
-  const xml = readFileSync(resolve(repoRoot, xmlPath), 'utf8');
-  const manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_quick_links_grid/mod_mj_quick_links_grid.xml' });
-  assert.equal(manifest.key, 'mod_mj_quick_links_grid');
-  assert.equal(manifest.version, '0.5.0');
+  const xml = readFileSync(migratedPaths('mod_mj_quick_links_grid').xml, 'utf8');
+  const manifest = parseMigratedManifest('mod_mj_quick_links_grid', xml);
+  assert.equal(manifest.key, 'mod_links_grid');
+  assert.equal(manifest.version, '1.0.0');
   assert.ok(manifest.styles.some((style) => style.includes('quick-links-grid.css')));
 
   // 2. Defaults do XML = settings; schema casa.
@@ -239,7 +240,6 @@ export function runModMjQuickLinksGridTests() {
   assert.equal(articleIconSvg(article({ attribsJson: {} }), { icon: fakeIcon }), '', 'artigo sem ícone configurado ⇒ nada');
 
   // 11. CSS: sem url(/@import/!important; seletores começam pela raiz.
-  const css = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/media/mod_mj_quick_links_grid/css/quick-links-grid.css'), 'utf8');
   assert.ok(!css.includes('url(') && !css.includes('@import') && !css.includes('!important'));
   for (const line of css.split('\n')) {
     const match = /^([^@}]+)\{\s*$/.exec(line.trim());

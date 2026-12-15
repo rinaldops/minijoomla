@@ -111,10 +111,11 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
     _spPageContextInfo: undefined,
     addEventListener: (name, handler) => name==='pagehide'?pagehideListeners.add(handler):events.set(name, handler), removeEventListener(name, handler) { if(name==='pagehide')pagehideListeners.delete(handler);else if (events.get(name) === handler) events.delete(name); },
      console: Object.fromEntries(['warn', 'error', 'log'].map(level => [level, (...args) => diagnostics.push([level, ...args])])),
-     __portFactoryObservation: options.portFactoryObservation,
-     __writeGuardObserved: options.writeGuardObserved,
-     __receiptObserved: options.receiptObserved,
-     __lateHostContinuation: options.lateHostContinuation
+      __portFactoryObservation: options.portFactoryObservation,
+      __writeGuardObserved: options.writeGuardObserved,
+      __receiptObserved: options.receiptObserved,
+       __lateHostContinuation: options.lateHostContinuation,
+       __installationTransitionFailure: options.onInstallationTransitionFailure
   });
   const parse = vm.runInContext('(text) => JSON.parse(text)', context);
   const response = result => {
@@ -138,7 +139,7 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
         return response({ status: 200, data: { FormDigestValue: 'offline-fixture-only', FormDigestTimeoutSeconds: 1800, WebFullUrl:`https://tenant.example${web}` } });
       }
       if (url === `${web}/_api/web?$select=Id,Url,ServerRelativeUrl,EffectiveBasePermissions`) return response({status:200,data:{Id:'11111111-1111-4111-8111-111111111111',Url:`https://tenant.example${web}`,ServerRelativeUrl:server.webUrl,EffectiveBasePermissions:{Low:'2048',High:'0'}}});
-      if (url === `${web}/_api/web/currentuser?$select=Title`) return response({ status: 200, data: {} });
+      if (url === `${web}/_api/web/currentuser?$select=Id,Title`) return response({ status: 200, data: {} });
       // O painel resolve o escopo da memória de filtros com o Id numérico do
       // usuário (opaco, sem PII) — um segundo fetch ao currentuser. O
       // contrato do host continua o mesmo: só GET na web simulada.
@@ -183,6 +184,13 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
         return module;
       }
        let source = name === 'host/host.js' && options.hostSourcePath ? readFileSync(options.hostSourcePath, 'utf8') : readFileSync(join(rootPath, name), 'utf8');
+        if ((name.endsWith('/installation/template.js') || name === 'installation/template.js') && options.onInstallationTransitionFailure) {
+          // Test-only probe at the installation boundary: its normal recovery
+          // message intentionally hides implementation details from users.
+          const instrumented = source.replace('    catch {\n      if (root.isConnected === false) return;', '    catch (error) {\n      globalThis.__installationTransitionFailure?.(error);\n      if (root.isConnected === false) return;');
+          assert.notEqual(instrumented, source, 'Root-web diagnostic probe must instrument the real transition catch');
+          if (instrumented !== source) source = instrumented;
+        }
        if (name === 'host/host.js' && options.instrumentRoots) {
             source = source.replace('const port = rootsModule.createSharePointExtensionRootsPort({ webUrl: CONFIG.webUrl, libraryPath: CONFIG.libraryPath, transport,', 'const portOptions = { webUrl: CONFIG.webUrl, libraryPath: CONFIG.libraryPath, transport,')
               .replace('fileClientFactory: ({ webUrl, root }) => {', 'fileClientFactory: ({ webUrl, root }) => {')
@@ -544,13 +552,18 @@ export async function verifyGenericInstallationHost(rootPath) {
   server.extensionsOverlay = null;
   const rootServer = serverFixture('/'), rootValues = new Map();
   const rootStorage = { getItem: key => rootValues.get(key) ?? null, setItem: (key, value) => rootValues.set(key, String(value)),removeItem:key=>rootValues.delete(key) };
-  const rootAdmin = await loadHost(rootPath, inventory, rootServer, rootStorage, 'admin');
+  let rootTransitionError;
+  const rootAdmin = await loadHost(rootPath, inventory, rootServer, rootStorage, 'admin', false, { onInstallationTransitionFailure: error => { rootTransitionError = error.stack ?? String(error); } });
   const rootForm = rootAdmin.document.root.querySelector('[data-install-form]'); assert.ok(rootForm); assert.equal(writes(rootServer).length, 0);
   rootForm.controls.get('siteName').value = 'Portal raiz'; rootForm.controls.get('confirmed').checked = true;
-  await rootForm.submit(); rootAdmin.clean(); assert.match(rootAdmin.document.root.innerHTML, /Painel de controle/);
+  await rootForm.submit();
+  assert.equal(rootTransitionError, undefined, `Root web install must initialize the app: ${rootTransitionError}`);
+  rootAdmin.clean(); assert.match(rootAdmin.document.root.innerHTML, /Painel de controle/);
   assert.equal(rootServer.lists.size, 8); assert.equal(rootServer.config.webUrl, '/'); assert.equal(rootServer.config.libraryPath, '/SiteAssets/minijoomla');
   const rootCount = writes(rootServer).length, rootSaved = new Map(rootValues);
-  const rootReload = await loadHost(rootPath, inventory, rootServer, rootStorage, 'admin');
+  rootTransitionError = undefined;
+  const rootReload = await loadHost(rootPath, inventory, rootServer, rootStorage, 'admin', false, { onInstallationTransitionFailure: error => { rootTransitionError = error.stack ?? String(error); } });
+  assert.equal(rootTransitionError, undefined, `Root web installed admin startup must work: ${rootTransitionError}`);
   normalLoading(rootReload, 'admin');
   await rootReload.navigate('#/media'); assert.match(rootReload.document.root.innerHTML, /data-ext-upload/); assert.match(rootReload.document.root.innerHTML, /Nenhum arquivo/);
   const rootSite = await loadHost(rootPath, inventory, rootServer, rootStorage, 'site');

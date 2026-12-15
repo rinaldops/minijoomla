@@ -1,0 +1,31 @@
+{
+  "title": "CAMAP V3 — Nesta página",
+  "key": "camap-v3-page-toc",
+  "type": "Module",
+  "version": "0.1.2",
+  "description": "Coluna \"Nesta página\": lista os artigos publicados de uma categoria como sumário de navegação lateral (posição `sidebar-left-top`). Os itens vêm exclusivamente dos artigos reais da categoria configurada — nenhum rótulo fixo, nenhum item inventado. Categoria sem artigo publicado não renderiza a coluna (o host marca a posição como vazia e ela permanece oculta, sem reservar trilha). Autolimitação de rota (0.1.1): a coluna só aparece quando a rota ativa é a categoria configurada (comparação sem diferenciar maiúsculas/minúsculas), evitando que o escopo largo `route:category` do painel a exiba em outras categorias.",
+  "entryPointUrl": "./module.js",
+  "params": [
+    {
+      "name": "category",
+      "type": "text",
+      "label": "Alias da categoria (ex.: Institucional)",
+      "default": ""
+    },
+    {
+      "name": "heading",
+      "type": "text",
+      "label": "Título da coluna",
+      "default": "Nesta página"
+    },
+    {
+      "name": "limit",
+      "type": "text",
+      "label": "Quantidade máxima de itens (1 a 20)",
+      "default": "8"
+    }
+  ],
+  "styles": [
+    "./media/css/page-toc.css"
+  ]
+}

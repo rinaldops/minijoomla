@@ -7,10 +7,10 @@ import { readTemplateMetadata } from './template-metadata.js';
 import { buildTemplateLayoutIndex } from './template-layouts.js';
 
 const BUILTINS = Object.freeze({
-  default: { render: renderShell, bind: bindCassiopeiaShell, styles: ['../../../media/templates/site/cassiopeia/css/template.css'], supportsHeader: true, headerPositions: ['topbar', 'below-top', 'menu', 'search'], supportsFooter: true, footerPositions: ['footer'] },
-  cassiopeia: { render: renderShell, bind: bindCassiopeiaShell, styles: ['../../../media/templates/site/cassiopeia/css/template.css'], supportsHeader: true, headerPositions: ['topbar', 'below-top', 'menu', 'search'], supportsFooter: true, footerPositions: ['footer'] },
-  corporativo: { render: renderCorporativoShell, bind: bindCorporativoShell, styles: ['../../../media/templates/site/corporativo/css/template.css'], supportsHeader: true, headerPositions: ['topbar', 'below-top', 'menu', 'search'], supportsFooter: true, footerPositions: ['footer'] },
-  criativo: { render: renderCriativoShell, bind: bindCriativoShell, styles: ['../../../media/templates/site/criativo/css/template.css'], supportsHeader: true, headerPositions: ['topbar', 'below-top', 'menu', 'search'], supportsFooter: true, footerPositions: ['footer'] }
+  default: { render: renderShell, bind: bindCassiopeiaShell, styles: ['../../../media/templates/site/cassiopeia/css/template.css'] },
+  cassiopeia: { render: renderShell, bind: bindCassiopeiaShell, styles: ['../../../media/templates/site/cassiopeia/css/template.css'] },
+  corporativo: { render: renderCorporativoShell, bind: bindCorporativoShell, styles: ['../../../media/templates/site/corporativo/css/template.css'] },
+  criativo: { render: renderCriativoShell, bind: bindCriativoShell, styles: ['../../../media/templates/site/criativo/css/template.css'] }
 });
 
 function assetUrl(value, base, extension) {
@@ -78,7 +78,7 @@ export function createTemplateRuntime({ importModule = (url) => import(url), doc
     if (!builtin && !row) throw new TypeError('Template selecionado não está registrado.');
     const base = documentRef?.baseURI ?? import.meta.url;
     const styles = stylesFor(row, builtin, base);
-    if (builtin) return { key: selectedKey, render: builtin.render, bind: builtin.bind, styles, positions: Object.freeze([]), supportsHeader: builtin.supportsHeader, headerPositions: Object.freeze([...builtin.headerPositions]), supportsFooter: builtin.supportsFooter, footerPositions: Object.freeze([...(builtin.footerPositions ?? [])]) };
+    if (builtin) return { key: selectedKey, render: builtin.render, bind: builtin.bind, styles, positions: Object.freeze([]) };
     const declared = row.positionsJson;
     if (Array.isArray(declared) && Object.getPrototypeOf(declared) !== Array.prototype) throw new TypeError('positions deve ser um array de dados.');
     // `component` is valid template metadata, never an assignable module slot.
@@ -106,9 +106,7 @@ export function createTemplateRuntime({ importModule = (url) => import(url), doc
     const render = module.renderShell ?? module.default;
     if (typeof render !== 'function') throw new TypeError('Template deve exportar renderShell ou uma função default.');
     if (module.bindShell !== undefined && typeof module.bindShell !== 'function') throw new TypeError('bindShell deve ser uma função.');
-    const declaredHeader = module.supportsHeader === true && Array.isArray(module.headerPositions) ? module.headerPositions.filter((position) => positions.includes(position)) : [];
-    const declaredFooter = module.supportsFooter === true && Array.isArray(module.footerPositions) ? module.footerPositions.filter((position) => positions.includes(position)) : [];
-    return { key: selectedKey, render, bind: module.bindShell, styles, positions, definitions: metadata.definitions, layoutIndex, layoutModule: module, layoutCatalog: metadata.layouts, supportsHeader: module.supportsHeader === true, headerPositions: Object.freeze(declaredHeader), supportsFooter: module.supportsFooter === true, footerPositions: Object.freeze(declaredFooter) };
+    return { key: selectedKey, render, bind: module.bindShell, styles, positions, definitions: metadata.definitions, layoutIndex, layoutModule: module, layoutCatalog: metadata.layouts };
   }
 
   function applyStyles(template) {

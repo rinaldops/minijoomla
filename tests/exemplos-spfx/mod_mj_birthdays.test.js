@@ -1,25 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { loadMigratedModule, basicFieldsXml } from './migrated-helpers.js';
 
-const MODULE_URL = new URL('../../extensions/exemplos-spfx/modules/mod_mj_birthdays/module.js', import.meta.url);
-const CSS_URL = new URL('../../extensions/exemplos-spfx/media/mod_mj_birthdays/css/birthdays.css', import.meta.url);
-const XML_URL = new URL('../../extensions/exemplos-spfx/modules/mod_mj_birthdays/mod_mj_birthdays.xml', import.meta.url);
-const PARSER_URL = new URL('../../src/libraries/minijoomla/application/joomla-manifest.js', import.meta.url);
-
-const { parseJoomlaManifest } = await import(PARSER_URL.href);
-const module = (await import(MODULE_URL.href)).default;
-const pure = await import(MODULE_URL.href);
+const { module, namespace: pure, xml, css, manifest } = await loadMigratedModule('mod_mj_birthdays');
 
 /* ---------- XML válido no parser real + defaults = settings ---------- */
 
 test('XML válido no parser real e defaults iguais ao settings', () => {
-  const manifest = parseJoomlaManifest(readFileSync(XML_URL), {
-    baseUrl: '/x/',
-    manifestPath: 'modules/mod_mj_birthdays/mod_mj_birthdays.xml'
-  });
-  assert.equal(manifest.key, 'mod_mj_birthdays');
-  assert.equal(manifest.version, '0.5.0');
+  assert.equal(manifest.key, 'mod_birthdays');
+  assert.equal(manifest.version, '1.0.0');
   for (const [name, value] of Object.entries(defaultsFromManifest())) {
     assert.ok(name in module.settings, `settings deve ter ${name}`);
     assert.equal(String(module.settings[name]), value, `default de ${name}`);
@@ -31,9 +20,8 @@ test('XML válido no parser real e defaults iguais ao settings', () => {
 });
 
 function defaultsFromManifest() {
-  const xml = readFileSync(XML_URL, 'utf8');
   const map = {};
-  for (const match of xml.matchAll(/<field name="([^"]+)"[^>]*default="([^"]*)"/g)) map[match[1]] = match[2];
+  for (const match of basicFieldsXml(xml).matchAll(/<field name="([^"]+)"[^>]*default="([^"]*)"/g)) map[match[1]] = match[2];
   return map;
 }
 
@@ -176,11 +164,11 @@ test('listItemsUrl duplica aspas simples do título e codifica tudo (revisão: a
 /* ---------- CSS ---------- */
 
 test('CSS sem url(), @import ou !important; seletores raiz', () => {
-  const css = readFileSync(CSS_URL, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.ok(!/url\(/i.test(css), 'sem url() no CSS (imagens vêm inline)');
-  assert.ok(!/@import/.test(css));
-  assert.ok(!/!important/.test(css));
-  for (const selector of css.matchAll(/(^|\})\s*([^{}@]+)\{/g)) {
+  const cssText = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/url\(/i.test(cssText), 'sem url() no CSS (imagens vêm inline)');
+  assert.ok(!/@import/.test(cssText));
+  assert.ok(!/!important/.test(cssText));
+  for (const selector of cssText.matchAll(/(^|\})\s*([^{}@]+)\{/g)) {
     const names = selector[2].split(',').map((part) => part.trim()).filter(Boolean);
     for (const name of names) assert.ok(name.startsWith('.mod-mj-birthdays'), `seletor ${name} deve começar pela raiz`);
   }
@@ -189,28 +177,28 @@ test('CSS sem url(), @import ou !important; seletores raiz', () => {
 test('regra 2 do lote 4 — botão "Carregar mais" com ≥ 2 classes', () => {
   /* O template tem `.camap-v3-template button` (0,1,1); regra com uma classe
    * (0,1,0) PERDE. O botão é prefixado pela raiz e define o próprio visual. */
-  const css = readFileSync(CSS_URL, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const cssText = css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const selector of ['.mod-mj-birthdays__more', '.mod-mj-birthdays__more:hover']) {
-    assert.ok(css.includes(`.mod-mj-birthdays ${selector}`), `regra ${selector} prefixada pela raiz (≥ 2 classes)`);
+    assert.ok(cssText.includes(`.mod-mj-birthdays ${selector}`), `regra ${selector} prefixada pela raiz (≥ 2 classes)`);
   }
-  assert.ok(!/(^|\n|,)\s*\.mod-mj-birthdays__more[^,{]*\{/.test(css.replace(/\.mod-mj-birthdays \.mod-mj-birthdays__more/g, '')), 'nenhuma regra do botão sem prefixo');
+  assert.ok(!/(^|\n|,)\s*\.mod-mj-birthdays__more[^,{]*\{/.test(cssText.replace(/\.mod-mj-birthdays \.mod-mj-birthdays__more/g, '')), 'nenhuma regra do botão sem prefixo');
 });
 
 test('CSS: botão lê as variáveis padrão --mj-button-… com o valor anterior como reserva (padronização 12/12)', () => {
   /* Padrões = exatamente os valores de HEAD (git show); sem nenhuma opção do
    * grupo "Botões" preenchida, o visual não muda. */
-  const css = readFileSync(CSS_URL, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.match(css, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*border:1px solid var\(--mj-button-border-color,var\(--mj-line,#d9dee5\)\);/, 'borda por variável');
-  assert.match(css, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*background:var\(--mj-button-bg,var\(--mj-surface,#ffffff\)\);/, 'fundo por variável');
-  assert.match(css, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*color:var\(--mj-button-color,var\(--mj-ink,#1f2933\)\);/, 'texto por variável');
-  assert.match(css, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*border-radius:var\(--mj-button-radius,16px\);/, 'raio por variável');
-  assert.match(css, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*font-size:var\(--mj-button-font-size,13px\);/, 'letra por variável');
-  assert.match(css, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*font-weight:var\(--mj-button-font-weight,400\);/, 'peso por variável');
-  assert.match(css, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*text-transform:var\(--mj-button-text-transform,none\);/, 'caixa por variável');
-  assert.match(css, /\.mod-mj-birthdays \.mod-mj-birthdays__more:hover\{[^}]*background:var\(--mj-button-hover-bg,var\(--mj-surface,#ffffff\)\);/, 'fundo do hover por variável');
-  assert.match(css, /\.mod-mj-birthdays \.mod-mj-birthdays__more:hover\{[^}]*border-color:var\(--mj-button-hover-color,var\(--mj-accent,#0b6e4f\)\);/, 'borda do hover por variável');
-  assert.match(css, /\.mod-mj-birthdays \.mod-mj-birthdays__more:hover\{[^}]*color:var\(--mj-button-hover-color,var\(--mj-accent,#0b6e4f\)\);/, 'texto do hover por variável');
-  assert.doesNotMatch(css, /--mj-button-[a-z-]+\s*:/, 'nenhuma custom property declarada no CSS');
+  const cssText = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(cssText, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*border:1px solid var\(--mj-button-border-color,var\(--mj-line,#d9dee5\)\);/, 'borda por variável');
+  assert.match(cssText, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*background:var\(--mj-button-bg,var\(--mj-surface,#ffffff\)\);/, 'fundo por variável');
+  assert.match(cssText, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*color:var\(--mj-button-color,var\(--mj-ink,#1f2933\)\);/, 'texto por variável');
+  assert.match(cssText, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*border-radius:var\(--mj-button-radius,16px\);/, 'raio por variável');
+  assert.match(cssText, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*font-size:var\(--mj-button-font-size,13px\);/, 'letra por variável');
+  assert.match(cssText, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*font-weight:var\(--mj-button-font-weight,400\);/, 'peso por variável');
+  assert.match(cssText, /\.mod-mj-birthdays \.mod-mj-birthdays__more\{[^}]*text-transform:var\(--mj-button-text-transform,none\);/, 'caixa por variável');
+  assert.match(cssText, /\.mod-mj-birthdays \.mod-mj-birthdays__more:hover\{[^}]*background:var\(--mj-button-hover-bg,var\(--mj-surface,#ffffff\)\);/, 'fundo do hover por variável');
+  assert.match(cssText, /\.mod-mj-birthdays \.mod-mj-birthdays__more:hover\{[^}]*border-color:var\(--mj-button-hover-color,var\(--mj-accent,#0b6e4f\)\);/, 'borda do hover por variável');
+  assert.match(cssText, /\.mod-mj-birthdays \.mod-mj-birthdays__more:hover\{[^}]*color:var\(--mj-button-hover-color,var\(--mj-accent,#0b6e4f\)\);/, 'texto do hover por variável');
+  assert.doesNotMatch(cssText, /--mj-button-[a-z-]+\s*:/, 'nenhuma custom property declarada no CSS');
 });
 
 /* ---------- settingsSchema/defaults de cores e imagens ---------- */

@@ -89,7 +89,7 @@ export async function runSpfxMigradosTests() {
      * da família com a ÚNICA edição do identificador name (canônica da
      * tabela); classes/data-mj-module e seletores seguem os da família.
      * O css continua byte-a-byte sem edições. */
-    if (existsSync(FAMILY_ROOT)) {
+    if (existsSync(join(FAMILY_ROOT, 'modules', old, 'module.js'))) {
     assert.equal(
       readFileSync(modulePath, 'utf8').replace(/name:\s*'[^']+'/, ''),
       readFileSync(join(FAMILY_ROOT, 'modules', old, 'module.js'), 'utf8').replace(/name:\s*'[^']+'/, ''),

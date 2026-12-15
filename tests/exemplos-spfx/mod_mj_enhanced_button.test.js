@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { parseJoomlaManifest } from '../../src/libraries/minijoomla/application/joomla-manifest.js';
-import modMjEnhancedButton, { filterDeclarations, resolveIconSettings } from '../../extensions/exemplos-spfx/modules/mod_mj_enhanced_button/module.js';
+import { parseCanonicalManifest as parseJoomlaManifest } from './migrated-helpers.js';
+import modMjEnhancedButton, { filterDeclarations, resolveIconSettings } from '../../src/modules/mod_button/mod_button.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
@@ -19,7 +19,7 @@ function fakeIcon(name, options = {}) {
 }
 
 export function runModMjEnhancedButtonTests() {
-  const xmlPath = 'extensions/exemplos-spfx/modules/mod_mj_enhanced_button/mod_mj_enhanced_button.xml';
+  const xmlPath = 'src/modules/mod_button/mod_button.xml';
   const xml = readFileSync(resolve(repoRoot, xmlPath), 'utf8');
   /* Em 0.18.2 o parser ainda não aceita `type="icon"` (a frente C o inclui na
    * 0.19.0). Enquanto o host não o suportar, o parse cai aqui com a mensagem
@@ -28,15 +28,15 @@ export function runModMjEnhancedButtonTests() {
   let manifest = null;
   let xmlCheckSkipped = false;
   try {
-    manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_mj_enhanced_button/mod_mj_enhanced_button.xml' });
+    manifest = parseJoomlaManifest(xml, { baseUrl: '/x/', manifestPath: 'modules/mod_button/mod_button.xml' });
   } catch (error) {
     if (!/tipo não suportado/i.test(String(error?.message))) throw error;
     xmlCheckSkipped = true;
     console.log('aviso - mod_mj_enhanced_button: host atual ainda sem type=icon (frente C, MiniJoomla 0.19.0); validação XML fica pendente até lá');
   }
   if (manifest) {
-    assert.equal(manifest.key, 'mod_mj_enhanced_button');
-    assert.equal(manifest.version, '0.5.0');
+    assert.equal(manifest.key, 'mod_button');
+    assert.equal(manifest.version, '1.0.0');
     assert.ok(manifest.styles.some((style) => style.includes('enhanced-button.css')));
 
     // 2. Defaults do XML = settings; schema casa com o XML.
@@ -120,7 +120,7 @@ export function runModMjEnhancedButtonTests() {
   assert.equal(modMjEnhancedButton.settings.borderRadius, '4px', 'default continua 4px');
   // Sem nenhuma opção preenchida, o visual medido é igual ao de antes: sem
   // inline, a folha declara o raio com reserva 4px (antigo inline: 4px).
-  const cssForRadius = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/media/mod_mj_enhanced_button/css/enhanced-button.css'), 'utf8');
+  const cssForRadius = readFileSync(resolve(repoRoot, 'src/media/mod_button/css/enhanced-button.css'), 'utf8');
   const radiusRule = cssForRadius.match(/\.mod-mj-enhanced-button \.mod-mj-enhanced-button__link \{[^}]*\}/s)[0];
   const noOptions = modMjEnhancedButton.render({ settings: { ...modMjEnhancedButton.settings, label: 'S/ opções' } });
   assert.ok(!noOptions.includes('border-radius:'), 'sem opções ⇒ raio só pela folha');
@@ -184,7 +184,7 @@ export function runModMjEnhancedButtonTests() {
   }
 
   // 12c. Ícone acima/abaixo vira coluna no CSS; autoridade fica no modificador.
-  const css = readFileSync(resolve(repoRoot, 'extensions/exemplos-spfx/media/mod_mj_enhanced_button/css/enhanced-button.css'), 'utf8');
+  const css = readFileSync(resolve(repoRoot, 'src/media/mod_button/css/enhanced-button.css'), 'utf8');
   assert.match(css, /\.mod-mj-enhanced-button--icon-top \.mod-mj-enhanced-button__link,\s*\n\.mod-mj-enhanced-button--icon-bottom \.mod-mj-enhanced-button__link \{\s*\n\s*flex-direction: column;/, 'acima/abaixo empilham em coluna');
 
   // 12d. resolveIconSettings: tamanho clamped (8–64, default 20); posição inválida cai na esquerda.

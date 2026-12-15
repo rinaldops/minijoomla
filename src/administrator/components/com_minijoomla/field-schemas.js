@@ -78,7 +78,7 @@ export const ARTICLE_FIELDS = [
   { name: 'authorAlias', label: 'Apelido do autor (alias)', type: 'text' },
   { name: 'language', label: 'Idioma (ex.: pt-BR)', type: 'text' },
   { name: 'note', label: 'Nota interna', type: 'textarea' },
-  { name: 'versionNote', label: 'Nota editorial (sem histórico de versões)', type: 'textarea' },
+  { name: 'versionNote', label: 'Nota editorial', type: 'textarea' },
   { name: 'featuredUp', label: 'Destaque a partir de', type: 'datetime' },
   { name: 'featuredDown', label: 'Destaque até', type: 'datetime' },
   { name: 'metaDescription', label: 'Meta descrição', type: 'textarea' },
@@ -127,7 +127,7 @@ export const ARTICLE_EDITOR_LAYOUT = Object.freeze({
       label: 'Publicação',
       main: ['publishUp', 'publishDown', 'featuredUp', 'featuredDown', 'author', 'authorAlias'],
       sidebar: ['note', 'versionNote'],
-      description: 'Datas usam o fuso local deste navegador. Notas são internas; não há histórico de versões.'
+      description: 'Datas usam o fuso local deste navegador. Notas são internas.'
     },
     {
       key: 'metadata',
@@ -163,7 +163,7 @@ export const ARTICLE_OPTION_FIELDS = Object.freeze([
   ['show_tags', 'Exibir tags']
 ].map(([key, label]) => Object.freeze({ key, name: `attrib:${key}`, label, type: 'select', options: ['', '1', '0'] })));
 
-export const ARTICLE_EDITOR_LIMITS = 'Imagens e links podem ser inseridos no texto pelo editor; a aba Advanced da janela de imagem permite espaçamento horizontal/vertical em pixels (margens públicas de 0 a 200 px). Imagem de introdução/artigo, legendas e links A/B/C ficam na aba Imagens e links. Campos personalizados, Schema.org, permissões/ACL, associações, usuários, configuração de edição por usuário e histórico de versões não são implementados.';
+export const ARTICLE_EDITOR_LIMITS = 'Imagens e links podem ser inseridos no texto pelo editor; a aba Advanced da janela de imagem permite espaçamento horizontal/vertical em pixels (margens públicas de 0 a 200 px). Imagem de introdução/artigo, legendas e links A/B/C ficam na aba Imagens e links. Campos personalizados, Schema.org, permissões/ACL, associações, usuários e configuração de edição por usuário não são implementados.';
 
 export const CATEGORY_FIELDS = [
   { name: 'title', label: 'Título', type: 'text', required: true },

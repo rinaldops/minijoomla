@@ -6,7 +6,23 @@
 - **Local** = testes Node, composições com transporte fake, validação estrutural/contratual. Local **não prova** permissões/dados reais, headers completos, cache/CDN, nem acessibilidade integral.
 - **Produção** = tenant corporativo real. Quando citado “validado em produção” aqui, significa **evidência histórica delimitada**, incluindo casos em que foram usadas **listas de teste dedicadas dentro do próprio tenant** (não listas finais de produção), sem implicar autorização para repetir operações.
 
-## Contratos do host público em escopo `header` e `footer`
+## Host público — contrato atual 0.25
+
+A montagem pública é sempre completa. `createApplication` aceita somente
+`scope: 'full'` (ou sua omissão); os valores parciais falham antes de leitura,
+mudança de DOM ou callback R06. O host não interpreta atributos de escopo,
+home URL ou rota ativa das antigas páginas híbridas. Atribuições de módulos,
+menus, breadcrumbs e limpeza continuam no caminho da página completa.
+`onPageRendered` é um callback opcional, não aguardado, depois do DOM e bind
+bem-sucedidos; falha de carga/template, navegação obsoleta ou parada não
+reportam sucesso. Falhas do callback usam diagnóstico constante e não
+interrompem a navegação. O registro R06 requer opt-in explícito e é inerte
+por padrão; o núcleo não importa o tracker ansiosamente.
+
+## Registro histórico: host parcial anterior à 0.25
+
+Os contratos parciais abaixo e suas referências posteriores a três escopos
+são históricos. Não fazem parte da API da distribuição 0.25.
 
 O Modern Script Editor pode acrescentar `data-minijoomla-scope="header"` ou
 `"footer"`, além de `data-minijoomla-home-url` e `data-minijoomla-active-route`,
@@ -179,6 +195,17 @@ planejador puro e executor separados, com ETags/diário/gates, mas UI pendente.
 - `MERGE` pode responder 204 sem body: **readback obrigatório** antes da próxima escrita.
 - `.etag` é **não enumerável** (não contar com spread/JSON para capturá-lo).
 - ETag de coleção/header **não** é ETag de cada item; não inferir.
+
+## Histórico e restauração de artigos (R-03, 0.24.3)
+
+- **Escopo e estado:** somente artigos existentes no painel administrativo. Histórico e comparação leem versões SharePoint; restaurar é uma atualização normal do artigo que cria versão nova. Não há snapshots próprios, recurso em páginas públicas nem suporte aqui para categorias, tags ou módulos. Release 0.24.3 e aceite funcional dedicado do item de teste 96 estão descritos em `docs/PLANO-R-03.md`; recibos sanitizados: `tmp/roadmap/r03-publicacao-recuperada/0243/FINAL.md`, `0243/journal.jsonl` e `0243/article96-final.json`.
+- **REST:** metadados via `/_api/web/<lista>/items(<id>)/versions`; valores de uma versão via `.../versions(<versionId>)`. O endpoint `/fields` descreve definições de campos e não é o detalhe dos valores da versão. As duas leituras são GET-only. O adaptador pede ordenação decrescente, aceita continuação somente na mesma origem/caminho e rejeita respostas incompletas. Metadados observados incluem id, label, datas, flag atual quando retornada e `Author.LookupValue` para apresentação; não expor `LookupId` nem email.
+- **Limite da evidência REST:** a forma dos metadados e o detalhe de valores de um artigo de teste foram exercitados. A cobertura e os tipos de todos os campos de artigos, paginação histórica ampla e limite efetivo de retenção não estão certificados. Uma continuação suportada no adaptador não é evidência de paginação observada no tenant.
+- **Campos e semântica:** o serviço filtra pelas propriedades próprias presentes na resposta e por allowlist baseada em `MINIJOOMLA_FIELD_MAPPINGS.articles`; Id, ETag, Created/Modified e campos de sistema não entram no patch. Ausência não é `null`, vazio ou default: em comparação é estado `absent`; na restauração campo omitido permanece omitido. `null` histórico deve preservar sua semântica durante a normalização; conversão que altere valor/semântica bloqueia toda a escrita. `attribsJson` precisa ser JSON seguro de dados simples; rejeitar accessors/getters, propriedades herdadas e objetos malformados/cíclicos.
+- **Autoria:** autor de versão pode aparecer como valor de apresentação (`LookupValue`) quando fornecido, sem email nem identificador de pessoa; isso não atribui autoria à restauração nem certifica o autor de uma operação específica.
+- **Concorrência:** a restauração usa exatamente o ETag do snapshot mostrado na comparação/confirmação; nunca busca ETag novo para substituir o snapshot. HTTP 412 é `concurrency-conflict`, sem sobrescrever e sem retry. Após dispatch, readback independente precisa confirmar valores enviados e ETag avançado; ACK 204 sem corpo, resposta perdida, falha ou readback inconclusivo resulta em `uncertain`, sem retry automático. Resolver incerteza exige leitura/decisão explícita antes de nova mutação.
+- **Aceite 0.24.3 (limite do recibo):** preflight do item 96 registrou versão 6.0/ETag `...,6`; a restauração dedicada da versão 1.0 exibiu snapshot ETag `...,7`; o texto da UI apontou nova ETag `...,8`, e GET independente encontrou a versão 8.0, valores baseline de título/alias/categoria e histórico de 1.0 a 8.0 preservado. Separadamente, probe com ETag inválida retornou 412 sem mudança. Esses recibos comprovam o caso descrito, não autoria nem uma contagem geral de writes ou erros além do que foi registrado. Não registrar autores/contadores inferidos.
+- **Manual de uso:** ver [Manual do histórico de artigos](MANUAL-HISTORICO-ARTIGOS.md).
 
 <a id="schemas-entidades-e-limites"></a>
 ### Schemas, entidades e limites
