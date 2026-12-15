@@ -1,5 +1,14 @@
 # Handover: padronização dos nomes dos módulos do MiniJoomla (alvo 0.25.0)
 
+## Consolidação final Git
+
+Commit `f5c51ff`: alterações da 0.25.0 e merge da base `e8f2629` consolidados
+em `feat/padronizacao-nomes`, integrada por fast-forward ao MAIN. Alterações
+locais do checkout principal foram preservadas e o R06 integrado. Plano R-21,
+OpenCode e temas PHP permanecem fora do escopo. As referências anteriores a
+merge sem commit/HEAD provisório são históricas. A paridade residual de Nosso
+Time e a atualização do template remoto continuam pendências complementares.
+
 ## Estado mais recente — publicação 0.25.0
 
 A 0.25.0 foi preparada, verificada e ativada no par público/painel. A migração

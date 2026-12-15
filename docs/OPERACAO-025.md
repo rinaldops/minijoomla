@@ -1,5 +1,20 @@
 # MiniJoomla 0.25.0 — publicação e migração
 
+## Consolidação Git
+
+As alterações acumuladas e o merge de `e8f2629` foram consolidados no commit
+`f5c51ff` da branch `feat/padronizacao-nomes`, integrada por fast-forward ao
+`main`. Esse commit contém as fontes da 0.25.0 publicadas e sua cobertura.
+O pedido posterior de controle de versão autoriza os pushes SSH e a atualização
+dos agregadores; os estados de Git pendente abaixo são históricos anteriores
+a essa consolidação.
+
+As alterações locais R06 do checkout principal foram preservadas antes do
+merge em `tmp/main-before-merge-025`, com comparação byte a byte. Seus serviços
+e testes estão incorporados no commit; os ajustes de host/registro foram
+integrados à versão validada. Plano R-21, configuração OpenCode e temas PHP
+permanecem locais e não integram o commit da 0.25.0.
+
 ## Encerramento da etapa — 15/12/2026
 
 Fase: **manutenção**. Estado: **implementação, implantação e migração concluídas;
