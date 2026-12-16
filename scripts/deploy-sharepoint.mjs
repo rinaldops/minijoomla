@@ -3,6 +3,7 @@
  * Publica uma release imutável no SharePoint pela sessão autenticada do FioriAgent.
  * Uso: node scripts/deploy-sharepoint.mjs --version X.Y.Z --web /sites/site --session <id>
  *      [--rpc 47173] [--skip-provision] [--prepare-only] [--expected-origin https://tenant.sharepoint.com]
+ *      [--confirm-component-type] (somente após prévia; migração aditiva da coluna Type)
  *      [--public-page NomeReal.aspx] [--mse-layout FullBleed|Contained]
  *      [--pages Administrator.aspx | --admin-only] [--activate-existing] [--stage-dir <nome>]
  * Recusa versão já existente. Grava em tmp/deploy/ o canvas anterior (rollback) e o
@@ -57,7 +58,7 @@ import { fileURLToPath } from 'node:url';
 import { createSharePointRestClient } from '../../SPMIDDLE/packages/sharepoint-rest-browser/src/index.js';
 import { createProvisioningManager } from '../../SPMIDDLE/packages/sharepoint-provisioning/src/index.js';
 import { MINIJOOMLA_SCHEMAS } from '../src/libraries/minijoomla/infrastructure/spmiddle-schemas.js';
-import { probeModuleLayoutColumn, MODULE_LAYOUT_COLUMN } from '../src/libraries/minijoomla/infrastructure/sharepoint-installation.js';
+import { probeModuleLayoutColumn, probeExtensionTypeColumn, MODULE_LAYOUT_COLUMN } from '../src/libraries/minijoomla/infrastructure/sharepoint-installation.js';
 import { mergeExtensionsConfigs } from '../src/libraries/minijoomla/application/joomla-host-config.js';
 import { createJoomlaDiscoveryService } from '../src/libraries/minijoomla/application/joomla-discovery.js';
 import { packageAsset } from '../src/libraries/minijoomla/application/package-path.js';
@@ -65,11 +66,13 @@ import { createSharePointFileClient } from '../../SPMIDDLE/packages/sharepoint-f
 import { createAtomicExtensionKeyGuard } from '../src/libraries/minijoomla/infrastructure/spmiddle-extension-guard.js';
 import { assertJoomlaPackageAssets } from '../src/libraries/minijoomla/application/joomla-package-assets.js';
 import { createSharePointBrowserBridge } from './sharepoint-package-transport.mjs';
+import { applyComponentTypeMigration, assertComponentTypeMigrationConfirmed, hasComponentTypeConfirmation, inspectComponentTypeMigration } from './component-type-migration.js';
 
 const PROJECT = resolve(fileURLToPath(import.meta.url), '..', '..');
 const MODERN_SCRIPT_EDITOR = '3a328f0a-99c4-4b28-95ab-fe0847f657a3';
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(`--${name}`);
+const confirmComponentType = hasComponentTypeConfirmation(argv);
 const option = (name, fallback) => (flag(name) ? argv[argv.indexOf(`--${name}`) + 1] : fallback);
 const version = option('version');
 const web = option('web');
@@ -129,7 +132,11 @@ const bridgeFetch = bridge.bridgeFetch;
 async function provision() {
   const transport = createSharePointRestClient({ webUrl: web, fetchImpl: bridgeFetch });
   for (const schema of Object.values(MINIJOOMLA_SCHEMAS)) {
-    const manager = createProvisioningManager({ schema, transport });
+    const safeSchema = schema.internalName === MINIJOOMLA_SCHEMAS.extensions.internalName
+      ? { ...schema, fields: schema.fields.map((field) => field.internalName === 'Type' && field.type === 'Choice'
+        ? { ...field, choices: field.choices.filter((choice) => choice !== 'Component') } : field) }
+      : schema;
+    const manager = createProvisioningManager({ schema: safeSchema, transport });
     const { actions } = await manager.inspect();
     for (const action of actions) {
       if (action.supported === false) { console.log(`skip ${schema.internalName}: ${action.kind} ${action.target ?? ''}`); continue; }
@@ -142,7 +149,7 @@ async function provision() {
       } else await transport.request(action.path, { method: action.method, body });
     }
     // inspect só cria campos ausentes: opções novas de um Choice existente precisam de MERGE.
-    for (const field of schema.fields.filter((item) => item.type === 'Choice')) {
+    for (const field of safeSchema.fields.filter((item) => item.type === 'Choice' && !(schema.internalName === MINIJOOMLA_SCHEMAS.extensions.internalName && item.internalName === 'Type'))) {
       await transport.request(`${web}/_api/web/lists/getbytitle('${schema.displayName}')/fields/getbyinternalnameortitle('${field.internalName}')`, { method: 'MERGE', body: { Choices: field.choices }, etag: '*', allowWildcardEtag: true });
     }
     const pending = (await manager.verify()).actions.filter((action) => action.supported !== false);
@@ -239,6 +246,34 @@ async function provisionModuleLayoutColumn() {
   const failures = applied.results.filter((result) => result.status === 'failed');
   const cause = failures.length ? `Falha na criacao (${failures.map((result) => `${result.action.target}: ${result.error?.status ?? result.error?.message}`).join('; ')}).` : '';
   throw refused(`${cause} Releitura: ${after.reason}${after.issues ? ` (${after.issues.join(', ')})` : ''}.`);
+}
+
+async function probeComponentTypeColumn() {
+  const transport = createSharePointRestClient({ webUrl: web, fetchImpl: bridgeFetch });
+  const result = await inspectComponentTypeMigration({
+    probe: () => probeExtensionTypeColumn({ transport, webUrl: web })
+  });
+  const state = result.reason === 'compatible'
+    ? 'já compatível'
+    : result.reason === 'incompatible'
+      ? `incompatível (${result.issues.join(', ')}; opções atuais: ${JSON.stringify(result.field?.choices)})`
+      : result.reason;
+  console.log(`prévia somente leitura da coluna Type: ${state}`);
+  return result;
+}
+
+async function migrateComponentTypeChoice(initialProbe) {
+  const transport = createSharePointRestClient({ webUrl: web, fetchImpl: bridgeFetch });
+  const readback = await applyComponentTypeMigration({
+    initialProbe,
+    probe: () => probeExtensionTypeColumn({ transport, webUrl: web }),
+    confirmed: confirmComponentType,
+    mergeChoices: (choices) => transport.request(`${web}/_api/web/lists/getbytitle('MiniJoomlaExtensions')/fields/getbyinternalnameortitle('Type')`, {
+      method: 'MERGE', body: { Choices: choices }, etag: '*', allowWildcardEtag: true
+    })
+  });
+  console.log('opção Component confirmada por readback estrito da coluna Type');
+  return readback;
 }
 
 // Published packages must already exist and match the pinned bytes before any write.
@@ -467,6 +502,8 @@ async function publishPages() {
 const releaseExists = await browser(`return (await call('web/GetFolderByServerRelativePath(decodedurl=' + q(${JSON.stringify(release)}) + ')/Exists')).body.value;`);
 if (releaseExists && !flag('activate-existing')) throw new Error(`Release ${version} já existe; publique uma versão nova ou use --activate-existing para apenas ativar a release já enviada.`);
 await verifyExtensionPackages();
+const componentTypePreview = await probeComponentTypeColumn();
+assertComponentTypeMigrationConfirmed(componentTypePreview, confirmComponentType);
 if (!flag('skip-provision')) await provision();
 // R-01 aditivo: A coluna ModuleLayout é provisionada e RELIDA EM TODA
 // execução, incluindo --skip-provision (aditiva e restrita a ela; as outras
@@ -474,6 +511,7 @@ if (!flag('skip-provision')) await provision();
 // a ativação é RECUSADA: nenhuma escrita de página acontece. O gate roda
 // antes do stage/upload — a release imutável nem começa a ser enviada.
 await provisionModuleLayoutColumn();
+await migrateComponentTypeChoice(componentTypePreview);
 const lists = await listMap();
 if (extensionConfig.joomlaDiscoveryRoots?.length && !await createAtomicExtensionKeyGuard({ transport: createSharePointRestClient({ webUrl: web, fetchImpl: bridgeFetch }), webUrl: web, listId: lists.extensions?.listId })()) throw new Error('Ativacao XML bloqueada: Key precisa de Indexed e EnforceUniqueValues reais no catalogo. Nenhuma pagina foi alterada.');
 writeFileSync(join(output, 'lists.json'), JSON.stringify(lists, null, 2));

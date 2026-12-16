@@ -100,8 +100,14 @@ export const MiniJoomlaMenu = defineListSchema({
 
 /*
  * Registro de extensões descobertas (equivalente a `#__extensions` do
- * Joomla, restrito ao que o MINIJOOMLA de fato suporta hoje: módulos e
- * plugins — nunca componentes/rotas novas, nunca upload de código).
+ * Joomla). Desde o suporte a componentes externos
+ * (CONTRATO-COMPONENTES-EXTERNOS §1, schemaVersion 3) o Choice `Type`
+ * aceita também `Component`; instalações provisionadas com a lista legada
+ * de duas opções NÃO migram sozinhas — a migração é operacional (deploy
+ * com prévia/confirmação/readback; ver scripts/deploy-sharepoint.mjs e
+ * probeExtensionTypeColumn em sharepoint-installation.js) e a gravação de
+ * `Type='Component'` é fail-closed sem a prova da composição
+ * (`extensionTypeColumn` em spmiddle-repositories.js).
  *
  * `EntryPointUrl` é a URL (relativa ao WEB_URL da composição) do módulo ES
  * que exporta o contrato esperado pelo tipo:
@@ -109,6 +115,9 @@ export const MiniJoomlaMenu = defineListSchema({
  *     (mesmo contrato de src/libraries/minijoomla/modules/content-runtime.js).
  *   - type=Plugin: exporta `{ name, events }` (mesmo contrato de
  *     src/libraries/minijoomla/plugins/manager.js, register()).
+ *   - type=Component: exporta `{ views?, bind?, adminPages?, services? }`
+ *     (CONTRATO-COMPONENTES-EXTERNOS §4; rotas/admin/serviços declarados
+ *     como DADOS no ManifestJson).
  *
  * `DiscoveredFrom` registra o caminho relativo (dentro da pasta de
  * extensões, ver EXTENSIONS_FOLDER_SEGMENT) de onde o manifesto foi lido
@@ -120,11 +129,11 @@ export const MiniJoomlaExtensions = defineListSchema({
   internalName: 'MiniJoomlaExtensions',
   displayName: 'MiniJoomlaExtensions',
   template: 100,
-  schemaVersion: 2,
+  schemaVersion: 3,
   fields: [
     { internalName: 'Title', displayName: 'Title', type: 'Text', required: true },
     { internalName: 'Key', displayName: 'Key', type: 'Text', required: true },
-    { internalName: 'Type', displayName: 'Type', type: 'Choice', choices: ['Module', 'Plugin'], required: true },
+    { internalName: 'Type', displayName: 'Type', type: 'Choice', choices: ['Module', 'Plugin', 'Component'], required: true },
     { internalName: 'EntryPointUrl', displayName: 'EntryPointUrl', type: 'Text', required: true },
     { internalName: 'DiscoveredFrom', displayName: 'DiscoveredFrom', type: 'Text' },
     { internalName: 'Enabled', displayName: 'Enabled', type: 'Boolean', defaultValue: true },

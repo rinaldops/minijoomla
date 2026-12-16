@@ -560,3 +560,85 @@ export async function probeModuleLayoutColumn({ transport, webUrl } = {}) {
     field: actual
   });
 }
+/*
+ * Componentes externos (CONTRATO-COMPONENTES-EXTERNOS §1, revisão estratégica
+ * item 5): sondagem SOMENTE LEITURA da coluna `Type` da lista
+ * `MiniJoomlaExtensions`. Mesma forma do probeModuleLayoutColumn: coleção de
+ * campos POR GUID com filtro EXATO por InternalName em memória, próxima
+ * página validada contra a MESMA raiz, erros de transporte PROPAGAM (quem
+ * chama decide a recusa com a mensagem real — fail-closed, sem silêncio).
+ *
+ * Os valores esperados vêm do SCHEMA DECLARADO ATUAL (MiniJoomlaExtensions:
+ * Type Choice, Required true, Indexed false, EnforceUniqueValues false, sem
+ * DefaultValue, choices ['Module','Plugin','Component']) — NUNCA presumidos:
+ * cada divergência é issue concreta e o estado REAL do tenant é devolvido em
+ * `evidence.choices` tanto no sucesso quanto na incompatibilidade (uma lista
+ * legada com ['Module','Plugin'] é `incompatible:{issues:['choices']}` com a
+ * evidência honesta do que existe lá).
+ *
+ * Retorno (objeto congelado):
+ *   { reason: 'list-missing' }
+ *   { reason: 'field-missing' }
+ *   { reason: 'incompatible', issues, field }
+ *   { reason: 'compatible', evidence, field }
+ */
+export async function probeExtensionTypeColumn({ transport, webUrl } = {}) {
+  if (!transport || typeof transport.request !== 'function') throw new TypeError('transport.request deve ser uma função.');
+  const web = path(webUrl);
+  const api = `${web === '/' ? '' : web}/_api/web`;
+  const schema = MINIJOOMLA_SCHEMAS.extensions;
+  const expectedField = schema.fields.find((field) => field.internalName === 'Type');
+  const expected = Object.freeze({
+    listTitle: schema.displayName,
+    internalName: expectedField.internalName,
+    type: expectedField.type,
+    required: expectedField.required === true,
+    choices: Object.freeze([...expectedField.choices])
+  });
+  const listResponse = await transport.request(`${api}/lists/getbytitle('${expected.listTitle}')?$select=Id,Title`, { method: 'GET' }).catch((error) => error?.status === 404 ? null : Promise.reject(error));
+  if (listResponse === null) return Object.freeze({ reason: 'list-missing' });
+  if (!Number.isInteger(listResponse?.status) || listResponse.status < 200 || listResponse.status >= 300) fail('request-failed', Number.isInteger(listResponse.status) ? listResponse.status : undefined);
+  const list = entity(listResponse);
+  if (!list || typeof list !== 'object' || Array.isArray(list) || list.Id === undefined) fail('incomplete-list');
+  const byIdRoot = `${api}/lists(guid'${id(String(list.Id))}')/fields`;
+  const page = await transport.request(`${byIdRoot}?$select=${FIELD_SELECT}`, { method: 'GET' });
+  if (!Number.isInteger(page?.status) || page.status < 200 || page.status >= 300) fail('request-failed', Number.isInteger(page.status) ? page.status : undefined);
+  let data = page.data, entries = data?.value ?? data?.d?.results;
+  if (!Array.isArray(entries) || data?.truncated === true || data?.complete === false || data?.d?.truncated === true || data?.d?.complete === false) fail('incomplete-collection');
+  const seen = new Set();
+  let next = data?.['@odata.nextLink'] ?? data?.['odata.nextLink'] ?? data?.d?.__next;
+  while (next !== undefined && next !== null) {
+    const url = nextPath(next, byIdRoot);
+    if (seen.size >= 20 || seen.has(url)) fail('incomplete-collection');
+    seen.add(url);
+    const nextResponse = await transport.request(url, { method: 'GET' });
+    if (!Number.isInteger(nextResponse?.status) || nextResponse.status < 200 || nextResponse.status >= 300) fail('request-failed', Number.isInteger(nextResponse.status) ? nextResponse.status : undefined);
+    const nextData = nextResponse.data, nextEntries = nextData?.value ?? nextData?.d?.results;
+    if (!Array.isArray(nextEntries) || nextData?.truncated === true || nextData?.complete === false || nextData?.d?.truncated === true || nextData?.d?.complete === false) fail('incomplete-collection');
+    entries = [...entries, ...nextEntries];
+    next = nextData?.['@odata.nextLink'] ?? nextData?.['odata.nextLink'] ?? nextData?.d?.__next;
+  }
+  if (entries.length > 2048) fail('incomplete-collection');
+  const field = entries.find((entry) => entry && typeof entry === 'object' && entry.InternalName === expected.internalName) ?? null;
+  if (!field) return Object.freeze({ reason: 'field-missing' });
+  const bool = (value) => typeof value === 'boolean' ? value : null;
+  const rawChoices = Array.isArray(field.Choices) ? field.Choices : field.Choices?.results;
+  const choices = Array.isArray(rawChoices) && rawChoices.every((choice) => typeof choice === 'string') ? Object.freeze([...rawChoices]) : null;
+  const actual = Object.freeze({
+    internalName: typeof field.InternalName === 'string' ? field.InternalName : null,
+    typeAsString: typeof field.TypeAsString === 'string' ? field.TypeAsString : null,
+    required: bool(field.Required),
+    indexed: bool(field.Indexed),
+    unique: bool(field.EnforceUniqueValues),
+    choices
+  });
+  const issues = [];
+  if (actual.internalName !== expected.internalName) issues.push('internalName');
+  if (actual.typeAsString !== expected.type) issues.push('type');
+  if (actual.required !== expected.required) issues.push('required');
+  if (actual.indexed !== false) issues.push('indexed');
+  if (actual.unique !== false) issues.push('unique');
+  if (!choices || JSON.stringify(choices) !== JSON.stringify(expected.choices)) issues.push('choices');
+  if (issues.length) return Object.freeze({ reason: 'incompatible', issues: Object.freeze(issues), field: actual });
+  return Object.freeze({ reason: 'compatible', evidence: actual, field: actual });
+}

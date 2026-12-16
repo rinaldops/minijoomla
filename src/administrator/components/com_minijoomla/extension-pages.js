@@ -13,7 +13,7 @@ import { BUILTIN_TEMPLATES } from '../../../libraries/minijoomla/application/tem
 import { MODULE_ASSIGNMENTS, moduleState, normalizeAssignmentTokens, normalizeAssignment } from '../../../libraries/minijoomla/application/module-assignment.js';
 import { planLegacyModuleAssignment } from '../../../libraries/minijoomla/application/legacy-module-assignment.js';
 import { PLUGIN_GROUPS } from '../../../libraries/minijoomla/application/extension-manifest.js';
-import { normalizeParamValues, parseJsonObject } from '../../../libraries/minijoomla/application/declared-params.js';
+import { normalizeParamDefinitions, normalizeParamValues, parseJsonObject } from '../../../libraries/minijoomla/application/declared-params.js';
 import { canonicalModuleKey } from '../../../libraries/minijoomla/application/module-keys.js';
 import { readHomeShowComponent } from '../../../libraries/minijoomla/application/home-settings.js';
 import { layoutRowColumnsFromJson } from '../../../libraries/minijoomla/modules/layout-row.js';
@@ -29,7 +29,7 @@ import { renderTemplateStylesTable } from '../com_templates/tmpl/styles/default.
 import { renderTemplateStyleForm } from '../com_templates/tmpl/style/edit.js';
 import { renderComponentOptionsCatalog, renderComponentOptionsForm } from '../com_config/tmpl/components/default.js';
 import { KIND_LABELS, renderInstalledExtensionsTable, renderInstallForm } from '../com_installer/tmpl/manage/default.js';
-import { renderAdminForm } from './render-form.js';
+import { renderAdminForm, readAdminFormValues } from './render-form.js';
 import { SITE_CONFIG_FIELDS } from './field-schemas.js';
 import { plusIcon, saveIcon, closeIcon, checkIcon, banIcon, trashIcon, moduleIcon, pluginIcon, configIcon, desktopIcon } from './icons.js';
 import { bindColumnFilters, columnsForDomain, parseMulti } from './column-filter.js';
@@ -1252,6 +1252,87 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
     return { html, bind };
   }
 
+  // ---------- Componentes externos (Atum real, CONTRATO-COMPONENTES-EXTERNOS §4) ----------
+
+  /*
+   * Dados puros do envelope ManifestJson — nada importa entrypoint aqui.
+   * As páginas administrativas DECLARADAS pelo pacote são montadas na
+   * primeira visita ao caminho (app.js carrega o código do componente);
+   * este catálogo só lista/roteia.
+   */
+  function readComponentEnvelope(row) {
+    try {
+      const manifest = parseJsonObject(row.manifestJson, { strict: true, field: 'manifestJson' });
+      return {
+        element: typeof manifest.element === 'string' ? manifest.element : '',
+        routes: Array.isArray(manifest.routes) ? manifest.routes : [],
+        adminPages: Array.isArray(manifest.adminPages) ? manifest.adminPages : [],
+        services: Array.isArray(manifest.services) ? manifest.services : [],
+        requires: Array.isArray(manifest.requires) ? manifest.requires : [],
+        params: Array.isArray(manifest.params) ? manifest.params : []
+      };
+    } catch { return { element: '', routes: [], adminPages: [], services: [], requires: [], params: [] }; }
+  }
+
+  async function externalComponentsListPage() {
+    const rows = (await adminService.extensions.list()).filter((row) => row.type === 'Component');
+    const items = rows.map((row) => {
+      const envelope = readComponentEnvelope(row);
+      return `<tr><td>${esc(row.title)}</td><td><code>${esc(row.key)}</code></td><td><code>${esc(envelope.element || '—')}</code></td><td>${row.enabled === false ? 'Desabilitado' : 'Habilitado'}</td><td>${envelope.adminPages.length ? envelope.adminPages.map((pageEntry) => `<a href="${link(`/components/externos/${envelope.element}/${pageEntry.id}`)}">${esc(pageEntry.title || pageEntry.id)}</a>`).join(' · ') : '—'}</td><td><a class="admin-btn admin-btn-ghost" href="${link(`/components/externos/${envelope.element}`)}">Configurar</a></td></tr>`;
+    }).join('');
+    const html = page('externalComponents', 'Componentes externos', [{ label: 'Componentes externos' }],
+      `<p class="admin-help" role="note">Componentes instalados por manifesto. As páginas administrativas declaradas pelo pacote abrem pelo próprio painel; o host não recria as regras de domínio do pacote.</p>
+       <p role="status" aria-live="polite" aria-atomic="true" class="admin-form-status" data-ext-status></p>
+       <table class="admin-table"><thead><tr><th>Título</th><th>Chave</th><th>Elemento</th><th>Estado</th><th>Páginas declaradas</th><th></th></tr></thead><tbody>${items || '<tr><td colspan="6" class="admin-empty" role="status">Nenhum componente externo registrado.</td></tr>'}</tbody></table>`);
+    return { html };
+  }
+
+  async function externalComponentConfigPage(location, element) {
+    const rows = (await adminService.extensions.list()).filter((row) => row.type === 'Component');
+    const row = rows.find((item) => readComponentEnvelope(item).element === element);
+    if (!row) return { html: page('externalComponents', 'Componente não encontrado', [{ label: 'Componentes externos', href: link('/components/externos') }, { label: element }], '<p class="admin-empty" role="status">Componente externo não registrado nesta composição.</p>') };
+    const envelope = readComponentEnvelope(row);
+    const definitions = normalizeParamDefinitions(envelope.params);
+    const fields = definitions.map((param) => ({
+      ...param,
+      type: param.type,
+      label: param.label ?? param.name,
+      options: Array.isArray(param.options) ? param.options.map((option) => ({ value: option.value, label: option.label ?? option.value })) : undefined
+    }));
+    const storedValues = parseJsonObject(row.paramsJson, { strict: true, field: 'paramsJson' });
+    const values = normalizeParamValues(definitions, storedValues, { keepUndeclared: true });
+    const form = renderAdminForm({ formId: 'external-component-params', fields, values, submitLabel: 'Salvar parâmetros', cancelHref: link('/components/externos') });
+    const servicesText = envelope.services.length ? envelope.services.map((service) => `<code>${esc(service.id)}</code> (api ${esc(String(service.api))})`).join(', ') : '—';
+    const requiresText = envelope.requires.length ? envelope.requires.map((require) => `<code>${esc(require.service)}</code> (api ${esc(String(require.api))}${require.required ? ', obrigatória' : ', opcional'})`).join(', ') : '—';
+    const routesText = envelope.routes.length ? envelope.routes.map((route) => `<code>/c/${esc(element)}/${esc(route.path)}</code> → view <code>${esc(route.view)}</code>${route.menu ? ' (menu)' : ''}`).join('<br>') : '—';
+    const pagesText = envelope.adminPages.length ? envelope.adminPages.map((pageEntry) => `<a href="${link(`/components/externos/${element}/${pageEntry.id}`)}">${esc(pageEntry.title || pageEntry.id)}</a>`).join(' · ') : '—';
+    const html = page('externalComponents', `Componente: ${row.title}`, [{ label: 'Componentes externos', href: link('/components/externos') }, { label: row.title }],
+      `<p role="status" aria-live="polite" aria-atomic="true" class="admin-form-status" data-ext-status></p>
+       <h2 class="admin-section-title">Parâmetros</h2>${form}
+       <h2 class="admin-section-title">Rotas declaradas</h2><p>${routesText}</p>
+       <h2 class="admin-section-title">Serviços fornecidos</h2><p>${servicesText}</p>
+       <h2 class="admin-section-title">Dependências</h2><p>${requiresText}</p>
+       <h2 class="admin-section-title">Páginas administrativas</h2><p>${pagesText}</p>`);
+    const record = await adminService.extensions.get(row.id);
+    const bind = () => {
+      const formElement = body().querySelector?.('[data-admin-form="external-component-params"]');
+      if (!formElement || !definitions.length) return;
+      bindSubmit(formElement, async () => {
+        try {
+          const submitted = readAdminFormValues(formElement, fields);
+          const normalized = normalizeParamValues(definitions, { ...storedValues, ...submitted }, { keepUndeclared: true });
+          await adminService.extensions.update(row.id, { paramsJson: JSON.stringify(normalized) }, { etag: record?.etag });
+          report('Parâmetros salvos.');
+          await reload(location);
+        } catch (error) {
+          if (error?.code === 'concurrency-conflict') { report('O registro foi alterado por outra pessoa. Recarregue antes de salvar.'); return; }
+          report(extensionErrorMessage(error, 'Não foi possível salvar os parâmetros.'));
+        }
+      });
+    };
+    return { html, bind };
+  }
+
   async function renderPage(location) {
     const path = location.path;
     if (path === '/config') return configPage();
@@ -1277,6 +1358,12 @@ export function createExtensionPages({ adminService, documentRef, router, shell,
       if (match) return optionsEditPage(match[1]);
     }
     if (adminService.installer?.list && path === '/installer') return installerPage(location);
+    // Componentes externos (CONTRATO §4): catálogo/configuração por dados
+    // puros; as páginas DECLARADAS pelo pacote são montadas pelo app.js
+    // (import na primeira visita) no namespace /components/externos/....
+    if (adminService.extensions?.list && path === '/components/externos') return externalComponentsListPage();
+    const externalComponentConfig = path.match(/^\/components\/externos\/([^/]+)$/);
+    if (adminService.extensions?.list && externalComponentConfig) return externalComponentConfigPage(location, externalComponentConfig[1]);
     return null;
   }
 

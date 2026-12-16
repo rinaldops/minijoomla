@@ -37,7 +37,7 @@ function countStagedFiles() {
   return existsSync(stage) ? walk(stage) : 0;
 }
 
-export function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage = false, moduleLayout = 'compatible' } = {}) {
+export function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage = false, moduleLayout = 'compatible', componentType = 'compatible' } = {}) {
   const seen = [];
   const restSeen = [];
   let canvasReads = 0;
@@ -51,6 +51,12 @@ export function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage 
     default: { InternalName: 'ModuleLayout', Title: 'ModuleLayout', TypeAsString: 'Text', Required: false, Indexed: false, EnforceUniqueValues: false, DefaultValue: 'grade' },
     indexed: { InternalName: 'ModuleLayout', Title: 'ModuleLayout', TypeAsString: 'Text', Required: false, Indexed: true, EnforceUniqueValues: false, DefaultValue: null }
   };
+  let componentTypeMerges = 0;
+  const componentTypeField = () => ({
+    InternalName: 'Type', TypeAsString: 'Choice', Required: true, Indexed: false,
+    EnforceUniqueValues: false, Choices: { results: componentType === 'compatible' ? ['Module', 'Plugin', 'Component'] : ['Module', 'Plugin'] },
+    DefaultValue: null
+  });
   const answerRest = (data, status = 200) => data === null
     ? { status, headers: {}, text: '' }
     : { status, headers: {}, text: JSON.stringify(data) };
@@ -94,6 +100,17 @@ export function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage 
       // A ponte browser() também menciona contextinfo no prelude: casar SOMENTE
       // a forma de expressão do bridgeFetch (const r=await fetch(...)).
       if (expression.includes('const r=await fetch(') && expression.includes('/_api/contextinfo')) return answer(answerRest({ FormDigestValue: 'memory-only', FormDigestTimeoutSeconds: 1800 }));
+      if (expression.includes(`lists/getbytitle('MiniJoomlaExtensions')?$select=Id,Title`)) {
+        return answer(answerRest({ Id: '00000000-0000-4000-8000-000000000001', Title: 'MiniJoomlaExtensions' }));
+      }
+      if (expression.includes(`lists(guid'00000000-0000-4000-8000-000000000001')/fields?`)) {
+        return answer(answerRest({ value: [componentTypeField()] }));
+      }
+      if (expression.includes(`fields/getbyinternalnameortitle('Type')`) && expression.includes('X-HTTP-Method') && expression.includes('MERGE')) {
+        componentTypeMerges += 1;
+        componentType = 'compatible';
+        return answer(answerRest(null, 204));
+      }
       // --- R-01 gate: probe estrito da coluna ModuleLayout (bridgeFetch REST) ---
       // Expressões bridgeFetch devolvem o pseudo-Response DIRETO como result.data
       // (sem envelope {value:...} como browser()); ver sharepoint-package-transport.mjs.
@@ -181,13 +198,15 @@ export function startBridge({ releaseExists = true, stagedFiles = 0, hybridPage 
       seen,
       restSeen,
       moduleLayoutState: () => moduleLayout,
+      componentTypeState: () => componentType,
+      componentTypeMerges: () => componentTypeMerges,
       close: () => new Promise((done) => server.close(done)),
     }));
   });
 }
 
-export async function runDeploy(args, { releaseExists = true, clean = true, hybridPage = false, moduleLayout = 'compatible' } = {}) {
-  const bridge = await startBridge({ releaseExists, hybridPage, moduleLayout });
+export async function runDeploy(args, { releaseExists = true, clean = true, hybridPage = false, moduleLayout = 'compatible', componentType = 'compatible' } = {}) {
+  const bridge = await startBridge({ releaseExists, hybridPage, moduleLayout, componentType });
   // The suite also runs from a staged contributor copy, where tmp/ may not exist.
   mkdirSync(TMP, { recursive: true });
   const base = mkdtempSync(join(TMP, 'deploy-pages-scope-'));
@@ -212,6 +231,9 @@ export async function runDeploy(args, { releaseExists = true, clean = true, hybr
       stdout: String(stdout),
       stderr: String(stderr),
       seen: bridge.seen,
+      restSeen: bridge.restSeen,
+      componentTypeState: bridge.componentTypeState(),
+      componentTypeMerges: bridge.componentTypeMerges(),
       written,
     };
   } finally {

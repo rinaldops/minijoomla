@@ -97,18 +97,38 @@ export const MENU_TYPES = Object.freeze([
   { key: 'tags', label: 'Lista de tags' },
   { key: 'search', label: 'Busca' },
   { key: 'archive', label: 'Arquivo de artigos' },
-  { key: 'url', label: 'URL externa', target: 'url' }
+  { key: 'url', label: 'URL externa', target: 'url' },
+  { key: 'component', label: 'Componente externo', target: 'component' }
 ]);
 
 export function toMenuFormValues(record = {}) {
   const parsed = parseMenuPath(record.path ?? '/category/noticias');
   const type = record.path === undefined ? 'category' : parsed.type;
-  return { ...record, menuType: type, targetCategory: parsed.category ?? '', targetArticle: parsed.article ?? '', targetTag: parsed.tag ?? '', targetUrl: parsed.url ?? '', articleOrder: parsed.articleOrder ?? '', articleList: parsed.articleList ?? '', filterField: parsed.filterField ?? '', viewLayout: parsed.viewLayout ?? '' };
+  return { ...record, menuType: type, targetCategory: parsed.category ?? '', targetArticle: parsed.article ?? '', targetTag: parsed.tag ?? '', targetUrl: parsed.url ?? '', componentPath: parsed.componentPath ?? '', articleOrder: parsed.articleOrder ?? '', articleList: parsed.articleList ?? '', filterField: parsed.filterField ?? '', viewLayout: parsed.viewLayout ?? '' };
 }
 
-export function menuTypeOptions(values) {
-  const options = MENU_TYPES.map((type) => ({ value: type.key, label: type.label }));
+export function menuTypeOptions(values, componentEntries = []) {
+  const options = MENU_TYPES.filter((type) => type.key !== 'component' || componentEntries.length > 0 || values.menuType === 'component').map((type) => ({ value: type.key, label: type.label }));
   if (values.menuType === 'custom') options.push({ value: 'custom', label: `Caminho existente (preservado): ${values.path}` });
+  return options;
+}
+
+/*
+ * Component externo (CONTRATO §3): alvos do tipo `component` vindos dos
+ * componentes HABILITADOS — rotas declaradas com menu="true" (dados puros
+ * do ManifestJson, sem importar código). O valor é o path canônico
+ * LITERAL; o rótulo preserva component/route para o administrador
+ * entender o destino.
+ */
+export function componentMenuTargets(componentEntries = [], currentPath = '') {
+  const options = (Array.isArray(componentEntries) ? componentEntries : []).map((entry) => ({
+    value: `/c/${entry.element}/${entry.path}`,
+    label: `${entry.title} — /${entry.path}`
+  }));
+  const current = typeof currentPath === 'string' ? parseMenuPath(currentPath) : null;
+  if (current?.type === 'component' && !options.some((option) => option.value === current.componentPath)) {
+    options.push({ value: current.componentPath, label: `${current.componentPath} (atual — componente indisponível)` });
+  }
   return options;
 }
 
@@ -127,7 +147,7 @@ export function menuTypeOptions(values) {
  * não vira parâmetro.
  */
 export function prepareMenuFormValues(rawValues, record = {}) {
-  const { menuType, targetCategory, targetArticle, targetTag, targetUrl, articleOrder, articleList, filterField, viewLayout, ...input } = rawValues;
+  const { menuType, targetCategory, targetArticle, targetTag, targetUrl, componentPath, articleOrder, articleList, filterField, viewLayout, ...input } = rawValues;
   if (articleOrder !== undefined && articleOrder !== '' && !ARTICLE_ORDER_KEYS.includes(articleOrder)) throw new ValidationError('Ordem dos artigos inválida.');
   if (articleList !== undefined && articleList !== '' && !ARTICLE_LIST_KEYS.includes(articleList)) throw new ValidationError('Lista de artigos inválida.');
   if (filterField !== undefined && filterField !== '' && !FILTER_FIELD_KEYS.includes(filterField)) throw new ValidationError('Campo de filtro inválido.');
@@ -146,9 +166,13 @@ export function prepareMenuFormValues(rawValues, record = {}) {
   // `url` NÃO preserva `record.path`: o alvo é editável e `buildMenuPath` valida
   // a URL http(s) — criar um item novo (record sem path) e editar a URL de um
   // existente dependem da reconstrução. Só o `custom` preserva byte a byte.
+  // Component (CONTRATO §3): `componentPath` do seletor tem precedência;
+  // sem a chave no envio, o path atual do registro canônico é reusado
+  // (toMenuFormValues devolve `componentPath`) — o path declarado é
+  // reconstruído LITERALMENTE, nunca por coincidência com a view.
   const path = menuType === 'custom'
     ? record.path
-    : buildMenuPath({ type: menuType, category: targetCategory, article: targetArticle, tag: targetTag, url: targetUrl, articleOrder, articleList, filterField, viewLayout: savedLayout });
-  if (!path) throw new ValidationError('Escolha o destino do item de menu (categoria, artigo, tag ou URL http/https).');
+    : buildMenuPath({ type: menuType, category: targetCategory, article: targetArticle, tag: targetTag, url: targetUrl, componentPath: componentPath !== undefined ? componentPath : menuType === 'component' ? (parseMenuPath(record.path ?? '') ?? {}).componentPath ?? '' : undefined, articleOrder, articleList, filterField, viewLayout: savedLayout });
+  if (!path) throw new ValidationError('Escolha o destino do item de menu (categoria, artigo, tag, componente ou URL http/https).');
   return { ...input, path };
 }

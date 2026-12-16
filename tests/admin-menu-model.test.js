@@ -23,7 +23,7 @@ export function runAdminMenuModelTests() {
   assert.equal(Object.isFrozen(model.FILTER_FIELD_KEYS), true);
   assert.deepEqual(model.filterFieldOptions(), [{ value: 'show', label: 'Mostrar' }]);
   // Um único tipo Categoria (0.17.39) no lugar de category-blog/category-list.
-  assert.deepEqual(MENU_TYPES.map((type) => type.key), ['home', 'category', 'article', 'tag', 'tags', 'search', 'archive', 'url']);
+  assert.deepEqual(MENU_TYPES.map((type) => type.key), ['home', 'category', 'article', 'tag', 'tags', 'search', 'archive', 'url', 'component']);
   // Ida e volta canônica: todas as combinações de orderBy (com/sem), articleList (''/blog/table)
   // e filterField (''/show), sempre na ordem orderBy, articleList, filterField, sem layout.
   for (const order of ['', ...model.ARTICLE_ORDER_KEYS]) {

@@ -322,7 +322,7 @@ export async function runJoomlaPilotLifecycleTests({ packageDirectories } = {}) 
     assert.equal(report.entries.length, 1, 'native alias mod_custom is excluded');
     const candidate1 = report.entries[0];
     assert.equal(candidate1.status, 'ready');
-    assert.deepEqual(v1.reads, [{ kind: 'folders', path: 'modules' }, { kind: 'file', path: XML }, ...['content', 'system', 'search', 'editors', 'user', 'extension'].map((group) => ({ kind: 'folders', path: `plugins/${group}` })), { kind: 'folders', path: 'templates' }], 'scan is XML-only, not JS execution');
+    assert.deepEqual(v1.reads, [{ kind: 'folders', path: 'modules' }, { kind: 'file', path: XML }, ...['content', 'system', 'search', 'editors', 'user', 'extension'].map((group) => ({ kind: 'folders', path: `plugins/${group}` })), { kind: 'folders', path: 'components' }, { kind: 'folders', path: 'templates' }], 'scan is XML-only, not JS execution');
     assert.deepEqual(candidate1.params.map(({ name, type }) => [name, type]), [['message', 'textarea'], ['author', 'text'], ['align', 'select']]);
     const guard = createAtomicExtensionKeyGuard({ transport, webUrl: WEB, listId: EXTENSIONS_ID });
     const installer1 = createJoomlaExtensionInstaller({ discovery: discovery1, admin, repositories, assertAtomicKey: guard });
@@ -453,7 +453,8 @@ export async function runJoomlaPilotLifecycleTests({ packageDirectories } = {}) 
       else rawInstance.Trashed = disabledFixture.Trashed;
       rawInstance.SettingsJson = disabledFixture.SettingsJson;
     }
-    assert.equal(await installer2.upgrade(one.id, candidate2, { etag: extensionBefore.etag }), null);
+    const upgradeReceipt = await installer2.upgrade(one.id, candidate2, { etag: extensionBefore.etag });
+    assert.equal(upgradeReceipt.entryPointUrl, v2.entryUrl, 'MERGE 204 foi confirmado pelo readback da própria revisão');
     const upgraded = await admin.extensions.get(one.id);
     assert.equal(upgraded.id, one.id);
     assert.equal(upgraded.entryPointUrl, v2.entryUrl);
@@ -478,7 +479,8 @@ export async function runJoomlaPilotLifecycleTests({ packageDirectories } = {}) 
       assert.equal(extensionWrites(transport).length, beforeStaleRollback);
       assert.equal(rawInstance.SettingsJson, 'null');
     } finally { rawInstance.SettingsJson = savedSettings; }
-    assert.equal(await installer2.rollback(one.id, { etag: upgraded.etag }), null);
+    const rollbackReceipt = await installer2.rollback(one.id, { etag: upgraded.etag });
+    assert.equal(rollbackReceipt.entryPointUrl, v1.entryUrl);
     const rolledBack = await admin.extensions.get(one.id);
     assert.equal(rolledBack.entryPointUrl, v1.entryUrl);
     assert.notEqual(rolledBack.etag, upgraded.etag);
@@ -491,12 +493,14 @@ export async function runJoomlaPilotLifecycleTests({ packageDirectories } = {}) 
     baselineUnchanged();
     console.log('ok - pilot lifecycle: same-schema 0.2.0 -> 0.2.1 -> rollback, stale/invalid settings guards, exact revision CSS and unchanged instance strings/ETags');
 
-    assert.equal(await admin.extensions.update(one.id, { enabled: false }, { etag: rolledBack.etag }), null);
+    await admin.extensions.update(one.id, { enabled: false }, { etag: rolledBack.etag });
     const disabled = await admin.extensions.get(one.id);
+    assert.equal(disabled.enabled, false);
     assert.doesNotMatch(await render(), /camap-mc|Updated &lt;script&gt;/);
     assert.deepEqual(moduleLinks(documentRef), []);
     assert.deepEqual(pilotInstances(transport), instanceSnapshot);
-    assert.equal(await admin.extensions.update(one.id, { enabled: true }, { etag: disabled.etag }), null);
+    await admin.extensions.update(one.id, { enabled: true }, { etag: disabled.etag });
+    assert.equal((await admin.extensions.get(one.id)).enabled, true);
     assert.match(await render(), /camap-mc--center/);
     assert.deepEqual(moduleLinks(documentRef).map(({ href }) => href), [`${ORIGIN}${v1.cssUrl}`]);
     assert.deepEqual(importer.calls, [v1.entryUrl, v2.entryUrl], 'disable/reactivate keeps the loader cache');

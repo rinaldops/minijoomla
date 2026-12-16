@@ -394,9 +394,13 @@ export function createExtensionAdministration({ repositories, extensions, module
       // `moduleLayout` DECLARADO pelo módulo é parâmetro próprio da extensão
       // e NÃO recusa mais a instalação (a verificação de reserva anterior
       // foi REMOVIDA por estar obsoleta neste contrato).
+      //
+      // Component (CONTRATO §2.2): envelope carrega rotas/serviços/requires/
+      // adminPages como DADOS (manifestRecordJson); folder não se aplica.
+      const folder = manifest.type === 'Plugin' ? manifest.group ?? '' : '';
       return extensions.create({
         title: manifest.title, key: manifest.key, type: manifest.type, entryPointUrl: manifest.entryPointUrl, discoveredFrom: 'manifesto',
-        enabled: false, folder: manifest.group ?? '', manifestJson: manifestRecordJson(manifest)
+        enabled: false, folder, manifestJson: manifestRecordJson(manifest)
       });
     },
     async list() {

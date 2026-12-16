@@ -21,14 +21,14 @@
  * painel, confirmando que o entrypoint é confiável.
  */
 import { ValidationError, ownDataValue } from '../core/contracts.js';
-import { extensionKey, sameSiteModuleUrl, templatePositions, templateStyles } from './extension-input.js';
+import { extensionKey, sameSiteModuleUrl, templatePositions, templateStyles, COMPONENT_ELEMENT_PATTERN, NATIVE_COMPONENT_KEYS } from './extension-input.js';
 import { normalizeParamDefinitions } from './declared-params.js';
 import { layoutCatalogEntries } from './template-metadata.js';
 
 export const EXTENSIONS_FOLDER = 'extensions';
 export const TEMPLATES_FOLDER = 'templates';
 const MANIFEST_SUFFIX = '.manifest.json';
-const EXTENSION_TYPES = new Set(['Module', 'Plugin']);
+const EXTENSION_TYPES = new Set(['Module', 'Plugin', 'Component']);
 
 function decodeManifestBytes(bytes) {
   if (bytes instanceof ArrayBuffer) return new TextDecoder('utf-8').decode(bytes);
@@ -45,7 +45,7 @@ function validateManifest(key, raw) {
   const type = typeof data.type === 'string' ? data.type.trim() : '';
   const entryPointUrl = typeof data.entryPointUrl === 'string' ? data.entryPointUrl.trim() : '';
   if (!title) throw new ValidationError(`${key}: manifesto.title é obrigatório.`);
-  if (!EXTENSION_TYPES.has(type)) throw new ValidationError(`${key}: manifesto.type deve ser "Module" ou "Plugin".`);
+  if (!EXTENSION_TYPES.has(type)) throw new ValidationError(`${key}: manifesto.type deve ser "Module", "Plugin" ou "Component".`);
   if (!entryPointUrl) throw new ValidationError(`${key}: manifesto.entryPointUrl é obrigatório.`);
   sameSiteModuleUrl(entryPointUrl);
   if (data.params !== undefined) {
@@ -57,6 +57,12 @@ function validateManifest(key, raw) {
   }
   if (type === 'Plugin' && data.group !== undefined && data.group !== null) {
     if (typeof data.group !== 'string' || (data.group !== '' && !/^[a-z][a-z0-9_-]{0,39}$/.test(data.group.trim()))) throw new ValidationError(`${key}: manifesto.group inválido.`);
+  }
+  // Component (CONTRATO-COMPONENTES-EXTERNOS §2.2): element obrigatório
+  // (com_<nome>) — a rota pública do site deriva dele (prefixo /c/<element>).
+  if (type === 'Component') {
+    if (typeof data.element !== 'string' || !COMPONENT_ELEMENT_PATTERN.test(data.element.trim())) throw new ValidationError(`${key}: manifesto.element de componente inválido (com_<nome>).`);
+    if (NATIVE_COMPONENT_KEYS.includes(key)) throw new ValidationError(`${key}: key colide com um componente nativo.`);
   }
   return { title, type, entryPointUrl, manifestJson: raw };
 }

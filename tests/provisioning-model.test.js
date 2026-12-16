@@ -22,12 +22,15 @@ const definitionOf = (value) => typeof value === 'string' ? { internalName: valu
 // obrigatórios ou índices exige um contrato explícito, não um novo baseline.
 // R-01 aditivo (11/12/2026): moduleInstances v3 recebe `ModuleLayout`
 // (texto opcional, sem índice nem valor padrão) — frente schema/provisionamento.
+// Componentes externos (15/12/2026): extensions v3 recebe a opção `Component`
+// em Type.choices (CONTRATO-COMPONENTES-EXTERNOS §1; migração operacional
+// por deploy com prévia/confirmar/readback, gravação fail-closed sem prova).
 const CONTRACT = {
   articles: { name: 'MiniJoomlaArticles', version: 1, count: 20, required: ['Title', 'Alias'], indexes: ['Alias'], defaults: { State: 'Published', Featured: false } },
   categories: { name: 'MiniJoomlaCategories', version: 2, count: 5, required: ['Title', 'Alias'], indexes: ['Alias'], defaults: { State: 'Published' } },
   tags: { name: 'MiniJoomlaTags', version: 2, count: 5, required: ['Title'], indexes: ['Title'], defaults: { State: 'Published' } },
   menu: { name: 'MiniJoomlaMenu', version: 1, count: 5, required: ['Title', 'Path'], indexes: [], defaults: { Published: 'Published' } },
-  extensions: { name: 'MiniJoomlaExtensions', version: 2, count: 10, required: ['Title', 'Key', 'Type', 'EntryPointUrl'], indexes: ['Key'], defaults: { Enabled: true, Ordering: 0 } },
+  extensions: { name: 'MiniJoomlaExtensions', version: 3, count: 10, required: ['Title', 'Key', 'Type', 'EntryPointUrl'], indexes: ['Key'], defaults: { Enabled: true, Ordering: 0 } },
   templates: { name: 'MiniJoomlaTemplates', version: 1, count: 9, required: ['Title', 'Key', 'Version', 'EntryPointUrl'], indexes: ['Key'], defaults: { Enabled: true } },
   moduleInstances: { name: 'MiniJoomlaModuleInstances', version: 3, count: 17, required: ['Title', 'ExtensionKey', 'Position'], indexes: [], defaults: { Position: 'sidebar', Ordering: 0, Enabled: true, ScopeKind: 'All', ShowTitle: true, Trashed: false, Assignment: 'all' } },
   siteConfig: { name: 'MiniJoomlaSiteConfig', version: 2, count: 20, required: ['Title'], indexes: [], defaults: { Title: 'MiniJoomlaSiteConfig', Offline: false, SitenamePagetitles: 'none', HomeView: 'category' } }
@@ -38,7 +41,7 @@ const CHOICES = {
   categories: { State: ['Published', 'Unpublished', 'Trashed'] },
   tags: { State: ['Published', 'Unpublished', 'Trashed'] },
   menu: { Published: ['Published', 'Draft'] },
-  extensions: { Type: ['Module', 'Plugin'] },
+  extensions: { Type: ['Module', 'Plugin', 'Component'] },
   templates: {},
   moduleInstances: { ScopeKind: ['All', 'Route'], Assignment: ['all', 'none', 'only', 'except'] },
   siteConfig: { SitenamePagetitles: ['none', 'before', 'after'], HomeView: ['category', 'featured'] }

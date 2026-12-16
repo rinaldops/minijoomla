@@ -20,6 +20,7 @@ export async function createMiniJoomlaSiteApplication({ documentRef, autoStart =
   };
   const application = createApplication({
     adapter: composition.adapter, config, documentRef, autoStart, template, plugins, importModule, moduleStyles, moduleStyleRevisions, webUrl: options.webUrl,
+    componentPorts: composition.componentPorts, componentServiceConfig: composition.componentServiceConfig,
     onPageRendered: options.onPageRendered,
     scope, homeUrl, activeRoute,
     ...(repositories.moduleInstances ? { getModuleInstances: () => rows(repositories.moduleInstances) } : {}),

@@ -50,9 +50,9 @@ function validArticleVersionsListPath(value) {
  * imagem na origem (ver src/administrator/components/com_minijoomla/editor.js), nunca insere um
  * `data:` URI inline.
  */
-export function createMiniJoomlaAdminApp({ extensionsFileClientFactory, mediaFileClientFactory, templateRevisionFileClientFactory, extensionMigrationJournalFactory, pluginManager, importModule, sampleDataPackageLoader, sampleDataJournalStore, moduleLayoutColumn,
+export function createMiniJoomlaAdminApp({ extensionsFileClientFactory, mediaFileClientFactory, templateRevisionFileClientFactory, extensionMigrationJournalFactory, pluginManager, importModule, sampleDataPackageLoader, sampleDataJournalStore, moduleLayoutColumn, extensionTypeColumn,
   joomlaDiscoveryRoots = [], joomlaFileClientFactory, assertAtomicExtensionKey, approvedPackageAssets, ...appOptions } = {}) {
-  const app = createMiniJoomlaSharePointApp({ ...appOptions, ...(moduleLayoutColumn !== undefined ? { moduleLayoutColumn } : {}) });
+  const app = createMiniJoomlaSharePointApp({ ...appOptions, ...(moduleLayoutColumn !== undefined ? { moduleLayoutColumn } : {}), ...(extensionTypeColumn !== undefined ? { extensionTypeColumn } : {}) });
   const articleSource = app.dataSources.registry.get('articles');
   // listPath is the registry's REST-relative route (not a physical URL).
   // Pass it through unchanged only when it meets the versions port's route

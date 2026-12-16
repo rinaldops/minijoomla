@@ -1,4 +1,4 @@
-﻿import { createHash } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'README.md',
   'package.json',
   'docs/CONTRATOS.md',
+  'docs/CONTRATO-COMPONENTES-EXTERNOS.md',
   'docs/TEMPLATES.md',
   'docs/EXTENSOES.md',
   'docs/MANUAL-LAYOUTS.md',
@@ -31,6 +32,10 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'docs/licenses/fluentui-system-icons-MIT.txt',
   'docs/licenses/mermaid-MIT.txt',
   'examples/admin.html',
+  'examples/component-demo/components/com_exemplo/com_exemplo.xml',
+  'examples/component-demo/components/com_exemplo/index.js',
+  'examples/component-demo/media/com_exemplo/css/estilo.css',
+  'examples/component-demo/resumo-demo.js',
   'examples/demo-plugin.js',
   'examples/demo-repositories.js',
   'examples/index.html',
@@ -42,6 +47,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'scripts/stage-contributor.js',
   'scripts/stage-release.js',
   'scripts/deploy-sharepoint.mjs',
+  'scripts/component-type-migration.js',
   'scripts/stage-generic-installation.js',
   'scripts/stage-installation-zip.js',
   'scripts/zip-writer.js',
@@ -62,6 +68,7 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'scripts/prepare-topsections-adaptation.js',
   'scripts/prepare-xml-module-group.js',
   'scripts/prepare-xml-module-package.js',
+  'scripts/prepare-xml-component-package.js',
   'scripts/publish-xml-module-package.mjs',
   'scripts/sharepoint-package-transport.mjs',
   'scripts/prepare-hero-adaptation.js',
@@ -205,7 +212,9 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'src/libraries/minijoomla/application/extension-migration-executor.js',
   'src/libraries/minijoomla/application/extension-manifest.js',
   'src/libraries/minijoomla/application/joomla-discovery.js',
+  'src/libraries/minijoomla/application/service-registry.js',
   'src/libraries/minijoomla/application/joomla-extension-installer.js',
+  'src/libraries/minijoomla/modules/component-runtime.js',
   'src/libraries/minijoomla/application/joomla-host-config.js',
   'src/libraries/minijoomla/application/joomla-package-assets.js',
   'src/libraries/minijoomla/application/joomla-manifest.js',
@@ -487,6 +496,8 @@ export const CONTRIBUTOR_FILES = Object.freeze([
   'tests/breadcrumbs-module.test.js',
   'tests/modules-joomla.test.js',
   'tests/joomla-discovery.test.js',
+  'tests/external-components.test.js',
+  'tests/component-type-migration.test.js',
   'tests/joomla-host.test.js',
   'tests/joomla-package-assets.test.js',
   'tests/joomla-pilot-lifecycle.test.js',

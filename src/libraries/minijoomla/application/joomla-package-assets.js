@@ -4,6 +4,9 @@ import { ValidationError } from '../core/contracts.js';
 export function assertJoomlaPackageAssets(config, descriptors) {
   if (!Array.isArray(descriptors) || !descriptors.length) throw new ValidationError('Descritores verificados ausentes.');
   for (const descriptor of descriptors) {
+    // Discovery pins component CSS in the component manifest. The host map
+    // only accepts module entrypoints and cannot authorize component paths.
+    if (descriptor.type === 'Component') continue;
     const revisions = config?.moduleStyleRevisions?.[descriptor.key];
     if (!revisions || !Object.hasOwn(revisions, descriptor.entryPointUrl)) throw new ValidationError('Revisão JavaScript sem vínculo CSS explícito.');
     // Preserve XML order: base.css/override.css is not an unordered set.

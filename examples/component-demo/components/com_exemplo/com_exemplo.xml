@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Pacote NEUTRO de referência (docs/CONTRATO-COMPONENTES-EXTERNOS.md §8).
+  Sem dados de tenant, sem TD, sem código PHP/SQL. O path declarado é o
+  IDENTIFICADOR canônico (distinto do nome da view: path "notas", view
+  "lista" — a bijeção é testada com esses nomes diferentes de propósito).
+-->
+<extension type="component" method="upgrade" xmlns:mj="urn:minijoomla:runtime:1" mj:key="exemplo.demo">
+  <name>Exemplo Demo</name>
+  <version>1.0.0</version>
+  <description><![CDATA[Pacote neutro de prova do contrato de componentes externos.]]></description>
+  <files><filename component="com_exemplo">index.js</filename></files>
+  <media destination="com_exemplo" folder="media"><filename>css/estilo.css</filename></media>
+  <mj:routes>
+    <mj:route path="notas" view="lista" menu="true" />
+    <mj:route path="nota/:id" view="detalhe" />
+  </mj:routes>
+  <mj:services>
+    <mj:service id="exemplo.notas" api="1" />
+  </mj:services>
+  <mj:admin>
+    <mj:page id="painel">Painel do Exemplo</mj:page>
+  </mj:admin>
+  <config><fields name="params"><fieldset name="basic">
+    <field name="saudacao" type="text" label="Saudação" default="Olá" />
+    <field name="itensPorPagina" type="number" label="Itens por página" default="10" />
+  </fieldset></fields></config>
+</extension>

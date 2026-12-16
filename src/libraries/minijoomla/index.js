@@ -12,6 +12,9 @@ import { bindMenuTree, buildMenuTree, markActive, activeMenuTrail } from '../../
 import { selectFeaturedArticles } from '../../modules/mod_articles_featured/tmpl/default.js';
 import { createNativeModuleLoader, isNativeModuleKey, NATIVE_MODULE_KEYS, NATIVE_MODULE_STYLES } from './modules/native-module-loader.js';
 import { DEFAULT_IMPORT, createExtensionLoader, resolveModuleEntries, TEMPLATE_MODULE_POSITIONS } from './modules/dynamic-modules.js';
+import { createComponentRuntime, createComponentStyles, componentDefinitionsFromManifest, matchComponentRoute, componentMenuEntries, COMPONENT_PUBLIC_ERROR } from './modules/component-runtime.js';
+import { createServiceRegistry, SERVICE_FAILED_PUBLIC_MESSAGE } from './application/service-registry.js';
+import { normalizeParamValues } from './application/declared-params.js';
 import { canonicalModuleKey } from './application/module-keys.js';
 import { resolveActiveMenuItemId, menuPathKey } from './application/module-assignment.js';
 import { parseMenuPath } from './application/menu-path.js';
@@ -58,13 +61,22 @@ const moduleExtensionKeys = (extensions) => (Array.isArray(extensions) ? extensi
 // Plugins nativos são opt-in: só rodam com uma linha Plugin habilitada apontando para `native:<chave>`.
 const NATIVE_PLUGINS = Object.freeze(Object.fromEntries([emailcloakPlugin, pagebreakPlugin, loadmodulePlugin, pagenavigationPlugin].map((plugin) => [`native:${plugin.name}`, plugin])));
 const LOAD_ERROR = '<section class="error-state" role="alert"><h1>Não foi possível carregar</h1><p>Tente novamente mais tarde.</p></section>';
+const reportComponentDiagnostic = (message) => { try { console.warn(message); } catch { /* Diagnostics cannot interrupt the host. */ } };
+const cleanupOnce = (cleanup) => {
+  let called = false;
+  return () => {
+    if (called) return;
+    called = true;
+    try { cleanup?.(); } catch { reportComponentDiagnostic('MINIJOOMLA: falha ao limpar um recurso de componente.'); }
+  };
+};
 
 export function createApplication({
   adapter = createFakeAdapter(), config = {}, documentRef = globalThis.document,
   onPageRendered,
   autoStart = true, template, plugins: pluginDefinitions = [],
   getModuleInstances, getExtensions = async () => [], getTemplate = async () => null, importModule, moduleStyles, moduleStyleRevisions,
-  scope = 'full', webUrl = '/'
+  componentPorts = {}, componentServiceConfig = {}, scope = 'full', webUrl = '/'
 } = {}) {
   const siteConfig = createConfig(config);
   const events = new EventBus();
@@ -75,6 +87,28 @@ export function createApplication({
   // em que uma instância deles aparece na página.
   const modules = createModuleRegistry().register('mod_menu', menuModule).register('mod_breadcrumbs', breadcrumbsModule);
   const extensionLoader = createExtensionLoader({ importModule: (url) => NATIVE_PLUGINS[url] ?? (importModule ?? DEFAULT_IMPORT)(url) });
+  /*
+   * Componentes externos (CONTRATO-COMPONENTES-EXTERNOS §§4/5): runtime e
+   * registry POR APLICAÇÃO (sem global). O import usa o MESMO importModule
+   * do host; a chave de cache é key+entryPointUrl (revisões publicam URLs
+   * distintas — upgrade/rollback não herdam o cache da revisão anterior).
+   * O registry injeta os services ao contexto de view e ao bind de módulos
+   * (resumo) — a MESMA instância por id, sob controle do host.
+   */
+  const componentRuntime = createComponentRuntime({
+    importModule: (url) => (importModule ?? DEFAULT_IMPORT)(url),
+    onError: ({ phase }) => reportComponentDiagnostic(`MINIJOOMLA: falha ao carregar componente (${phase}).`)
+  });
+  const componentStyles = createComponentStyles({
+    documentRef,
+    onError: () => reportComponentDiagnostic('MINIJOOMLA: estilos do componente não puderam ser aplicados.')
+  });
+  const componentSnapshots = new Map();
+  const serviceRegistry = createServiceRegistry({
+    importModule: (url) => (importModule ?? DEFAULT_IMPORT)(url),
+    onError: () => reportComponentDiagnostic('MINIJOOMLA: serviço de componente não pôde ser inicializado.'),
+    ports: componentPorts, hostConfig: componentServiceConfig
+  });
   // Posse legada (F1a §4.4): `mod_articles_featured` só pode ser registrado
   // pelo carregador nativo quando NÃO existe extensão legada
   // `articles-featured` (featuredOwnership 'native'); com a extensão no ar,
@@ -330,6 +364,11 @@ export function createApplication({
     let componentVisible = true;
     let menuActivePath = location.path;
     const componentParams = siteConfig.componentParams;
+    // Component externo (CONTRATO §4): bind/cleanup do componente desta
+    // navegação; nulo quando a rota não é de componente.
+    let componentBind = null;
+    let componentMatch = null;
+    let componentStylesRow = null;
     // 0.17.39: item de menu ativo compara só a base /category/<alias> (menuPathKey),
     // com ou sem parâmetros no endereço — a página segue o item de menu da categoria.
     cleanupShell();
@@ -348,6 +387,16 @@ export function createApplication({
       ]);
       if (navigationId !== latestNavigation) return;
       menus = menuRows;
+      activeExtensions = extensions;
+      serviceRegistry.declare(extensions);
+      const currentComponents = new Map((Array.isArray(extensions) ? extensions : [])
+        .filter((row) => row?.type === 'Component')
+        .map((row) => [row.key, JSON.stringify([row.enabled !== false, row.entryPointUrl, row.manifestJson, row.paramsJson])]));
+      for (const [key, previous] of componentSnapshots) {
+        if (currentComponents.get(key) !== previous) componentRuntime.invalidate(key);
+      }
+      componentSnapshots.clear();
+      for (const [key, signature] of currentComponents) componentSnapshots.set(key, signature);
       {
         const legacyFeatured = Array.isArray(extensions) && extensions.some(row=>row?.key==='articles-featured'&&row.type==='Module');
         // F1b: o módulo featured deixa de ser registrado aqui em cima; o
@@ -358,6 +407,10 @@ export function createApplication({
       }
       selectedTemplate = await templateRuntime.resolve(templateKey, templates);
       if (navigationId !== latestNavigation) return;
+      // Component externo (CONTRATO §3): resolução só quando NENHUMA rota
+      // nativa casou (route null) — precedência nativa estrutural; um pacote
+      // nunca captura /article, /search etc.nem pages alheias por query.
+      componentMatch = location.route ? null : matchComponentRoute(extensions, location.path);
       renderConfig=siteConfig;
       if(!BUILTIN_TEMPLATES.includes(selectedTemplate.key)){
         const selectedConfig={...siteConfig,templateKey:selectedTemplate.key};
@@ -540,6 +593,51 @@ export function createApplication({
           articleLink: (alias) => link(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
           componentParams: componentParams?.content
         });
+      } else if (componentMatch) {
+        /*
+         * Component externo (CONTRATO §4): precedência NATIVA garantida — este
+         * ramo só roda quando NENHUMA rota nativa casou (o router devolveu
+         * route:null) E um componente HABILITADO declara o encaixe exato
+         * /c/<element>/<path>. O load é aguardado com guard latestNavigation
+         * (resultado obsoleto descartado); view que lança/devolve não-string
+         * vira estado de erro honesto, shell íntegro; bind/cleanup do
+         * componente entram no cleanupShell da MESMA forma que o template.
+         */
+        const { row, route, params: routeParams } = componentMatch;
+        const loaded = await componentRuntime.load(row);
+        if (navigationId !== latestNavigation) return;
+        // Params do componente = ParamsJson da própria linha (CONTRATO §4);
+        // leitura tolerante: JSON inválido persistido por fora vira objeto
+        // vazio (nunca derruba a navegação; o painel recusa na gravação).
+        let componentParamsValues = {};
+        let componentParamsValid = true;
+        try {
+          const stored = row.paramsJson ? JSON.parse(row.paramsJson) : {};
+          componentParamsValues = normalizeParamValues(componentDefinitionsFromManifest(row).params, stored, { keepUndeclared: true });
+        } catch {
+          componentParamsValid = false;
+          body = `<section class="error-state" role="alert"><h1>${COMPONENT_PUBLIC_ERROR}</h1><p>Os parâmetros deste componente são inválidos.</p></section>`;
+        }
+        if (!loaded.component || typeof loaded.component.views?.[route.view] !== 'function') {
+          body = `<section class="error-state" role="alert"><h1>${COMPONENT_PUBLIC_ERROR}</h1><p>Este componente não pôde ser carregado.</p></section>`;
+        } else if (componentParamsValid) {
+          componentStylesRow = row;
+          const routeContext = { path: location.path, view: route.view, params: { ...location.params, ...routeParams }, query: location.params };
+          try {
+            const viewHtml = await loaded.component.views[route.view]({
+              config: renderConfig, params: componentParamsValues, route: routeContext, query: location.params,
+              ports: componentPorts, link, menus, services: serviceRegistry, escapeHtml, icon: renderIcon
+            });
+            if (navigationId !== latestNavigation) return;
+            body = typeof viewHtml === 'string' ? viewHtml : `<section class="error-state" role="alert"><h1>${COMPONENT_PUBLIC_ERROR}</h1><p>View inválida.</p></section>`;
+          } catch {
+            body = `<section class="error-state" role="alert"><h1>${COMPONENT_PUBLIC_ERROR}</h1><p>Este componente não pôde ser carregado.</p></section>`;
+          }
+          if (typeof loaded.component.bind === 'function') {
+            componentBind = { bind: loaded.component.bind, context: { config: renderConfig, params: componentParamsValues, route: routeContext, query: location.params, ports: componentPorts, link, menus, services: serviceRegistry } };
+          }
+        }
+        crumbs.push({ label: row.title ?? row.key });
       } else {
         body = '<section class="error-state" role="alert"><h1>404</h1><p>Página não encontrada.</p></section>';
         crumbs.push({ label: '404' });
@@ -576,10 +674,17 @@ export function createApplication({
         // da biblioteca do host; nome desconhecido ⇒ ''.
         icon: renderIcon,
         webUrl,
+        // Componentes externos (CONTRATO §5): o MESMO registry injectado na
+        // view do componente também alimenta módulos de resumo — a MESMA
+        // instância por id, sem duplicar leitores. `declare` refresca o grafo
+        // com as extensões desta navegação. Um módulo legado em host SEM
+        // registry não recebe a chave (context.services indefinido = host
+        // antigo pela própriaausência da API, nunca inferido de resolve).
+        services: serviceRegistry,
         articles: await withCategoryAlias(await listAllModuleArticles()),
         featuredArticles: await listAllModuleArticles({ featured: true }),
         articleLink: (alias) => link(`/article/${encodeURIComponent(alias)}`), timezone: siteConfig.timezone,
-        similarArticles, tags: await adapter.listTags({ popular: true }), months: await content.archiveMonths(), link,
+        similarArticles, tags: await adapter.listTags({ popular: true }), months: await content.archiveMonths(), link: routeLink,
         // `articleLink`/`timezone`/`componentParams` (Iteração 5): mesmo
         // contrato já usado pelos call sites de `renderArticleCard()` em
         // `renderDeferred` (blog/categoria/busca/tags/arquivo) acima —
@@ -644,6 +749,7 @@ export function createApplication({
     }
     if (navigationId !== latestNavigation) return;
     externalStyles.apply([...activeModuleKeys], activeExtensions);
+    componentStyles.apply(componentStylesRow);
     if (selectedTemplate) {
       activeRenderer = selectedTemplate.render;
       templateRuntime.applyStyles(selectedTemplate);
@@ -671,9 +777,46 @@ export function createApplication({
       // com o router puro, sem homeUrl). Revisão F2-c1: as chaves CITADAS
       // por {loadmodule} que desenharam entram no MESMO bind (Set evita
       // duplicar quando a chave também tem instância na página).
-      const bindContext = { webUrl, link: (path, params) => router.link(path, params), articleLink: (alias) => router.link(`/article/${encodeURIComponent(alias)}`), sanitizeEditorHtml, icon: renderIcon, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
+      const bindContext = { webUrl, link: routeLink, services: serviceRegistry, articleLink: (alias) => router.link(`/article/${encodeURIComponent(alias)}`), sanitizeEditorHtml, icon: renderIcon, timezone: siteConfig.timezone, siteName: siteConfig.siteName };
       const moduleCleanups = [...new Set([...activeModuleKeys, ...citedModuleKeys])].map((key) => modules.bind(key, documentRef.body, bindContext));
-      cleanupShell = () => { cleanupMenu(); cleanupTemplate(); moduleCleanups.forEach((cleanup) => { try { cleanup(); } catch { /* limpeza de módulo também não pode derrubar o host */ } }); };
+      // Component externo (CONTRATO §4): bind do componente após o DOM, com
+      // a MESMA tolerância do template/menu — cleanup devolvido entra no
+      // cleanupShell (próxima navegação, desabilitação ou stop limpa tudo).
+      let cleanupComponent = () => {};
+      if (componentBind) {
+        let bindingActive = true;
+        let boundCleanup = null;
+        let boundCleanupCalled = false;
+        const runBoundCleanup = () => {
+          if (boundCleanupCalled || typeof boundCleanup !== 'function') return;
+          boundCleanupCalled = true;
+          cleanupOnce(boundCleanup)();
+        };
+        try {
+          const returned = componentBind.bind(documentRef.body, componentBind.context);
+          if (returned && typeof returned.then === 'function') {
+            reportComponentDiagnostic('MINIJOOMLA: bind de componente deve ser síncrono.');
+            void Promise.resolve(returned).then((lateCleanup) => {
+              if (typeof lateCleanup !== 'function') {
+                if (lateCleanup !== undefined && lateCleanup !== null) reportComponentDiagnostic('MINIJOOMLA: bind de componente retornou cleanup inválido.');
+                return;
+              }
+              boundCleanup = lateCleanup;
+              if (!bindingActive) runBoundCleanup();
+            }, () => reportComponentDiagnostic('MINIJOOMLA: falha ao ligar o comportamento do componente.'));
+          } else if (typeof returned === 'function') boundCleanup = returned;
+          else if (returned !== undefined && returned !== null) reportComponentDiagnostic('MINIJOOMLA: bind de componente retornou cleanup inválido.');
+          cleanupComponent = () => { bindingActive = false; runBoundCleanup(); };
+        } catch {
+          reportComponentDiagnostic('MINIJOOMLA: falha ao ligar o comportamento do componente.');
+        }
+      }
+      cleanupShell = cleanupOnce(() => {
+        cleanupOnce(cleanupMenu)();
+        cleanupOnce(cleanupTemplate)();
+        cleanupOnce(cleanupComponent)();
+        moduleCleanups.forEach((cleanup) => cleanupOnce(cleanup)());
+      });
       const searchForms = documentRef.body.querySelectorAll?.('form[role="search"]')
         ?? [documentRef.body.querySelector?.('form[role="search"]')].filter(Boolean);
       for (const form of searchForms) {
@@ -718,6 +861,9 @@ export function createApplication({
     stop: () => {
       latestNavigation += 1;
       extensionLoader.cancelPendingPlugins();
+      componentRuntime.clear();
+      serviceRegistry.stop();
+      componentStyles.clear();
       externalStyles.clear();
       router.stop();
       cleanupShell();

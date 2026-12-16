@@ -196,6 +196,40 @@ planejador puro e executor separados, com ETags/diário/gates, mas UI pendente.
 - `.etag` é **não enumerável** (não contar com spread/JSON para capturá-lo).
 - ETag de coleção/header **não** é ETag de cada item; não inferir.
 
+## Componentes externos — contrato genérico (15/12/2026, candidato a estável)
+
+**Verificação executável (local):** `tests/external-components.test.js`
+(`runExternalComponentsTests`) e as suítes de regressão dos três tipos existentes.
+
+Contrato completo e jornada do administrador em
+[CONTRATO-COMPONENTES-EXTERNOS.md](CONTRATO-COMPONENTES-EXTERNOS.md). Resumo
+operacional do que o código entrega:
+
+- **Persistência**: linha em `MiniJoomlaExtensions` com `Type=Component`
+  (schemaVersion 3; `probeExtensionTypeColumn` fail-closed sem a prova da
+  composição `extensionTypeColumn` — Module/Plugin seguem em qualquer schema).
+  Parâmetros na própria linha (`ParamsJson`); rotas/serviços/dependências/
+  páginas admin são DADOS no `ManifestJson`.
+- **Descoberta sem execução**: perfis XML `components/com_<elemento>/` e JSON
+  legado; o inventário usa mapas próprios `componentKeys`/`componentStyles`;
+  nenhum import na descoberta/registro (instalação grava desabilitada).
+- **Rotas**: prefixo canônico `/c/<elemento>/<pathDeclarado>` — precedência
+  nativa estrutural; `path` é o identificador (distinto da `view`; preservado
+  literalmente); menus usam o tipo canônico `component` com bijeção estrita.
+- **Runtime**: exports `{ views, bind?, adminPages?, services? }` validados
+  antes de ativar (cache por `key+entryPointUrl` por aplicação); view/bind que
+  falham viram estado de erro público genérico com o shell íntegro; o bind do
+  componente entra no `cleanupShell` (navegação/stop limpam tudo).
+- **Serviços de domínio**: registry POR `createApplication` (sem singleton);
+  estados `ok/pending/disabled/incompatible/failed/missing` são todos finais
+  e honestos em host novo; host antigo é detectado pela ausência de
+  `context.services`; diagnóstico interno só via callback privado do host.
+  Dependências são validadas em duas fases com ciclos obrigatórios recusados.
+- **Painel**: catálogo/configuração em “Componentes externos”, páginas
+  declaradas montadas no Atum na primeira visita (via `importModule` injetado),
+  dependentes avaliados em habilitar/desabilitar/remover; desinstalar preserva
+  arquivos, menus não-canônicos e dados de domínio.
+
 ## Histórico e restauração de artigos (R-03, 0.24.3)
 
 - **Escopo e estado:** somente artigos existentes no painel administrativo. Histórico e comparação leem versões SharePoint; restaurar é uma atualização normal do artigo que cria versão nova. Não há snapshots próprios, recurso em páginas públicas nem suporte aqui para categorias, tags ou módulos. Release 0.24.3 e aceite funcional dedicado do item de teste 96 estão descritos em `docs/PLANO-R-03.md`; recibos sanitizados: `tmp/roadmap/r03-publicacao-recuperada/0243/FINAL.md`, `0243/journal.jsonl` e `0243/article96-final.json`.
@@ -475,7 +509,7 @@ como persistência nova nem como aceite independente em Fiori/produção.
 
 - **Contrato do módulo.** O `module.js` pode exportar, além de `render(context)`, o campo opcional `bind(root, context)` para comportamento no navegador (eventos, busca de dados, timers). O registro valida: `bind` presente e que **não** seja função ⇒ `TypeError` no padrão do módulo inválido ("Módulo inválido: `<nome>`"). Módulo sem `bind` é aceito e segue apenas com HTML estático. O `bind` **não** executa scripts/HTML: ele recebe o documento já montado e localiza as próprias instâncias por `root.querySelectorAll('[data-mj-module="<chave>"]')`.
 - **Quem chama e quando.** O **host** chama `registry.bind(chave, document.body, ctx)` **uma vez por chave de módulo efetivamente renderizada** naquela renderização, sempre **depois** de inserir o HTML no documento e **antes** de devolver o controle — nos três caminhos de renderização do site: página completa do site (`activeModuleKeys`), cabecalho de páginas híbridas (escopo `header`) e rodapé (`scope: 'footer'`, `footerModuleKeys`). O `bind` do template e o `bindMenuTree` do menu continuam chamados na ordem de hoje (template/menu primeiro, depois módulos). O módulo inativo, ausente da página, ou que não exporta `bind` ⇒ **função vazia** (nenhum erro); o host nunca deixa de chamar o `bind` de outro módulo em cascata.
-- **Contexto (`ctx`).** `ctx = { webUrl, link, articleLink, sanitizeEditorHtml, timezone, siteName }` — mesmo valores/funções do `moduleContext` de `render`, mas **sem** `articles` (pesado, só no render). `webUrl` (URL server-relative do site SharePoint, `/` fora dele) também passa a fazer parte do contexto de `render` dos módulos.
+- **Contexto (`ctx`).** `ctx = { webUrl, link, services, articleLink, sanitizeEditorHtml, icon, timezone, siteName }`. Nos escopos `full`, `header` e `footer`, o módulo recebe em `bind` o mesmo registro de serviços e a mesma função `link` que recebeu em `render`. O registro pertence à aplicação. O módulo deve localizar todas as suas instâncias na raiz e devolver uma função de limpeza que cubra todas elas. Apenas `render` recebe `articles`. Ambos recebem `webUrl` (URL relativa ao servidor do site SharePoint, `/` fora dele).
 - **`categories`/`webUrl` no render.** O contexto de `render` de módulos **sempre** entrega `categories` em todos os três escopos (`full`, `header`, `footer`). **Com o módulo `articles-categories` na página** o comportamento é o anterior: a árvore achatada `flattenCategories(await content.categoriesTree())`, com `{ id, title, alias, parentId, description, count }` (uma contagem de artigos por categoria). **Sem o `articles-categories`** (padrão desde o ajuste de desempenho): lista plana barata a partir de UMA chamada de `listCategories` do adapter (`content.categoriesFlat()` — sem contagem por categoria), com `{ id, title, alias, parentId, description }` e **sem `count`**. Em ambos os casos a falha da consulta entrega `categories: []` sem derrubar a renderização. `webUrl` também passa ao `render`, com o valor do parâmetro `webUrl` de `createApplication`.
 - **Limpeza.** O módulo **deve devolver** de `bind` uma função de limpeza (remover listeners, liberar timers, abortar `fetch` pendentes), de forma **síncrona** — `bind` async devolve Promise, que o host trata como retorno inválido (noop) e a limpeza se perde em silêncio. O host guarda a função e a executa **antes da próxima renderização** do mesmo caminho (próxima navegação, próxima troca de rota), incluída na mesma limpeza do template/menu (`cleanupShell`), também acionada em navegação interrompida e no `stop()`. Retorno que não é função ⇒ função vazia (limpeza ignorada). A limpeza de um módulo que lança erro é capturada (não derruba as demais).
 - **Falhas isoladas.** `bind` que lança exceção ⇒ `console.warn` **genérico** (sem dados do módulo/contexto) e função vazia; **a página permanece renderizada** e os demais módulos continuam recebendo seu `bind`. O `bind` nunca derruba a navegação, o template, o menu ou outros módulos.

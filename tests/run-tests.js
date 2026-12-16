@@ -110,6 +110,8 @@ export const TEST_SUITES = Object.freeze([
   ['native-module-loader.test.js', 'runNativeModuleLoaderTests'],
   ['joomla-manifest.test.js', 'runJoomlaManifestTests'],
   ['joomla-discovery.test.js', 'runJoomlaDiscoveryTests'],
+  ['external-components.test.js', 'runExternalComponentsTests'],
+  ['component-type-migration.test.js', 'runComponentTypeMigrationTests'],
   ['joomla-host.test.js', 'runJoomlaHostTests'],
   ['joomla-package-assets.test.js', 'runJoomlaPackageAssetsTests'],
   ['joomla-pilot-lifecycle.test.js', 'runJoomlaPilotLifecycleTests', true],

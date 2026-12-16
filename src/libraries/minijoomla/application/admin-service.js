@@ -23,8 +23,10 @@ import { ValidationError, ownDataValue } from '../core/contracts.js';
 import { createConfig } from '../core/config.js';
 import {
   BUILTIN_MODULE_KEYS, NATIVE_PLUGIN_URLS, extensionKey, sameSiteModuleUrl, enabledValue, jsonObject,
-  templatePositions, templateStyles, isWellFormedPositionName
+  templatePositions, templateStyles, isWellFormedPositionName, NATIVE_COMPONENT_KEYS, COMPONENT_ELEMENT_PATTERN
 } from './extension-input.js';
+import { componentRoutes, componentServices, componentRequires } from './extension-manifest.js';
+import { readServiceDeclarations, assertComponentDependencies } from './service-registry.js';
 import { canonicalModuleKey, isLegacyModuleKey } from './module-keys.js';
 import { normalizeAssignment, normalizeAssignmentTokens, normalizeDateTime } from './module-assignment.js';
 import { validateTemplateStyles, BUILTIN_TEMPLATES } from './template-styles.js';
@@ -35,6 +37,7 @@ import { createExtensionAdministration, runBatch, optionalPluginGroup, MODULE_PO
 import { readTemplateMetadata, packTemplateMetadata } from './template-metadata.js';
 import { readHomeShowComponent, mergeHomeShowComponent } from './home-settings.js';
 import { normalizeLayoutName } from './template-layouts.js';
+import { packageBase } from './package-path.js';
 import {
   LAYOUT_ROW_KEY, layoutRowColumns, layoutRowColumnsFromJson, layoutRowSettingsProblems
 } from '../modules/layout-row.js';
@@ -256,7 +259,7 @@ function normalizeMenuInput(input = {}, { partial }) {
   return result;
 }
 
-const EXTENSION_TYPES = new Set(['Module', 'Plugin']);
+const EXTENSION_TYPES = new Set(['Module', 'Plugin', 'Component']);
 
 function normalizeExtensionInput(input = {}, { partial, type: effectiveType }) {
   const result = {};
@@ -264,7 +267,7 @@ function normalizeExtensionInput(input = {}, { partial, type: effectiveType }) {
   if (!partial || input.key !== undefined) result.key = extensionKey(input.key);
   if (!partial || input.type !== undefined) {
     const type = requireText(input.type, 'type');
-    if (!EXTENSION_TYPES.has(type)) throw new ValidationError('type deve ser "Module" ou "Plugin".');
+    if (!EXTENSION_TYPES.has(type)) throw new ValidationError('type deve ser "Module", "Plugin" ou "Component".');
     result.type = type;
   }
   if (!partial || input.entryPointUrl !== undefined) result.entryPointUrl = sameSiteModuleUrl(input.entryPointUrl);
@@ -306,6 +309,149 @@ function updateManifestPatch(normalized, record) {
   return { ...normalized, manifestJson: optionalPluginGroup(next.group, 'manifest.group') === group
     ? normalized.manifestJson ?? record.manifestJson
     : JSON.stringify({ ...next, group }) };
+}
+
+/*
+ * Component (CONTRATO-COMPONENTES-EXTERNOS §§1/2/5/6): validações de
+ * envelope/dependências usadas por extensions create/update/remove. Dados
+ * puros — nada importa entrypoint aqui.
+ */
+function requireComponentManifestShape(record) {
+  const manifest = parseJsonObject(record.manifestJson, { strict: true, field: 'manifestJson' });
+  if (typeof manifest.element !== 'string' || !COMPONENT_ELEMENT_PATTERN.test(manifest.element)) {
+    throw new ValidationError('Componente requer element com_<nome> válido no manifesto. Nenhum dado foi alterado.');
+  }
+  if (NATIVE_COMPONENT_KEYS.includes(record.key)) throw new ValidationError('Key colide com um componente nativo. Nenhum dado foi alterado.');
+  componentRoutes(manifest.routes);
+  const services = componentServices(manifest.services);
+  const requires = componentRequires(manifest.requires, services);
+  if (manifest.styles !== undefined && manifest.miniJoomla?.styles !== undefined
+    && JSON.stringify(manifest.styles) !== JSON.stringify(manifest.miniJoomla.styles)) {
+    throw new ValidationError('Listas de estilos do componente divergem. Nenhum dado foi alterado.');
+  }
+  const styles = manifest.miniJoomla?.styles ?? manifest.styles ?? [];
+  if (!Array.isArray(styles) || styles.length > 50 || styles.some((style) => typeof style !== 'string'
+    || !style.startsWith('/') || style.startsWith('//') || !style.toLowerCase().endsWith('.css')
+    || /[\\?#\u0000-\u0020\u007f]/.test(style) || style.split('/').some((part) => part === '.' || part === '..'))) {
+    throw new ValidationError('Estilos do componente devem ser caminhos CSS server-relative aprovados. Nenhum dado foi alterado.');
+  }
+  if (manifest.miniJoomla?.profile === 'joomla-xml-v1' && styles.length) {
+    let root;
+    try { root = packageBase(manifest.miniJoomla.baseUrl); }
+    catch { throw new ValidationError('Componente XML requer raiz de pacote server-relative válida. Nenhum dado foi alterado.'); }
+    if (styles.some((style) => !style.startsWith(root))) {
+      throw new ValidationError('Estilo do componente XML está fora da raiz aprovada do pacote. Nenhum dado foi alterado.');
+    }
+  }
+  for (const require of requires) {
+    if (require.required && services.some((service) => service.id === require.service)) {
+      throw new ValidationError('Dependência não pode apontar serviço fornecido pelo próprio pacote. Nenhum dado foi alterado.');
+    }
+  }
+  return { manifest, params: normalizeParamDefinitions(manifest.params), services, requires };
+}
+
+function normalizeComponentParams(manifest, value) {
+    const stored = value === undefined || value === null || value === ''
+      ? {}
+      : parseJsonObject(value, { strict: true, field: 'paramsJson' });
+    return JSON.stringify(normalizeParamValues(normalizeParamDefinitions(manifest.params), stored, { keepUndeclared: true }));
+  }
+
+function componentIdentity(manifest) {
+    return manifest?.miniJoomla?.identity || (typeof manifest?.element === 'string' ? `component:site::${manifest.element}` : '');
+  }
+
+function assertComponentIdentityStable(current, nextManifest) {
+    const previous = parseJsonObject(current.manifestJson, { strict: true, field: 'manifestJson' });
+    if (previous.element !== nextManifest.element || (componentIdentity(previous) && componentIdentity(nextManifest) !== componentIdentity(previous))) {
+      throw new ValidationError('A identidade e o elemento de um componente instalado são imutáveis. Nenhum dado foi alterado.');
+    }
+  }
+
+function assertComponentIdentityUnique(key, manifest, rows) {
+    const identity = componentIdentity(manifest);
+    if (!identity) throw new ValidationError('Componente requer identidade válida no manifesto.');
+    for (const row of rows) {
+      if (!row || row.type !== 'Component' || row.key === key) continue;
+      let existing;
+      try { existing = parseJsonObject(row.manifestJson, { strict: true, field: 'manifestJson' }); } catch { continue; }
+      if (componentIdentity(existing) === identity || existing.element === manifest.element) {
+        throw new ValidationError(`Identidade de componente já registrada pela chave "${row.key}". Nenhum dado foi alterado.`);
+      }
+    }
+  }
+
+function assertNoServiceIdConflicts(rows) {
+    const declarations = readServiceDeclarations(rows);
+    for (const [serviceId, declared] of declarations.providersByService) {
+      const active = declared.filter((provider) => declarations.byKey.get(provider.key)?.row?.enabled !== false);
+      if (active.length > 1) {
+        throw new ValidationError(`O serviço "${serviceId}" é fornecido por mais de um componente habilitado (${active.map((provider) => provider.key).sort().join(', ')}). Resolva a colisão antes de habilitar ou atualizar. Nenhuma alteração foi feita.`);
+      }
+    }
+    return declarations;
+  }
+
+function assertNoDuplicateServiceDeclarations(rows) {
+    const declarations = readServiceDeclarations(rows);
+    for (const [serviceId, providers] of declarations.providersByService) {
+      if (new Set(providers.map((provider) => provider.key)).size > 1) {
+        throw new ValidationError(`O serviço "${serviceId}" já foi declarado por outro componente. Nenhuma alteração foi feita.`);
+      }
+    }
+  }
+
+function assertActiveDependentsCompatible(rows) {
+    const declarations = readServiceDeclarations(rows);
+    const activeRows = rows.filter((row) => row?.type === 'Component' && row.enabled !== false);
+    for (const dependent of activeRows) {
+      const requirements = declarations.requiresByExtension.get(dependent.key) ?? [];
+      for (const requirement of requirements.filter((item) => item.required)) {
+        const providers = (declarations.providersByService.get(requirement.service) ?? [])
+          .filter((provider) => declarations.byKey.get(provider.key)?.row?.enabled !== false);
+        if (!providers.some((provider) => provider.key !== dependent.key && provider.api === requirement.api)) {
+          throw new ValidationError(`O componente ativo "${dependent.key}" exige "${requirement.service}" (api ${requirement.api}), mas a alteração deixaria esse serviço ausente ou incompatível. Nenhuma alteração foi feita.`);
+        }
+      }
+    }
+  }
+
+async function assertNoActiveDependents(providerKey, rows) {
+  // Provedor desabilitado: dependente obrigatório ATIVO precisa ser informado
+  // nomeadamente (§5 — nunca invalida silenciosamente).
+  const declarations = readServiceDeclarations(rows);
+  const provider = rows.find((row) => row.key === providerKey);
+  if (!provider || provider.type !== 'Component') return;
+  let manifest = null;
+  try { manifest = parseJsonObject(provider.manifestJson, { strict: true, field: 'manifestJson' }); } catch { return; }
+  const provided = Array.isArray(manifest.services) ? manifest.services.map((service) => service.id) : [];
+  for (const [dependentKey, requiresList] of declarations.requiresByExtension) {
+    if (dependentKey === providerKey) continue;
+    const dependentRow = declarations.byKey.get(dependentKey)?.row;
+    if (!dependentRow || dependentRow.enabled === false) continue;
+    const consuming = requiresList.filter((require) => require.required && provided.includes(require.service));
+    if (consuming.length) {
+      throw new ValidationError(`O componente "${dependentKey}" depende obrigatoriamente do serviço fornecido por esta extensão. Desabilite ou reconfigure o dependente antes. Nenhum dado foi alterado.`);
+    }
+  }
+}
+
+async function assertProviderRemovable(record, rows) {
+  await assertNoActiveDependents(record.key, rows);
+}
+
+async function assertNoComponentMenuReferences(record, { listRows, menuAvailable }) {
+  // Itens de menu canônicos /c/<element>/...: o administrador decide antes.
+  let manifest = null;
+  try { manifest = parseJsonObject(record.manifestJson, { strict: true, field: 'manifestJson' }); } catch { return; }
+  const element = typeof manifest.element === 'string' ? manifest.element : '';
+  if (!element || !menuAvailable) return;
+  const menuRows = await listRows();
+  const referencing = menuRows.filter((row) => typeof row.path === 'string' && row.path.startsWith(`/c/${element}/`));
+  if (referencing.length) {
+    throw new ValidationError(`Existem ${referencing.length} itens de menu apontando este componente. Remova ou edite os itens de menu antes de excluir o registro. Dados de domínio não são afetados.`);
+  }
 }
 
 function integerValue(value, field) {
@@ -1430,6 +1576,19 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
     async create(input) {
       const normalized = normalizeExtensionInput(input, { partial: false });
       await requireUniqueKey('extensions', normalized.key);
+      // Component (CONTRATO-COMPONENTES-EXTERNOS §1): envelope validado à
+      // entrada; a gravação efetiva de Type=Component depende da prova de
+      // schema na camada do repositório (extensionTypeColumn, fail-closed).
+      if (normalized.type === 'Component') {
+        const { manifest } = requireComponentManifestShape(normalized);
+        normalized.paramsJson = normalizeComponentParams(manifest, normalized.paramsJson);
+        const rows = await listAll(requireRepository(repositories, 'extensions'));
+        assertComponentIdentityUnique(normalized.key, manifest, rows);
+        const projected = [...rows, { ...normalized, enabled: normalized.enabled !== false }];
+        assertNoDuplicateServiceDeclarations(projected);
+        assertNoServiceIdConflicts(projected);
+        assertActiveDependentsCompatible(projected);
+      }
       return requireRepository(repositories, 'extensions').create(dropUnprovisionedDefaults({ enabled: true, ...normalized }, null, EXTENSION_V2_DEFAULTS));
     },
     async update(id, input, options = {}) {
@@ -1437,9 +1596,29 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
       const record = await extensionCrud.get(id);
       if (!record) throw new ValidationError('Extensão não encontrada.');
       for (const field of ['key', 'type', 'entryPointUrl']) {
-        if (input[field] !== undefined && input[field] !== record[field]) throw new ValidationError(`${field} pertence ao manifesto registrado e não pode ser alterado.`);
+        if (input[field] !== undefined && input[field] !== record[field]
+          && !(field === 'entryPointUrl' && options.revisionSwap === true && ['Component', 'Module', 'Plugin'].includes(record.type))) {
+          throw new ValidationError(`${field} pertence ao manifesto registrado e não pode ser alterado.`);
+        }
       }
       const normalized = updateManifestPatch(normalizeExtensionInput(input, { partial: true, type: record.type }), record);
+      // Component: habilitar/desabilitar avalia dependências (§§5/6 do
+      // contrato); atualizar envelope revalida requires contra provides.
+      if (record.type === 'Component') {
+        const rows = await listAll(requireRepository(repositories, 'extensions'));
+        const proposedManifestJson = normalized.manifestJson ?? record.manifestJson;
+        const { manifest } = requireComponentManifestShape({ ...record, ...normalized, manifestJson: proposedManifestJson });
+        assertComponentIdentityStable(record, manifest);
+        const proposedParams = normalized.paramsJson ?? record.paramsJson;
+        normalized.paramsJson = normalizeComponentParams(manifest, proposedParams);
+        const projected = rows.map((row) => row.id === id ? { ...row, ...normalized, enabled: normalized.enabled ?? row.enabled } : row);
+        assertComponentIdentityUnique(record.key, manifest, rows);
+        if (normalized.manifestJson !== undefined && normalized.manifestJson !== record.manifestJson) assertNoDuplicateServiceDeclarations(projected);
+        if (input.enabled === true) assertComponentDependencies(record.key, projected);
+        if (input.enabled === false) await assertNoActiveDependents(record.key, projected);
+        assertNoServiceIdConflicts(projected);
+        assertActiveDependentsCompatible(projected);
+      }
       return requireRepository(repositories, 'extensions').update(id, dropUnprovisionedDefaults(normalized, record, EXTENSION_V2_DEFAULTS), { etag: options.etag });
     },
     async remove(id, options) {
@@ -1448,6 +1627,16 @@ export function createAdminService(repositories, { pluginManager, initialSiteCon
       if (record.type === 'Module' && repositories.moduleInstances) {
         const instances = await listAll(requireRepository(repositories, 'moduleInstances'));
         if (instances.some((row) => row.extensionKey === record.key)) throw new ValidationError('Remova ou reatribua as instâncias antes de excluir o registro do módulo.');
+      }
+      // Component (§6): remoção avalia DEPENDENTES ATIVOS e itens de menu
+      // canônicos; dados de domínio e arquivos NUNCA são apagados pelo núcleo.
+      if (record.type === 'Component') {
+        const rows = await listAll(requireRepository(repositories, 'extensions'));
+        await assertProviderRemovable(record, rows);
+        await assertNoComponentMenuReferences(record, {
+          menuAvailable: Boolean(repositories.menu),
+          listRows: () => listAll(requireRepository(repositories, 'menu'))
+        });
       }
       return extensionCrud.remove(id, options);
     }

@@ -19,8 +19,21 @@
 import { sanitizeHtml } from '../security/sanitize.js';
 import { ValidationError } from '../core/contracts.js';
 
-/* Grupos opcionais, como em Joomla (`folder` do plugin). */
-export const PLUGIN_GROUPS = Object.freeze(['content', 'system', 'search']);
+/* Grupos opcionais, como em Joomla (`folder` do plugin).
+ *
+ * UNIFICAÇÃO (CONTRATO-COMPONENTES-EXTERNOS §7, revisão estratégica item 6):
+ * o manager aceita os MESMOS seis grupos do manifesto (content, system,
+ * search, editors, user, extension) como rótulo ORGANIZACIONAL. Isso NÃO
+ * inventa hooks: o conjunto de eventos reais continua exatamente o
+ * documentado neste arquivo (onContentPrepare, onContentAfterTitle,
+ * onContentBeforeDisplay, onContentAfterDisplay, onContentBeforeSave,
+ * onContentAfterSave, onSearchPrepare, onAfterRoute, onAppInit,
+ * onAppFinalize) e é COMPARTILHADO por todos os grupos — um plugin do grupo
+ * `editors` roda nos MESMOS pipelines que um `content`. Eventos exclusivos
+ * de novos grupos exigem hooks reais futuros; nesta mudança nenhum nome
+ * novo de evento é criado. O grupo do REGISTRO prevalece sobre o do objeto
+ * exportado (comportamento já existente para os três grupos originais). */
+export const PLUGIN_GROUPS = Object.freeze(['content', 'system', 'search', 'editors', 'user', 'extension']);
 
 function object(value, name) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${name} deve ser um objeto.`);

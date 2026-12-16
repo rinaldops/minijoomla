@@ -1,7 +1,7 @@
 import { ValidationError } from '../core/contracts.js';
 import { NATIVE_MODULE_PACKAGES } from './module-catalog.js';
 import { LEGACY_MODULE_KEYS } from './module-keys.js';
-import { NATIVE_PLUGIN_KEYS } from './extension-input.js';
+import { NATIVE_PLUGIN_KEYS, NATIVE_COMPONENT_KEYS } from './extension-input.js';
 import { PLUGIN_GROUPS } from './extension-manifest.js';
 import { BUILTIN_TEMPLATES as BUILTIN_TEMPLATE_KEYS } from './template-styles.js';
 import { parseJoomlaManifest, manifestBytes, packageBase, packagePath, packageAsset, MAX_MANIFEST_BYTES, JOOMLA_PROFILE } from './joomla-manifest.js';
@@ -16,6 +16,9 @@ const NATIVE_FOLDERS = new Set(NATIVE_MODULE_PACKAGES.map((module) => module.fol
 const NATIVE_KEYS = new Set([...NATIVE_MODULE_PACKAGES.map((module) => module.key), ...Object.keys(LEGACY_MODULE_KEYS)]);
 const NATIVE_PLUGIN_ELEMENTS = new Set(NATIVE_PLUGIN_KEYS);
 const BUILTIN_TEMPLATES = new Set(BUILTIN_TEMPLATE_KEYS);
+// Componentes externos: chaves nativas de componente são reservadas — a
+// convenção de pasta já exige com_*; um pacote não pode se chamar com_content.
+const NATIVE_COMPONENT_ELEMENTS = new Set(NATIVE_COMPONENT_KEYS);
 const HEX = /^[a-f0-9]{64}$/;
 const failure = (message, code = 'discovery-conflict') => Object.assign(new ValidationError(message), { code });
 const payload = (response) => response?.data ?? response;
@@ -107,17 +110,17 @@ export function createJoomlaDiscoveryService({ roots = [], legacy = null, maxFol
       // candidate at all); names that match the shape but are reserved for
       // a native extension are also silently skipped; everything else that
       // fails the stricter per-prefix regex is reported as 'invalid'.
-      // `optional` bases (plugin groups) that do not exist at all on a root
-      // are reported as absent (zero candidates), not a scan failure — the
-      // `modules` base stays mandatory and still fails the whole root.
-      async function scanBase(root, basePath, { prefix, optional, nameChars = 'a-z0-9_', isReservedFolder, isReservedKey, manifestPathFor }) {
+      // Each root can carry a single extension profile. A confirmed missing
+      // folder is empty; permission, transport and listing failures still
+      // make the scan incomplete.
+      async function scanBase(root, basePath, { prefix, nameChars = 'a-z0-9_', isReservedFolder, isReservedKey, manifestPathFor }) {
         check();
         let folders;
         try {
           folders = listed(await root.files.listFolders({ folderPath: basePath, signal: activeSignal, maxItems: maxFolders }));
         } catch (error) {
           check();
-          if (optional && error?.code !== 'discovery-aborted') return;
+          if (error?.status === 404) return;
           throw error;
         }
         check();
@@ -165,14 +168,23 @@ export function createJoomlaDiscoveryService({ roots = [], legacy = null, maxFol
           });
           for (const group of PLUGIN_GROUPS) {
             await scanBase(root, `plugins/${group}`, {
-              prefix: '', optional: true,
+              prefix: '',
               isReservedFolder: (name) => NATIVE_PLUGIN_ELEMENTS.has(name),
               isReservedKey: (key) => NATIVE_PLUGIN_ELEMENTS.has(key),
               manifestPathFor: (name) => `plugins/${group}/${name}/${name}.xml`
             });
           }
+          // Component externo (CONTRATO-COMPONENTES-EXTERNOS §2.1): base
+          // OPCIONAL components/com_<elemento>, mesma disciplina das demais —
+          // lê apenas XML, nunca importa JS.
+          await scanBase(root, 'components', {
+            prefix: 'com_',
+            isReservedFolder: (name) => NATIVE_COMPONENT_ELEMENTS.has(name),
+            isReservedKey: (key) => NATIVE_COMPONENT_ELEMENTS.has(key),
+            manifestPathFor: (name) => `components/${name}/${name}.xml`
+          });
           await scanBase(root, 'templates', {
-            prefix: '', optional: true, nameChars: 'a-z0-9_-',
+            prefix: '', nameChars: 'a-z0-9_-',
             isReservedFolder: (name) => BUILTIN_TEMPLATES.has(name),
             isReservedKey: (key) => BUILTIN_TEMPLATES.has(key),
             manifestPathFor: (name) => `templates/${name}/templateDetails.xml`
@@ -245,9 +257,34 @@ export function createJoomlaDiscoveryService({ roots = [], legacy = null, maxFol
       try { inventory = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(inventoryBytes)); }
       catch { throw failure('Inventario JSON invalido.'); }
       if (inventory.format !== 'minijoomla-joomla-package-v1' || !Array.isArray(inventory.files) || inventory.files.length > 500 || !inventory.files.length) throw failure('Inventario de pacote nao suportado.');
-      const identityMap = descriptor.type === 'Module' ? inventory.moduleKeys : descriptor.type === 'Plugin' ? inventory.pluginKeys : inventory.templateKeys;
-      const stylesMap = descriptor.type === 'Module' ? inventory.moduleStyles : descriptor.type === 'Plugin' ? inventory.pluginStyles : inventory.templateStyles;
-      const identityElement = descriptor.type === 'Plugin' ? `${descriptor.group}/${descriptor.element}` : descriptor.type === 'Template' ? `${descriptor.client}/${descriptor.element}` : descriptor.element;
+      // Mapas de identidade/estilos por tipo declarado — switch EXPLÍCITO: um
+      // descriptor de tipo desconhecido nunca herda mapas de outro (fim do
+      // fallthrough que trataria um Component como Template, achado C2).
+      let identityMap, stylesMap, identityElement;
+      switch (descriptor.type) {
+        case 'Module':
+          identityMap = inventory.moduleKeys;
+          stylesMap = inventory.moduleStyles;
+          identityElement = descriptor.element;
+          break;
+        case 'Plugin':
+          identityMap = inventory.pluginKeys;
+          stylesMap = inventory.pluginStyles;
+          identityElement = `${descriptor.group}/${descriptor.element}`;
+          break;
+        case 'Template':
+          identityMap = inventory.templateKeys;
+          stylesMap = inventory.templateStyles;
+          identityElement = `${descriptor.client}/${descriptor.element}`;
+          break;
+        case 'Component':
+          identityMap = inventory.componentKeys;
+          stylesMap = inventory.componentStyles;
+          identityElement = descriptor.element;
+          break;
+        default:
+          throw failure('Inventario de pacote nao suportado para este tipo de extensao.');
+      }
       if (!identityMap || !Object.hasOwn(identityMap, identityElement) || identityMap[identityElement] !== descriptor.key) throw failure('Identidade XML nao corresponde ao inventario aprovado.');
       const declaredStyles = stylesMap && Object.hasOwn(stylesMap, descriptor.key) ? stylesMap[descriptor.key] : [];
       if (!Array.isArray(declaredStyles) || JSON.stringify(declaredStyles.map((path) => packageAsset(root.baseUrl, path)).sort()) !== JSON.stringify([...descriptor.styles].sort())) throw failure('Estilos XML nao correspondem ao inventario aprovado.');
@@ -274,7 +311,9 @@ export function createJoomlaDiscoveryService({ roots = [], legacy = null, maxFol
           miniJoomla: { profile: JOOMLA_PROFILE, rootId: root.id, fingerprint: approval.fingerprint, inventoryHash: root.inventoryHash, manifestPath: approval.manifestPath } };
       }
       const meta = JSON.parse(descriptor.manifestJson);
-      meta.miniJoomla = { ...meta.miniJoomla, rootId: root.id, fingerprint: approval.fingerprint, inventoryHash: root.inventoryHash };
+      if (descriptor.type === 'Component') meta.styles = [...descriptor.styles];
+      meta.miniJoomla = { ...meta.miniJoomla, rootId: root.id, fingerprint: approval.fingerprint, inventoryHash: root.inventoryHash,
+        ...(descriptor.type === 'Component' ? { styles: [...descriptor.styles] } : {}) };
       return { ...descriptor, manifestJson: JSON.stringify(meta) };
     });
   }

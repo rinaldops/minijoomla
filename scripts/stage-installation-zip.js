@@ -24,30 +24,31 @@ import { writeFileSync, mkdirSync, existsSync, lstatSync } from 'node:fs';
 
 const PROJECT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-function readme(version) {
+export function readme(version) {
   return `MINIJOOMLA ${version} -- pacote pronto para instalacao
 =======================================================
 
 O QUE FAZER COM ESTE ARQUIVO
 -----------------------------
-1. Envie este .zip para a biblioteca "SiteAssets" (ou "Documentos do Site")
-   do seu site SharePoint, pela interface web (Enviar arquivo / Carregar).
-2. Clique com o botao direito no .zip enviado e escolha "Extrair" (ou abra
-   o menu "..." > Extrair). O SharePoint cria automaticamente a pasta
-   "minijoomla" com toda a estrutura ja organizada -- nao e preciso criar
-   pastas manualmente nem copiar arquivo por arquivo.
-3. Apague o .zip da biblioteca depois de extrair (opcional, so para limpar).
-4. Abra o arquivo "CODIGO-PARA-COLAR-NAS-PAGINAS.txt" (nesta mesma pasta
-   raiz do zip) e siga as instrucoes dele para colar o codigo nas duas
-   paginas .aspx (site publico e painel administrativo).
-5. Depois de publicar as duas paginas com o codigo correto, abra a pagina
-   administrativa: o MINIJOOMLA detecta que ainda nao foi instalado e
-   mostra a tela de instalacao automaticamente. Preencha o nome do site e
-   confirme.
+1. Disponibilize a pasta minijoomla dentro de SiteAssets no web de destino.
+   Se houver a acao "Extrair" na biblioteca, extraia o ZIP em SiteAssets.
+   Caso contrario, extraia localmente e envie a pasta minijoomla inteira.
+2. Em duas paginas na raiz da biblioteca SitePages desse mesmo web, use
+   um Modern Script Editor por pagina. Cole os blocos publico e administrativo
+   do arquivo CODIGO-PARA-COLAR-NAS-PAGINAS.txt e publique as paginas.
+3. Abra a pagina administrativa com um usuario autorizado a criar listas.
+   Confirme a instalacao somente quando o preflight mostrar que ela esta
+   pronta. Informe o nome do site conforme a tela e confirme uma vez.
+4. Confira o estado instalado no painel e depois abra a pagina publica.
+   Se o instalador indicar bloqueio, progresso parcial ou outra instalacao,
+   consulte o guia de recuperacao antes de alterar configuracoes ou listas.
 
-Guia completo com capturas de tela e cada passo detalhado:
-docs/INSTALACAO.md#pré-condições-e-pacote (dentro do codigo-fonte do projeto,
-https://github.com/rinaldops/minijoomla).
+O MiniJoomla inclui as dependencias do SPMIDDLE que usa. Uma distribuicao
+independente do SPMIDDLE pode ser reutilizada pelas aplicacoes que a consomem.
+O MiniJoomla generico pode ser instalado e aberto sem extensoes de aplicacao.
+
+Guia completo: docs/INSTALACAO.md#instalação-inicial-em-um-web-sharepoint
+no repositorio do MiniJoomla (https://github.com/rinaldops/minijoomla).
 
 O QUE NAO FAZER
 ----------------
@@ -61,8 +62,8 @@ O QUE NAO FAZER
 `;
 }
 
-function instructionsTxt({ version, webPlaceholder = '/sites/example' }) {
-  const base = `${webPlaceholder}/SiteAssets/minijoomla/releases/${version}`;
+export function instructionsTxt({ version }) {
+  const base = `../SiteAssets/minijoomla/releases/${version}`;
   const publicSnippet = `<link rel="stylesheet" data-minijoomla-mse-layout href="${base}/host/spmiddle-layout/layout.css">
 <div data-spmiddle-host data-spmiddle-instance="minijoomla-site" data-spmiddle-layout="FullBleed">
   <div data-minijoomla-site></div>
@@ -76,11 +77,14 @@ function instructionsTxt({ version, webPlaceholder = '/sites/example' }) {
   return `CODIGO PARA COLAR NAS PAGINAS DO SHAREPOINT -- MINIJOOMLA ${version}
 ====================================================================
 
-Antes de colar, troque "${webPlaceholder}" pelo caminho real do SEU site
-(o trecho que aparece na barra de endereco logo depois do dominio, por
-exemplo "/sites/MeuSite" ou "/teams/MinhaEquipe"). Se extraiu o zip em uma
-biblioteca diferente de "SiteAssets", ajuste tambem esse trecho do caminho.
-Fora essa troca, cole exatamente como esta abaixo -- nao edite mais nada.
+Para paginas criadas diretamente na biblioteca SitePages, cole sem editar.
+Os caminhos relativos apontam para SiteAssets do mesmo web, inclusive no
+site raiz, em /sites, em /teams e em subsites.
+
+Se as paginas estiverem em subpastas, substitua todas as ocorrencias de
+"../SiteAssets" pelo caminho server-relative da biblioteca SiteAssets do
+web de destino. Por exemplo, use /teams/Equipe/Subsite/SiteAssets ou
+/SiteAssets na raiz. Preserve o restante de cada caminho.
 
 Em cada pagina, adicione a webpart "Editor de scripts moderno" (Modern
 Script Editor) e cole o codigo correspondente dentro dela.
@@ -91,7 +95,7 @@ Script Editor) e cole o codigo correspondente dentro dela.
 ${publicSnippet}
 
 --------------------------------------------------------------------
-2) PAGINA ADMINISTRATIVA (recomendado nomear "Administrator.aspx")
+2) PAGINA ADMINISTRATIVA
 --------------------------------------------------------------------
 ${adminSnippet}
 
@@ -104,10 +108,9 @@ detalhe -- nao o nome do arquivo .aspx -- que decide se a pagina vira o
 site publico ou o painel administrativo. Colar o codigo errado na pagina
 errada resulta em uma tela em branco ou em erro ao abrir a pagina.
 
-Depois de colar e PUBLICAR as duas paginas, abra a pagina administrativa:
-o MINIJOOMLA vai detectar que ainda nao foi instalado neste site e mostrar
-a tela de instalacao automaticamente, pedindo o nome do site e uma
-confirmacao. Nenhum outro passo manual e necessario.
+Depois de publicar, abra a pagina administrativa. Em uma instalacao nova,
+aguarde o preflight e prossiga somente quando a tela indicar que o destino
+esta pronto. Depois de confirmar, confira o painel e a pagina publica.
 `;
 }
 

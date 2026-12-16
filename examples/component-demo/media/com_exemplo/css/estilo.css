@@ -1,0 +1,4 @@
+.com-exemplo-lista h1,
+.com-exemplo-nota h1 { font-size: 1.4rem; margin-bottom: .5rem; }
+.com-exemplo-lista ul { list-style: none; padding: 0; }
+.com-exemplo-lista li { padding: .25rem 0; }

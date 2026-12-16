@@ -86,15 +86,34 @@ export async function runAdminJoomlaFormsTests() {
   assert.deepEqual(parseMenuPath('/category/a?layout=list&orderBy=title-asc&filterField=hide'), { type: 'category', category: 'a', articleOrder: 'title-asc', articleList: '', filterField: '' });
   assert.deepEqual(parseMenuPath('/category/a?layout=list&articleList=show&filterField=show'), { type: 'category', category: 'a', articleList: 'table', filterField: 'show' });
   for (const path of ['/category/a?layout=list&filterField=hide&orderBy=title-asc', '/category/a?filterField=hide', '/category/a?layout=list&filterField=hide&filterField=hide']) assert.deepEqual(parseMenuPath(path), { type: 'custom' }, `legado não canônico preservado: ${path}`);
-  assert.deepEqual(MENU_TYPES.map((type) => type.key), ['home', 'category', 'article', 'tag', 'tags', 'search', 'archive', 'url']);
+  assert.deepEqual(MENU_TYPES.map((type) => type.key), ['home', 'category', 'article', 'tag', 'tags', 'search', 'archive', 'url', 'component']);
 
-  const repositories = createDemoRepositories({ storage: (() => { const store = new Map(); return { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) }; })() });
+  const storage = new Map();
+  const repositories = createDemoRepositories({ storage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) } });
   const service = createAdminService(repositories);
   const category = (await service.categories.list())[0];
   const custom = await service.menu.create({ title: 'Legado', path: '/legado/personalizado', published: 'Published' });
   const typed = await service.menu.create({ title: 'Tipado', path: '/category/noticias', published: 'Published' });
   const doc = documentDouble();
   const app = createAdminApplication({ adminService: service, documentRef: doc.documentRef, autoStart: false });
+  const componentManifest = {
+    version: '1.0.0', element: 'com_menu_demo', routes: [{ path: 'detail', view: 'display', menu: true }],
+    services: [], requires: [], adminPages: [], params: [],
+    miniJoomla: { profile: 'joomla-xml-v1', key: 'menu.demo', identity: 'component:site::com_menu_demo', element: 'com_menu_demo', client: 'site', group: '' }
+  };
+  const component = await service.extensions.create({
+    title: 'Menu demo', key: 'menu.demo', type: 'Component', entryPointUrl: '/menu/demo.js', enabled: true,
+    manifestJson: JSON.stringify(componentManifest)
+  });
+  const componentMenu = await service.menu.create({ title: 'Rota literal', path: '/c/com_menu_demo/detail', published: 'Published' });
+  const unknownSettings = '  {"legacy":{"keep":[1,false,{"byte":"exact"}]}}\n';
+  const readStoredState = () => JSON.parse(storage.get('minijoomla-demo-v1'));
+  const writeStoredMenuData = (id, settingsJson) => {
+    const state = readStoredState();
+    Object.assign(state.domains.menu.find((row) => row.id === id), { settingsJson });
+    storage.set('minijoomla-demo-v1', JSON.stringify(state));
+  };
+  writeStoredMenuData(componentMenu.id, unknownSettings);
   await app.router.navigate(`#/menu/${custom.id}`);
   assert.match(doc.documentRef.body.innerHTML, /<option value="custom" selected>Caminho existente \(preservado\): \/legado\/personalizado<\/option>|<option value="custom"[^>]*>Caminho existente/);
   doc.inputs.set('published', element({ value: 'Published' }));
@@ -105,6 +124,41 @@ export async function runAdminJoomlaFormsTests() {
   const keptCustom = await service.menu.get(custom.id);
   assert.equal(keptCustom.path, '/legado/personalizado', 'caminho existente preservado na edição');
   assert.equal(keptCustom.title, 'Legado 2');
+  await app.router.navigate(`#/menu/${componentMenu.id}`);
+  assert.match(doc.documentRef.body.innerHTML, /<option value="component" selected>Componente externo<\/option>/);
+  assert.match(doc.documentRef.body.innerHTML, /<option value="\/c\/com_menu_demo\/detail" selected>Menu demo — \/detail<\/option>/);
+  doc.inputs.set('title', element({ value: 'Rota literal editada' }));
+  doc.inputs.set('published', element({ value: 'Published' }));
+  doc.inputs.set('menuType', element({ value: 'component' }));
+  doc.inputs.set('componentPath', element({ value: '/c/com_menu_demo/detail' }));
+  await doc.form.dispatch('submit');
+  assert.equal((await service.menu.get(componentMenu.id)).path, '/c/com_menu_demo/detail', 'path literal usa route path e nunca view id');
+  assert.equal(JSON.parse((await service.menu.get(componentMenu.id)).settingsJson).legacy.keep[2].byte, 'exact');
+  assert.equal(readStoredState().domains.menu.find((row) => row.id === componentMenu.id).settingsJson, unknownSettings, 'settings desconhecidas sobrevivem byte a byte');
+
+  const activeComponent = await service.extensions.get(component.id);
+  await service.extensions.update(component.id, { enabled: false }, { etag: activeComponent.etag });
+  await app.router.navigate(`#/menu/${componentMenu.id}`);
+  assert.match(doc.documentRef.body.innerHTML, /<option value="\/c\/com_menu_demo\/detail" selected>\/c\/com_menu_demo\/detail \(atual — componente indisponível\)<\/option>/);
+  doc.inputs.set('title', element({ value: 'Componente desabilitado' }));
+  doc.inputs.set('published', element({ value: 'Published' }));
+  doc.inputs.set('menuType', element({ value: 'component' }));
+  doc.inputs.set('componentPath', element({ value: '/c/com_menu_demo/detail' }));
+  await doc.form.dispatch('submit');
+  assert.equal((await service.menu.get(componentMenu.id)).path, '/c/com_menu_demo/detail', 'menu de componente desabilitado continua editável sem virar home');
+  assert.equal(readStoredState().domains.menu.find((row) => row.id === componentMenu.id).settingsJson, unknownSettings, 'edição preserva bytes desconhecidos depois de desabilitar');
+
+  const orphanMenu = await service.menu.create({ title: 'Rota órfã', path: '/c/com_removido/rota-antiga', published: 'Published' });
+  writeStoredMenuData(orphanMenu.id, ' {"future":"preservar"} ');
+  await app.router.navigate(`#/menu/${orphanMenu.id}`);
+  assert.match(doc.documentRef.body.innerHTML, /<option value="component" selected>Componente externo<\/option>/);
+  assert.match(doc.documentRef.body.innerHTML, /<option value="\/c\/com_removido\/rota-antiga" selected>\/c\/com_removido\/rota-antiga \(atual — componente indisponível\)<\/option>/);
+  doc.inputs.set('published', element({ value: 'Published' }));
+  doc.inputs.set('menuType', element({ value: 'component' }));
+  doc.inputs.set('componentPath', element({ value: '/c/com_removido/rota-antiga' }));
+  await doc.form.dispatch('submit');
+  assert.equal((await service.menu.get(orphanMenu.id)).path, '/c/com_removido/rota-antiga', 'rota sem provider também permanece editável');
+  assert.equal(readStoredState().domains.menu.find((row) => row.id === orphanMenu.id).settingsJson, ' {"future":"preservar"} ');
   await app.router.navigate(`#/menu/${typed.id}`);
   doc.inputs.set('published', element({ value: 'Published' }));
   doc.inputs.set('menuType', element({ value: 'category' }));

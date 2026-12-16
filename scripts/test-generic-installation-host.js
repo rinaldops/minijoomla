@@ -115,7 +115,8 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
       __writeGuardObserved: options.writeGuardObserved,
       __receiptObserved: options.receiptObserved,
        __lateHostContinuation: options.lateHostContinuation,
-       __installationTransitionFailure: options.onInstallationTransitionFailure
+       __installationTransitionFailure: options.onInstallationTransitionFailure,
+      ...(Object.hasOwn(options, 'componentPortsFactory') ? { MINIJOOMLA_COMPONENT_PORTS_FACTORY: options.componentPortsFactory } : {})
   });
   const parse = vm.runInContext('(text) => JSON.parse(text)', context);
   const response = result => {
@@ -158,6 +159,7 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
   };
   const loaded = new Map(), evaluations = new Map(); let links = Promise.resolve();
   function moduleUrl(specifier, parent = release) {
+    if (server.componentEntryPointUrl === specifier) return new URL('host/__fixture__/components/ports.js', release);
     if (server.extensionRootImports && /\/extensions\/(overlay|embedded)\/1\.0\.0\/modules\/mod_example\/mod_example\.js$/.test(specifier)) {
       return new URL('host/__fixture__/modules/mod_example/mod_example.js', release);
     }
@@ -179,6 +181,28 @@ async function loadHost(rootPath, inventory, server, storage, kind, wrapped = fa
       const name = url.pathname.slice(new URL(release).pathname.length);
       if (name === 'host/__fixture__/modules/mod_example/mod_example.js') {
         const module = new vm.SourceTextModule('export default { settings: {}, render: () => "<span>Example</span>" };', { context, identifier: url.href,
+          initializeImportMeta(meta) { meta.url = url.href; } });
+        loaded.set(url.href, module);
+        return module;
+      }
+      if (name === 'host/__fixture__/components/ports.js') {
+        const source = `export default {
+          views: { probe: async ({ ports }) => {
+            const list = await ports.lists.read('Fixture', {});
+            const file = await ports.files.upload('fixture', 'probe.txt', new Uint8Array([1]));
+            const rest = await ports.rest.request('/fixture');
+            const identity = await ports.identity.getCurrentUser();
+            return '<section data-port-result>' + list.items.length + ':' + file.url + ':' + rest.status + ':' + identity.id + '</section>';
+          } },
+          adminPages: [{ id: 'probe', render: async ({ ports }) => {
+            const list = await ports.lists.read('Fixture', {});
+            const file = await ports.files.upload('fixture', 'admin.txt', new Uint8Array([2]));
+            const rest = await ports.rest.request('/admin-fixture');
+            const identity = await ports.identity.getCurrentUser();
+            return '<section data-port-result>' + list.items.length + ':' + file.url + ':' + rest.status + ':' + identity.id + '</section>';
+          } }]
+        };`;
+        const module = new vm.SourceTextModule(source, { context, identifier: url.href,
           initializeImportMeta(meta) { meta.url = url.href; } });
         loaded.set(url.href, module);
         return module;
@@ -329,7 +353,7 @@ export async function verifyGenericInstallationHost(rootPath) {
   assert.ok(mutations.every(call => !/\/items|recycle|DELETE/.test(call.url)));
   assert.ok(mutations.filter(call => call.method === 'MERGE').every(call => /^"field-\d+"$/.test(call.etag) && call.headers['If-Match'] === call.etag));
   console.log('ok - generic host: actual installation form requires confirmation, creates eight empty lists/configuration and durable strong-ETag receipts');
-  const saved = plain([...server.lists]), stored = new Map(values), count = mutations.length;
+  const stored = new Map(values), count = mutations.length;
   const reloaded = await loadHost(rootPath, inventory, server, storage, 'admin');
   normalLoading(reloaded, 'admin');
   assert.match(reloaded.document.root.innerHTML, /Painel de controle/); assert.equal(writes(server).length, count);
@@ -343,8 +367,66 @@ export async function verifyGenericInstallationHost(rootPath) {
   assert.match(site.document.root.innerHTML, /Portal genérico instalado|Nenhum artigo/);
   assert.doesNotMatch(site.document.root.innerHTML, /Bem-vindo ao MINIJOOMLA|Artigos recentes|camap-hero|Destaque CAMAP|Organize o seu portal/);
   assert.equal(site.document.root.lang, 'pt-BR');
+  const componentEntryPointUrl = `https://tenant.example${LIBRARY}/extensions/fixture/1.0.0/components/com_ports/index.js`;
+  server.componentEntryPointUrl = componentEntryPointUrl;
+  const extensionsList = server.lists.get('extensions');
+  extensionsList.rows.push({
+    Id: 90, Title: 'Ports fixture', Key: 'fixture.ports', Type: 'Component', EntryPointUrl: componentEntryPointUrl,
+    Enabled: true, Ordering: 0, ParamsJson: '{}',
+    ManifestJson: JSON.stringify({
+      version: '1.0.0', params: [], element: 'com_ports',
+      routes: [{ path: 'probe', view: 'probe' }], services: [], requires: [],
+      adminPages: [{ id: 'probe', title: 'Ports fixture' }],
+      miniJoomla: { profile: 'joomla-xml-v1', key: 'fixture.ports', identity: 'component:site::com_ports', element: 'com_ports', client: 'site', group: '' }
+    })
+  });
+  extensionsList.ItemCount = extensionsList.rows.length;
+  const listsBeforePorts = plain([...server.lists]);
+  const factoryContexts = [], adapterCalls = [];
+  const componentPortsFactory = async context => {
+    factoryContexts.push(context);
+    const surface = context.surface;
+    return {
+      lists: {
+        read: async source => { adapterCalls.push(`${surface}:lists:${source}`); return { items: [], complete: true }; },
+        create: async () => ({ id: 'fixture' }),
+        update: async () => ({ etag: '"fixture"' })
+      },
+      files: { upload: async (folder, name) => { adapterCalls.push(`${surface}:files:${folder}/${name}`); return { url: `memory://${surface}/${name}` }; } },
+      rest: { request: async path => { adapterCalls.push(`${surface}:rest:${path}`); return { status: 200 }; } },
+      identity: { getCurrentUser: async () => { adapterCalls.push(`${surface}:identity`); return { id: surface === 'site' ? 41 : 42 }; } }
+    };
+  };
+  const writesBeforePorts = writes(server).length;
+  const siteWithPorts = await loadHost(rootPath, inventory, server, storage, 'site', false, { componentPortsFactory });
+  await siteWithPorts.navigate('#/c/com_ports/probe');
+  assert.match(siteWithPorts.document.root.innerHTML, /data-port-result>0:memory:\/\/site\/probe\.txt:200:41/);
+  const adminWithPorts = await loadHost(rootPath, inventory, server, storage, 'admin', false, { componentPortsFactory });
+  await adminWithPorts.navigate('#/components/externos/com_ports/probe');
+  assert.match(adminWithPorts.document.root.innerHTML, /data-port-result>0:memory:\/\/admin\/admin\.txt:200:42/);
+  assert.deepEqual(factoryContexts.map(({ surface, webUrl, libraryPath }) => ({ surface, webUrl, libraryPath })), [
+    { surface: 'site', webUrl: WEB, libraryPath: LIBRARY }, { surface: 'admin', webUrl: WEB, libraryPath: LIBRARY }
+  ], 'The trusted factory is called once per real installed application with only explicit host context');
+  assert.deepEqual(adapterCalls, [
+    'site:lists:Fixture', 'site:files:fixture/probe.txt', 'site:rest:/fixture', 'site:identity',
+    'admin:lists:Fixture', 'admin:files:fixture/admin.txt', 'admin:rest:/admin-fixture', 'admin:identity'
+  ], 'Actual site and Atum component pages execute every simulated port');
+  assert.equal(writes(server).length, writesBeforePorts, 'Simulated component ports and both installed mounts remain read-only');
+  const failedPorts = await loadHost(rootPath, inventory, server, storage, 'site', false, {
+    componentPortsFactory: async () => { throw new Error('private adapter detail'); },
+    allowedWarning: { prefix: 'MINIJOOMLA: adapters de componentes indisponíveis.', code: 'unavailable' }
+  });
+  normalLoading(failedPorts, 'site');
+  assert.doesNotMatch(JSON.stringify(failedPorts.diagnostics), /private adapter detail/);
+  const invalidPorts = await loadHost(rootPath, inventory, server, storage, 'admin', false, {
+    componentPortsFactory: () => ({ files: { upload: 'invalid' } }),
+    allowedWarning: { prefix: 'MINIJOOMLA: adapters de componentes indisponíveis.', code: 'unavailable' }
+  });
+  normalLoading(invalidPorts, 'admin');
+  assert.doesNotMatch(JSON.stringify(invalidPorts.diagnostics), /invalid/);
+  console.log('ok - generic host: installed site and Atum compose isolated lists/files/rest/identity adapters; absent and invalid providers fail closed without writes');
   for (const suffix of ['infrastructure/spmiddle-schemas.js', 'application/installation-service.js', 'infrastructure/sharepoint-installation.js', 'composition/createMiniJoomlaAdminApp.js', 'application/admin-service.js', 'composition/mountMiniJoomlaSite.js', 'vendor/spmiddle/sharepoint-rest-browser/src/index.js', 'vendor/spmiddle/data-core/src/index.js']) assert.ok([...admin.loaded.keys(), ...site.loaded.keys()].some(url => url.endsWith(suffix)), `Actual staged module evaluated: ${suffix}`);
-  assert.deepEqual(plain([...server.lists]), saved); assert.deepEqual(values, stored); assert.equal(writes(server).length, count);
+  assert.deepEqual(plain([...server.lists]), listsBeforePorts); assert.deepEqual(values, stored); assert.equal(writes(server).length, count);
   for (const kind of ['admin', 'site']) {
     const freshValues = new Map();
     const freshStorage = { getItem: key => freshValues.get(key) ?? null, setItem: (key, value) => freshValues.set(key, String(value)), removeItem: key => freshValues.delete(key) };
@@ -580,7 +662,7 @@ export async function verifyGenericInstallationHost(rootPath) {
     wrappedHost.disposeLayout();assert.equal(wrappedHost.wrapper.getBoundingClientRect().width,966,'pagehide restores only wrapper margins');
   }
   unchanged();
-  console.log('Generic installation host: 8 offline contract groups passed; exact staged all payload, real VM modules/REST client/UI submit/reload, root web/media, no browser/editor/tenant acceptance');
+  console.log('Generic installation host: 9 offline contract groups passed; exact staged all payload, real VM modules/REST client/UI submit/reload, root web/media, no browser/editor/tenant acceptance');
 }
 
 export async function runGenericInstallationHost() {
@@ -590,8 +672,8 @@ export async function runGenericInstallationHost() {
     const staged = await stageGenericInstallation({ version: '0.1.0', output: `${relative(PROJECT, base).split(sep).join('/')}/release` });
     const child = spawnSync(process.execPath, ['--experimental-vm-modules', '--input-type=module', '-e', `import { verifyGenericInstallationHost } from ${JSON.stringify(import.meta.url)}; await verifyGenericInstallationHost(${JSON.stringify(staged.output)});`], { cwd: staged.output, encoding: 'utf8', timeout: 180000, maxBuffer: 2 * 1024 * 1024 });
     assert.ifError(child.error); assert.equal(child.status, 0, child.stdout + child.stderr);
-    assert.ok(child.stdout.includes('Generic installation host: 8 offline contract groups passed;')); process.stdout.write(child.stdout);
-    return { groups: 8, browserTested: false, richEditorTested: false, tenantTested: false, stagedTarget: 'all', realSPMiddle: true };
+    assert.ok(child.stdout.includes('Generic installation host: 9 offline contract groups passed;')); process.stdout.write(child.stdout);
+    return { groups: 9, browserTested: false, richEditorTested: false, tenantTested: false, stagedTarget: 'all', realSPMiddle: true };
   } finally { rmSync(base, { recursive: true, force: true }); } // Only this invocation's unique fixture.
 }
 

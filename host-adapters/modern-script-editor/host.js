@@ -16,11 +16,148 @@ const GENERIC_INSTALLATION = !PRECONFIGURED?.lists;
 const SITE_ROOT = '[data-minijoomla-site]';
 const ADMIN_ROOT = '[data-minijoomla-admin-root]';
 const HOST_VISITS_WARNING = 'MINIJOOMLA: registro R-06 indisponível.';
+const HOST_COMPONENT_PORTS_WARNING = 'MINIJOOMLA: adapters de componentes indisponíveis.';
+const COMPONENT_PORT_FACTORY = 'MINIJOOMLA_COMPONENT_PORTS_FACTORY';
+const COMPONENT_PORT_NAMES = new Set(['lists', 'files', 'rest', 'identity']);
+const warnComponentPortsUnavailable = () => {
+  try { console.warn(HOST_COMPONENT_PORTS_WARNING, 'unavailable'); } catch { /* Optional capabilities must not block mounting. */ }
+};
 const ownValue = (value, key) => {
   if (!value || typeof value !== 'object') return undefined;
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
   return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined;
 };
+
+const STRONG_ETAG = /^"[\x21\x23-\x7e]*"$/;
+const DEFINITE_DELETE_ERRORS = new Set([
+  'etag-required', 'invalid-id', 'invalid-source', 'source-not-allowed',
+  'capability-unavailable', 'not-found', 'access-denied', 'concurrency-conflict'
+]);
+
+function requireStrongEtag(etag) {
+  if (typeof etag !== 'string' || !STRONG_ETAG.test(etag)) {
+    throw Object.assign(new TypeError('Exclusão requer uma ETag forte e específica.'), { code: 'etag-required' });
+  }
+  return etag;
+}
+
+function uncertainDeleteError(error) {
+  const status = Number.isSafeInteger(error?.status) ? error.status : null;
+  if (error?.code === 'write-uncertain') return error;
+  if (DEFINITE_DELETE_ERRORS.has(error?.code) || (status !== null && status >= 400 && status < 500)) return error;
+  return Object.assign(new Error('Resultado da exclusão incerto; releia o registro antes de decidir nova tentativa.'), {
+    code: 'write-uncertain',
+    cause: error
+  });
+}
+
+export function createHostIdentityPort(currentUser) {
+  const id = ownValue(currentUser, 'Id');
+  if (!Number.isSafeInteger(id) || id <= 0) return undefined;
+  const identity = Object.freeze({ id });
+  return Object.freeze({ getCurrentUser: async () => identity });
+}
+
+export function createHostComponentPorts({ lists, files, rest, identity } = {}) {
+  const ports = {};
+  if (lists !== undefined) {
+    if (!lists || typeof lists.read !== 'function' || typeof lists.create !== 'function' || typeof lists.update !== 'function') throw new TypeError('componentPorts.lists requer read/create/update aprovados pelo host.');
+    if (lists.delete !== undefined && typeof lists.delete !== 'function') throw new TypeError('componentPorts.lists.delete deve ser uma função aprovada pelo host.');
+    const listPort = {
+      read: (...args) => lists.read(...args),
+      create: (...args) => lists.create(...args),
+      update: (...args) => lists.update(...args)
+    };
+    if (typeof lists.delete === 'function') {
+      listPort.delete = async (source, id, options = {}) => {
+        const etag = requireStrongEtag(options?.etag);
+        try {
+          return await lists.delete(source, id, { etag, ...(options.signal !== undefined ? { signal: options.signal } : {}) });
+        } catch (error) {
+          throw uncertainDeleteError(error);
+        }
+      };
+    }
+    ports.lists = Object.freeze(listPort);
+  }
+  if (files !== undefined) {
+    if (!files || typeof files.upload !== 'function') throw new TypeError('componentPorts.files requer upload aprovado pelo host.');
+    ports.files = files;
+  }
+  if (rest !== undefined) {
+    if (!rest || typeof rest.request !== 'function') throw new TypeError('componentPorts.rest requer request aprovado pelo host.');
+    ports.rest = rest;
+  }
+  if (identity !== undefined) {
+    if (!identity || typeof identity.getCurrentUser !== 'function') throw new TypeError('componentPorts.identity requer getCurrentUser aprovado pelo host.');
+    ports.identity = Object.freeze({
+      async getCurrentUser() {
+        let current;
+        try { current = await identity.getCurrentUser(); }
+        catch (error) {
+          throw Object.assign(new Error('Identidade do backend indisponível.'), { code: 'identity-unavailable', cause: error });
+        }
+        if (current === null || current === undefined) return null;
+        const id = ownValue(current, 'id');
+        if (!Number.isSafeInteger(id) || id <= 0) {
+          throw Object.assign(new TypeError('Identidade do backend indisponível.'), { code: 'identity-unavailable' });
+        }
+        return Object.freeze({ id });
+      }
+    });
+  }
+  return Object.freeze(ports);
+}
+
+function readComponentPortRecord(value) {
+  if (value === undefined || value === null) return Object.create(null);
+  if (typeof value !== 'object' || Array.isArray(value)) throw new TypeError('componentPorts deve ser um objeto.');
+  const ports = Object.create(null);
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== 'string' || !COMPONENT_PORT_NAMES.has(key)) throw new TypeError('componentPorts contém uma capacidade desconhecida.');
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !Object.hasOwn(descriptor, 'value')) throw new TypeError('componentPorts não aceita propriedades dinâmicas.');
+    ports[key] = descriptor.value;
+  }
+  return ports;
+}
+
+async function createMountedComponentPorts({ surface, currentUser } = {}) {
+  let configuredPorts;
+  try { configuredPorts = readComponentPortRecord(ownValue(CONFIG, 'componentPorts')); }
+  catch { configuredPorts = Object.create(null); warnComponentPortsUnavailable(); }
+
+  const factoryDescriptor = Object.getOwnPropertyDescriptor(globalThis, COMPONENT_PORT_FACTORY);
+  if (factoryDescriptor) {
+    if (!Object.hasOwn(factoryDescriptor, 'value') || typeof factoryDescriptor.value !== 'function') {
+      warnComponentPortsUnavailable();
+    } else {
+      try {
+        const supplied = readComponentPortRecord(await factoryDescriptor.value(Object.freeze({
+          surface,
+          webUrl: typeof CONFIG.webUrl === 'string' ? CONFIG.webUrl : undefined,
+          libraryPath: typeof CONFIG.libraryPath === 'string' ? CONFIG.libraryPath : undefined
+        })));
+        for (const key of Object.keys(supplied)) {
+          if (Object.hasOwn(configuredPorts, key)) {
+            warnComponentPortsUnavailable();
+            continue;
+          }
+          configuredPorts[key] = supplied[key];
+        }
+      } catch {
+        warnComponentPortsUnavailable();
+      }
+    }
+  }
+
+  const identity = configuredPorts.identity ?? createHostIdentityPort(currentUser);
+  try { return createHostComponentPorts({ ...configuredPorts, identity }); }
+  catch {
+    warnComponentPortsUnavailable();
+    return createHostComponentPorts({ identity: createHostIdentityPort(currentUser) });
+  }
+}
 
 export function createHostVisitsHook(visits, warn = (...args) => globalThis.console?.warn?.(...args)) {
   const reportFailure = () => { try { warn(HOST_VISITS_WARNING); } catch { /* R-06 must never interrupt site navigation. */ } };
@@ -138,9 +275,11 @@ async function mountSite(root, extensions) {
     } catch { try { console.warn(HOST_VISITS_WARNING); } catch { /* R-06 is optional. */ } }
   }
   const onPageRendered = createHostVisitsHook(visits);
+  const componentPorts = await createMountedComponentPorts({ surface: 'site', currentUser: user });
   try {
     await mountMiniJoomlaSite({ root, moduleStyles: maps.moduleStyles ?? {}, moduleStyleRevisions: maps.moduleStyleRevisions ?? {},
       config: { ...siteConfig, session: publicSession }, onPageRendered,
+      componentPorts, componentServiceConfig: CONFIG.componentServiceConfig ?? {},
       webUrl: CONFIG.webUrl, lists: CONFIG.lists, cacheMs: 5000,
       transportFactory: ({ webUrl }) => createSharePointRestClient({ webUrl: webUrl || '/' }) });
     disposeVisitsWhenPageLeaves(visits);
@@ -151,7 +290,7 @@ async function mountSite(root, extensions) {
 }
 
 async function mountAdmin(root, extensions) {
-  const [{ createMiniJoomlaAdminApp }, { createAdminApplication }, { attachRichTextEditor }, { createSharePointFileClient }, { createSharePointRestClient }, { createAtomicExtensionKeyGuard }, { toSharePointFileTransport, withSharePointMediaFolder }, { configureListMemoryScope }, { createSharePointTemplateRevisionFiles }, { probeModuleLayoutColumn }] = await Promise.all([
+  const [{ createMiniJoomlaAdminApp }, { createAdminApplication }, { attachRichTextEditor }, { createSharePointFileClient }, { createSharePointRestClient }, { createAtomicExtensionKeyGuard }, { toSharePointFileTransport, withSharePointMediaFolder }, { configureListMemoryScope }, { createSharePointTemplateRevisionFiles }, { probeModuleLayoutColumn, probeExtensionTypeColumn }] = await Promise.all([
     import('../libraries/minijoomla/composition/createMiniJoomlaAdminApp.js'),
     import('../administrator/components/com_minijoomla/app.js'),
     import('../administrator/components/com_minijoomla/editor.js'),
@@ -172,6 +311,7 @@ async function mountAdmin(root, extensions) {
     .then((response) => (response.ok ? response.json() : null)).catch(() => null);
   const installed = extensions ? await extensions : null;
   const maps = installed?.configuration ?? CONFIG;
+  const componentPorts = await createMountedComponentPorts({ surface: 'admin', currentUser: memoryUser });
   if (installed?.service) extensionRootsService = installed.service;
   configureListMemoryScope({ site: CONFIG.webUrl, user: memoryUser?.Id !== undefined ? String(memoryUser.Id) : '' });
   const stylesheet = document.createElement('link');
@@ -215,6 +355,26 @@ async function mountAdmin(root, extensions) {
   } catch {
     try { console.warn('MINIJOOMLA: schema da coluna ModuleLayout não pôde ser confirmado; seletor de layout de módulo desabilitado.'); } catch { /* O diagnóstico não deve interromper a montagem. */ }
   }
+  // Componentes externos (CONTRATO §1): a gravação de Type=Component exige a
+  // prova de readback da coluna Type com a opção Component. Sem probe
+  // compatível, o painel funciona normalmente e o registro de componente é
+  // recusado com erro claro (fail-closed) — módulos/plugins seguem.
+  let extensionTypeColumn;
+  try {
+    const probe = await probeExtensionTypeColumn({
+      transport: createSharePointRestClient({ webUrl: CONFIG.webUrl || '/' }),
+      webUrl: CONFIG.webUrl || '/'
+    });
+    if (probe.reason === 'compatible') extensionTypeColumn = true;
+  } catch {
+    try { console.warn('MINIJOOMLA: schema da coluna Type não pôde ser confirmado; registro de componentes externos desabilitado.'); } catch { /* O diagnóstico não deve interromper a montagem. */ }
+  }
+  const webUrl = CONFIG.webUrl || '/';
+  const assertAtomicExtensionKey = createAtomicExtensionKeyGuard({ transport: createSharePointRestClient({ webUrl }), webUrl, listId: CONFIG.lists.extensions?.listId });
+  const joomlaFileClientFactory = ({ webUrl, root }) => {
+    const client = createSharePointFileClient({ transport: toSharePointFileTransport(createSharePointRestClient({ webUrl: webUrl || '/' })), libraryPath: root.baseUrl });
+    return { listFolders: client.listFoldersAll, listFiles: client.listFilesAll, downloadFile: client.downloadFile };
+  };
   const app = createMiniJoomlaAdminApp({
     webUrl: CONFIG.webUrl,
     transportFactory: ({ webUrl }) => createSharePointRestClient({ webUrl: webUrl || '/' }),
@@ -224,18 +384,35 @@ async function mountAdmin(root, extensions) {
       fileClient: createSharePointFileClient({ transport: toSharePointFileTransport(createSharePointRestClient({ webUrl: webUrl || '/' })), libraryPath: webUrl || '/' }) }),
     joomlaDiscoveryRoots: maps.joomlaDiscoveryRoots ?? [],
     approvedPackageAssets: GENERIC_INSTALLATION ? {moduleStyles:CONFIG.moduleStyles,moduleStyleRevisions:CONFIG.moduleStyleRevisions} : undefined,
-    joomlaFileClientFactory: ({ webUrl, root }) => {
-      const client = createSharePointFileClient({ transport: toSharePointFileTransport(createSharePointRestClient({ webUrl: webUrl || '/' })), libraryPath: root.baseUrl });
-      return { listFolders: client.listFoldersAll, listFiles: client.listFilesAll, downloadFile: client.downloadFile };
-    },
-    assertAtomicExtensionKey: createAtomicExtensionKeyGuard({ transport: createSharePointRestClient({ webUrl: CONFIG.webUrl }), webUrl: CONFIG.webUrl, listId: CONFIG.lists.extensions?.listId }),
+    joomlaFileClientFactory,
+    assertAtomicExtensionKey,
     mediaFileClientFactory: ({webUrl}) => withSharePointMediaFolder({fileClient:fileClient({webUrl}),transport:createSharePointRestClient({webUrl:webUrl || '/'}),libraryPath:CONFIG.libraryPath}),
     lists: CONFIG.lists,
     ...(moduleLayoutColumn === true ? { moduleLayoutColumn: true } : {}),
+    ...(extensionTypeColumn === true ? { extensionTypeColumn: true } : {}),
+    componentPorts,
+    componentServiceConfig: CONFIG.componentServiceConfig ?? {},
     sampleDataPackageLoader, sampleDataJournalStore,
     extensionMigrationJournalFactory: migrationJournalFactory,
     config: CONFIG.initialSite
   });
+  let extensionImportService;
+  // The first persisted overlay must not hide roots configured by a legacy
+  // bootstrap. Those installations can keep using the existing roots flow.
+  if (extensionRootsService && !(installed?.source === 'fallback' && maps.joomlaDiscoveryRoots?.length)) {
+    const [{ createExtensionImportService }, { createSharePointExtensionImportStorage }] = await Promise.all([
+      import('../libraries/minijoomla/application/extension-import-service.js'),
+      import('../libraries/minijoomla/infrastructure/sharepoint-extension-import.js')
+    ]);
+    const libraryPath = CONFIG.libraryPath;
+    const storage = createSharePointExtensionImportStorage({ webUrl, libraryPath,
+      transport: createSharePointRestClient({ webUrl }),
+      mutationTransportFactory: guard => createSharePointRestClient({ webUrl, fetchImpl: (url, init) => { guard(); return fetch(url, init); } }),
+      fileClient: root => joomlaFileClientFactory({ webUrl, root })
+    });
+    extensionImportService = createExtensionImportService({ libraryPath, roots: extensionRootsService, storage,
+      admin: app.admin, repositories: app.repositories, assertAtomicKey: assertAtomicExtensionKey, supportsComponents: extensionTypeColumn === true });
+  }
   const application = createAdminApplication({
     adminService: app.admin,
     pluginRuntime: app.adminPlugins,
@@ -245,8 +422,12 @@ async function mountAdmin(root, extensions) {
     mediaService: app.media,
     sampleDataService: app.sampleData,
     extensionRootsService,
+    extensionImportService,
     extensionMigrationJournalFactory: app.extensionMigrationJournalFactory,
     repositories: app.repositories,
+    componentPorts,
+    componentServiceConfig: app.componentServiceConfig,
+    importModule: url => import(url),
     documentRef: { body: root, documentElement: document.documentElement, title: document.title, createElement: tag => document.createElement(tag) },
     richTextEditorFactory: (elementId, options) => attachRichTextEditor(elementId, {
       vendorBaseUrl: new URL('../media/vendor/tinymce', import.meta.url).pathname,

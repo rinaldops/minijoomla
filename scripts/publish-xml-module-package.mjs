@@ -102,10 +102,19 @@ async function readPackage(root) {
   const xmlFile = files.find(file => file.name.endsWith('.xml'));
   const xml = new TextDecoder('utf-8', { fatal: true }).decode(xmlFile.bytes);
   const descriptor = parseJoomlaManifest(xml, { baseUrl: base, manifestPath: xmlFile.name, strictMetadata: true });
-  if (descriptor.type !== 'Module') throw new Error('Publicador XML aceita apenas pacotes de módulo.');
-  if (descriptor.key !== inventory.moduleKeys?.[descriptor.element]) throw new Error('A chave XML diverge do mapa moduleKeys do inventário.');
-  const declaredStyles = inventory.moduleStyles?.[descriptor.key] ?? [];
-  if (!Array.isArray(declaredStyles) || JSON.stringify([...declaredStyles].sort()) !== JSON.stringify(descriptor.styles.map(url => url.slice(`${base}/`.length)).sort())) throw new Error('Estilos do XML divergem do inventário.');
+  const stripBase = (url) => url.slice(`${base}/`.length);
+  // Perfis aceitos: módulo (mapas moduleKeys/moduleStyles) e componente
+  // externo (mapas PRÓPRIOS componentKeys/componentStyles — CONTRATO §2.1);
+  // um pacote nunca usa mapa de outro tipo.
+  if (descriptor.type === 'Module') {
+    if (descriptor.key !== inventory.moduleKeys?.[descriptor.element]) throw new Error('A chave XML diverge do mapa moduleKeys do inventário.');
+    const moduleDeclaredStyles = inventory.moduleStyles?.[descriptor.key] ?? [];
+    if (!Array.isArray(moduleDeclaredStyles) || JSON.stringify([...moduleDeclaredStyles].sort()) !== JSON.stringify(descriptor.styles.map(stripBase).sort())) throw new Error('Estilos do XML divergem do inventário.');
+  } else if (descriptor.type === 'Component') {
+    if (descriptor.key !== inventory.componentKeys?.[descriptor.element]) throw new Error('A chave XML diverge do mapa componentKeys do inventário.');
+    const componentDeclaredStyles = inventory.componentStyles?.[descriptor.key] ?? [];
+    if (!Array.isArray(componentDeclaredStyles) || JSON.stringify([...componentDeclaredStyles].sort()) !== JSON.stringify(descriptor.styles.map(stripBase).sort())) throw new Error('Estilos do XML divergem do inventário (componentStyles).');
+  } else throw new Error('Publicador XML aceita apenas pacotes de módulo ou componente.');
   const runtime = files.filter(file => /\.m?js$/i.test(file.name));
   if (!runtime.length || runtime.some(file => !file.contentType.includes('javascript'))) throw new Error('MIME JavaScript incoerente.');
   if (files.some(file => file.name.endsWith('.css') && file.contentType !== 'text/css')) throw new Error('MIME CSS incoerente.');

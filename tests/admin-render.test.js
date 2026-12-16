@@ -12,17 +12,17 @@ export async function runAdminRenderTests() {
   const html = renderAdminForm({ formId: 'artigo', fields: ARTICLE_FIELDS, values: { title: '<Título>', featured: true, state: 'Draft', publishUp: '2026-01-01T00:00' }, submitLabel: 'Criar artigo', cancelHref: '#/admin/articles' });
   assert.match(html, /<form class="admin-form" data-admin-form="artigo">/);
   assert.match(html, /<label for="admin-field-artigo-title">Título \*<\/label>/);
-  assert.match(html, /<input type="text" id="admin-field-artigo-title" name="title" required value="&lt;Título&gt;">/);
-  assert.match(html, /<textarea id="admin-field-artigo-articletext" name="articletext" data-admin-richtext data-admin-readmore rows="4"><\/textarea>/);
-  assert.match(html, /<select id="admin-field-artigo-state" name="state"><option value="Published">Published<\/option><option value="Draft" selected>Draft<\/option><option value="Archived">Archived<\/option><option value="Trashed">Trashed<\/option><\/select>/);
-  assert.match(html, /<input type="checkbox" id="admin-field-artigo-featured" name="featured" checked>/);
-  assert.match(html, /<input type="datetime-local" id="admin-field-artigo-publishUp" name="publishUp" value="2026-01-01T00:00">/);
+  assert.match(html, /<input type="text" id="admin-field-artigo-title" name="title" data-admin-type="text" required value="&lt;Título&gt;">/);
+  assert.match(html, /<textarea id="admin-field-artigo-articletext" name="articletext"[^>]*data-admin-richtext data-admin-readmore rows="4"><\/textarea>/);
+  assert.match(html, /<select id="admin-field-artigo-state" name="state" data-admin-type="select"><option value="Published">Published<\/option><option value="Draft" selected>Draft<\/option><option value="Archived">Archived<\/option><option value="Trashed">Trashed<\/option><\/select>/);
+  assert.match(html, /<input type="checkbox" id="admin-field-artigo-featured" name="featured" data-admin-type="checkbox" checked>/);
+  assert.match(html, /<input type="datetime-local" id="admin-field-artigo-publishUp" name="publishUp" data-admin-type="datetime" value="2026-01-01T00:00">/);
   assert.match(html, /<button type="submit" class="admin-btn admin-btn-success">.*Criar artigo<\/button>/);
   assert.match(html, /class="admin-btn admin-btn-ghost admin-form-cancel" href="#\/admin\/articles">.*Cancelar<\/a>/);
 
   // 2. renderAdminForm: campo readOnly vira input disabled, nunca aceitando edição nem submissão silenciosa de valor alterado.
   const readOnlyHtml = renderAdminForm({ formId: 'ext', fields: ADMIN_DOMAINS.extensions.fields, values: { discoveredFrom: 'extensions/x.manifest.json' } });
-  assert.match(readOnlyHtml, /<input type="text" id="admin-field-ext-discoveredFrom" name="discoveredFrom" readonly disabled value="extensions\/x\.manifest\.json">/);
+  assert.match(readOnlyHtml, /<input type="text" id="admin-field-ext-discoveredFrom" name="discoveredFrom" data-admin-type="text" readonly disabled value="extensions\/x\.manifest\.json">/);
 
   // 3. readAdminFormValues: converte número/checkbox corretamente a partir de um formElement fake (querySelector por name), tolera campo ausente no DOM sem lançar.
   function fakeInput(value, checked) { return { value, checked }; }
@@ -73,12 +73,12 @@ export async function runAdminRenderTests() {
   // 6. renderAdminForm: campo select relacional usa relationOptions (nunca field.options) e marca a opção selecionada pelo valor real do registro; emptyOptionLabel aparece como primeira opção.
   const categoryField = [{ name: 'categoryId', label: 'Categoria', type: 'select', relation: 'categories', emptyOptionLabel: '— sem categoria —' }];
   const relationHtml = renderAdminForm({ formId: 'artigo', fields: categoryField, values: { categoryId: 2 }, relationOptions: { categoryId: [{ value: 1, label: 'Blog' }, { value: 2, label: 'Help' }] } });
-  assert.match(relationHtml, /<select id="admin-field-artigo-categoryId" name="categoryId"><option value="">— sem categoria —<\/option><option value="1">Blog<\/option><option value="2" selected>Help<\/option><\/select>/);
+  assert.match(relationHtml, /<select id="admin-field-artigo-categoryId" name="categoryId" data-admin-type="select"><option value="">— sem categoria —<\/option><option value="1">Blog<\/option><option value="2" selected>Help<\/option><\/select>/);
 
   // 7. renderAdminForm: campo multiselect relacional marca várias opções como selected a partir de um array de valores (tags de um artigo).
   const tagsField = [{ name: 'tags', label: 'Tags', type: 'multiselect', relation: 'tags' }];
   const multiselectHtml = renderAdminForm({ formId: 'artigo', fields: tagsField, values: { tags: ['Love'] }, relationOptions: { tags: [{ value: 'Millions', label: 'Millions' }, { value: 'Love', label: 'Love' }] } });
-  assert.match(multiselectHtml, /<select id="admin-field-artigo-tags" name="tags" multiple size="5"><option value="Millions">Millions<\/option><option value="Love" selected>Love<\/option><\/select>/);
+  assert.match(multiselectHtml, /<select id="admin-field-artigo-tags" name="tags" data-admin-type="multiselect" multiple size="5"><option value="Millions">Millions<\/option><option value="Love" selected>Love<\/option><\/select>/);
 
   // 8. readAdminFormValues: multiselect lê selectedOptions como array; campo com valueType:'number' converte para número mesmo sendo um <select>, não <input type="number">.
   const relationFormElement = {
@@ -136,7 +136,7 @@ export async function runAdminRenderTests() {
 
   // 13. renderAdminForm: campo richtext (ex.: ARTICLE_FIELDS.articletext) renderiza como textarea com data-admin-richtext (e data-admin-readmore, quando field.readMoreButton), mesmo contrato de leitura que textarea simples.
   const richtextHtml = renderAdminForm({ formId: 'artigo', fields: ARTICLE_FIELDS, values: { articletext: '<p>Texto</p>' } });
-  assert.match(richtextHtml, /<textarea id="admin-field-artigo-articletext" name="articletext" data-admin-richtext data-admin-readmore rows="4">&lt;p&gt;Texto&lt;\/p&gt;<\/textarea>/);
+  assert.match(richtextHtml, /<textarea id="admin-field-artigo-articletext" name="articletext"[^>]*data-admin-richtext data-admin-readmore rows="4">&lt;p&gt;Texto&lt;\/p&gt;<\/textarea>/);
   const richtextFormElement = { querySelector: (selector) => selector === '[name="articletext"]' ? { value: '<p>Editado</p>' } : null };
   const richtextValues = readAdminFormValues(richtextFormElement, ARTICLE_FIELDS);
   assert.equal(richtextValues.articletext, '<p>Editado</p>');
@@ -145,7 +145,7 @@ export async function runAdminRenderTests() {
   // 14. renderAdminForm: um campo richtext SEM readMoreButton (ex.: customHtmlBody da configuração do site) nunca recebe data-admin-readmore — o botão "Leia mais" é exclusivo de articletext.
   const noReadMoreField = [{ name: 'customHtmlBody', label: 'HTML', type: 'richtext' }];
   const noReadMoreHtml = renderAdminForm({ formId: 'site-config', fields: noReadMoreField, values: {} });
-  assert.match(noReadMoreHtml, /<textarea id="admin-field-site-config-customHtmlBody" name="customHtmlBody" data-admin-richtext rows="4">/);
+  assert.match(noReadMoreHtml, /<textarea id="admin-field-site-config-customHtmlBody" name="customHtmlBody" data-admin-type="richtext" data-admin-richtext rows="4">/);
   assert.ok(!noReadMoreHtml.includes('data-admin-readmore'));
   console.log('ok - renderAdminForm never adds data-admin-readmore to a richtext field without readMoreButton (customHtmlBody stays a plain rich editor)');
 
@@ -170,7 +170,7 @@ export async function runAdminRenderTests() {
   for (const field of ARTICLE_FIELDS) assert.equal((articleLayoutHtml.match(new RegExp(`name="${field.name}"`, 'g')) ?? []).length, 1, `${field.name} appears once, never disappears or duplicates`);
   for (const field of ARTICLE_OPTION_FIELDS) assert.match(articleLayoutHtml, new RegExp(`name="${field.name}"`));
   for (const key of ['content', 'images', 'options', 'publishing', 'metadata']) assert.match(articleLayoutHtml, new RegExp(`id="admin-article-tab-articles-${key}-label"`));
-  assert.match(articleLayoutHtml, /name="attribsJson" readonly disabled/);
+  assert.match(articleLayoutHtml, /name="attribsJson"[^>]*readonly disabled/);
   for (const name of ['metaDescription', 'metaKeywords']) assert.doesNotMatch(articleLayoutHtml, new RegExp(`name="${name}" readonly`));
   assert.match(articleLayoutHtml, /name="images:image_intro"[\s\S]*name="images:image_fulltext_caption"[\s\S]*name="urls:urla"/);
   assert.match(articleLayoutHtml, /data-admin-article-accessibility/);

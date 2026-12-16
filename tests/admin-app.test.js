@@ -215,7 +215,7 @@ async function runModuleInstanceCountPresentationTests() {
       assert.match(html(), /<td[^>]*class="[^"]*admin-col-type[^"]*">Módulo<\/td>/, 'a célula mostra o rótulo humano do enum');
       assert.doesNotMatch(html(), /<td[^>]*>Module<\/td>/, 'a célula nunca mostra o enum cru');
       await app.router.navigate(`#/extensions/${type.id}`);
-      assert.match(html(), /name="type" readonly disabled value="Módulo"/);
+      assert.match(html(), /name="type"[^>]*readonly disabled value="Módulo"/);
       assert.equal((await service.extensions.get(type.id)).type, 'Module', 'presentation never changes the stored enum');
       await app.router.navigate('#/moduleInstances/new?type=search');
       assert.match(html(), /<label for="admin-module-type">Tipo de módulo \*<\/label>/);
@@ -476,7 +476,7 @@ export async function runAdminAppTests() {
   const app10 = createAdminApplication({ adminService: admin10, documentRef: fake10.documentRef, autoStart: false });
   app10.router.routes = [{ name: 'admin', pattern: /^.*$/, keys: [] }];
   await app10.router.navigate('#/articles/20');
-  assert.match(fake10.documentRef.body.innerHTML, /<textarea id="admin-field-articles-articletext" name="articletext" data-admin-richtext data-admin-readmore rows="4">Tudo aqui\.<\/textarea>/); // sem fulltext: articletext é só introtext, sem marcador
+  assert.match(fake10.documentRef.body.innerHTML, /<textarea id="admin-field-articles-articletext" name="articletext"[^>]*data-admin-richtext data-admin-readmore rows="4">Tudo aqui\.<\/textarea>/); // sem fulltext: articletext é só introtext, sem marcador
   await app10.router.navigate('#/articles/21');
   assert.match(fake10.documentRef.body.innerHTML, /Resumo\.&lt;hr id=&quot;system-readmore&quot;&gt;Resto do texto\./); // com fulltext: articletext intercala o marcador real (escapado pelo textarea)
   fake10.input('title').value = 'Com leia mais';

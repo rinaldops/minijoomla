@@ -75,8 +75,6 @@ function requireCompatibleParams(row, descriptor) {
 /** The transport must enforce uniqueness atomically; client preflight is not a lock. */
 export function createJoomlaExtensionInstaller({ discovery, admin, repositories, assertAtomicKey } = {}) {
   if (!discovery?.verify || !admin?.extensions || !repositories?.extensions) throw new TypeError('Composicao do instalador XML invalida.');
-  const repository = repositories.extensions;
-
   async function installedForKey(key) {
     const rows = await admin.extensions.list();
     const matches = rows.filter((row) => row.key === key);
@@ -95,6 +93,7 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
     if (typeof assertAtomicKey !== 'function' || await assertAtomicKey() !== true) throw new ValidationError('Instalacao bloqueada: unicidade de Key nao foi comprovada no armazenamento.');
     const rows = await admin.extensions.list();
     if (rows.some((row) => metadata(row).miniJoomla?.identity === descriptor.identity && row.key !== descriptor.key)) throw conflict('Identidade ja instalada com outra chave.');
+    if (options.isCurrent && options.isCurrent() !== true) throw new ValidationError('A tela de instalação foi encerrada.');
     try {
       return await admin.extensions.create({ key: descriptor.key, type: descriptor.type, title: descriptor.title,
         entryPointUrl: descriptor.entryPointUrl, manifestJson: descriptor.manifestJson,
@@ -107,6 +106,11 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
   }
 
   async function validateInstances(current, descriptor) {
+    if (descriptor.type === 'Component') {
+      const settings = parseJsonObject(current.paramsJson, { strict: true, field: 'paramsJson' });
+      normalizeParamValues(descriptor.params, settings, { keepUndeclared: true });
+      return;
+    }
     if (descriptor.type === 'Plugin') {
       // Plugin parameters live on the extension row itself (paramsJson),
       // validated against the newly verified manifest's own declarations â€”
@@ -125,7 +129,49 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
     }
   }
 
+  const matchesPatch = (row, patch) => Boolean(row) && Object.entries(patch).every(([field, value]) => row[field] === value);
+  async function applyRevisionSwap(id, patch, etag) {
+    let updated;
+    try {
+      updated = await admin.extensions.update(id, patch, { etag, revisionSwap: true });
+    } catch (error) {
+      if (error?.name === 'ValidationError' || error?.code === 'concurrency-conflict') throw error;
+      let observed = null;
+      try { observed = await admin.extensions.get(id); } catch { /* The result remains explicitly uncertain. */ }
+      if (matchesPatch(observed, patch)) return { row: observed, ownEtag: null };
+      throw new ValidationError('Resultado da troca de revisão incerto; nenhum replay foi feito. Releia o registro e decida a reconciliação manualmente.');
+    }
+    if (updated?.etag) return { row: updated, ownEtag: updated.etag };
+    let observed;
+    try { observed = await admin.extensions.get(id); }
+    catch {
+      throw new ValidationError('A troca foi aceita, mas o readback falhou; resultado incerto. Nenhum replay ou rollback automático foi feito.');
+    }
+    if (!matchesPatch(observed, patch)) {
+      throw new ValidationError('A troca foi aceita sem recibo ETag e o readback não confirmou a revisão; resultado incerto. Nenhum replay ou rollback automático foi feito.');
+    }
+    return { row: observed, ownEtag: null };
+  }
+
   async function revalidateInstancesAfterSwap(id, descriptor, previousPatch, swapEtag) {
+    if (descriptor.type === 'Component') {
+      const current = await admin.extensions.get(id);
+      if (!current) throw new ValidationError('Componente removido durante a atualização; estado da operação requer reconciliação.');
+      const settings = parseJsonObject(current.paramsJson, { strict: true, field: 'paramsJson' });
+      try {
+        normalizeParamValues(descriptor.params, settings, { keepUndeclared: true });
+      } catch (error) {
+        if (!swapEtag) throw new ValidationError(`Revisão manual necessária: os parâmetros do componente ficaram inválidos (${error.message}) e a escrita não devolveu ETag próprio. Não houve reversão automática.`);
+        try {
+          await admin.extensions.update(id, previousPatch, { etag: swapEtag, revisionSwap: true });
+        } catch (undoError) {
+          if (undoError?.code === 'concurrency-conflict') throw new ValidationError(`Reversão manual necessária: ${error.message}; o componente foi alterado durante a reversão.`);
+          throw undoError;
+        }
+        throw new ValidationError(`Parâmetros do componente inválidos para a nova revisão: ${error.message}`);
+      }
+      return;
+    }
     // A swap window exists between validateInstances and the extension
     // update: an instance saved in that window was validated by the OLD
     // schema (requireModuleConfiguration reads the still-old extension row),
@@ -150,7 +196,7 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
       } catch (error) {
         if (!swapEtag) throw new ValidationError(`Revisao manual necessaria: a instancia ${row.id} ficou invalida para a nova revisao (${error.message}) e o armazenamento nao devolveu recibo (ETag) da propria troca, sem o qual um desfazer seguro nao e possivel.`);
         try {
-          await repository.update(id, previousPatch, { etag: swapEtag });
+          await admin.extensions.update(id, previousPatch, { etag: swapEtag, revisionSwap: true });
         } catch (undoError) {
           if (undoError?.code === 'concurrency-conflict') throw new ValidationError(`ReversÃ£o manual necessÃ¡ria: ${error.message} (instÃ¢ncia ${row.id}); a extensÃ£o foi alterada durante a reversÃ£o.`);
           throw undoError;
@@ -181,10 +227,11 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
       previousRevision: { entryPointUrl: current.entryPointUrl, manifest: before } } };
     // The captured ETag is deliberately not replaced after verifying package bytes.
     const previousPatch = { entryPointUrl: current.entryPointUrl, manifestJson: current.manifestJson };
-    const swapped = await repository.update(id, { entryPointUrl: descriptor.entryPointUrl, manifestJson: JSON.stringify(merged) }, { etag });
+    const revisionPatch = { entryPointUrl: descriptor.entryPointUrl, manifestJson: JSON.stringify(merged) };
+    const { row: swapped, ownEtag } = await applyRevisionSwap(id, revisionPatch, etag);
     // Only the ETag returned by our own update authorizes the undo; a null
     // (MERGE 204) means no receipt and the undo becomes manual-only.
-    await revalidateInstancesAfterSwap(id, descriptor, previousPatch, swapped?.etag ?? null);
+    await revalidateInstancesAfterSwap(id, descriptor, previousPatch, ownEtag);
     return swapped;
   }
 
@@ -199,9 +246,10 @@ export function createJoomlaExtensionInstaller({ discovery, admin, repositories,
     if (descriptor.entryPointUrl !== prior.entryPointUrl) throw new ValidationError('A revisao anterior nao corresponde ao pacote aprovado.');
     await validateInstances(current, descriptor);
     const previousPatch = { entryPointUrl: current.entryPointUrl, manifestJson: current.manifestJson };
-    const swapped = await repository.update(id, { entryPointUrl: prior.entryPointUrl, manifestJson: JSON.stringify(prior.manifest) }, { etag });
+    const revisionPatch = { entryPointUrl: prior.entryPointUrl, manifestJson: JSON.stringify(prior.manifest) };
+    const { row: swapped, ownEtag } = await applyRevisionSwap(id, revisionPatch, etag);
     // Same rule as upgrade(): only our own write's ETag authorizes the undo.
-    await revalidateInstancesAfterSwap(id, descriptor, previousPatch, swapped?.etag ?? null);
+    await revalidateInstancesAfterSwap(id, descriptor, previousPatch, ownEtag);
     return swapped;
   }
 

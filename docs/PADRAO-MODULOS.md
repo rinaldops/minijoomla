@@ -116,3 +116,23 @@ modo `template`, com três exceções documentadas:
   confira o `package.json` do `main` e use a próxima versão livre. Nunca publique de branch sem rebase.
 - **Run Orca compartilhada** (`run_7c103ca724be`): relatórios de trabalhadores podem chegar ao coordenador errado.
   Use títulos com prefixo da frente ("Padronizacao …", "R-01 …") e encaminhe ao dono o que não for seu.
+
+## 7. Critérios de entrada por tipo de extensão (externos, atualizados em 15/12/2026)
+
+Os quatro tipos têm critérios de entrada distintos; a descoberta/registro nunca executa código:
+
+- **Módulo**: perfil `joomla-xml-v1` em `modules/mod_<nome>/`, contrato `{ default: { render, bind? } }`,
+  parâmetros em `<config>`; instâncias continuam com posições/atribuições de hoje.
+- **Plugin**: perfil `joomla-xml-v1` em `plugins/<group>/<nome>/`; o manager aceita os SEIS grupos do
+  manifesto (`content`, `system`, `search`, `editors`, `user`, `extension`) como rótulo organizacional
+  compartilhando os MESMOS eventos reais do manager — nenhum hook novo por esta mudança.
+- **Template**: `templates/<nome>/templateDetails.xml` + `index.js` `renderShell`; registro inicial XML é
+  **register-only**; revisão/reversão seguem no serviço próprio (`template-revision-service`), que não é
+  substituído pelo registro.
+- **Componente externo** (NOVO): `components/com_<nome>/` com `<filename component="com_<nome>">` entrypoint;
+  rotas/views/menu/serviços/adminPages declarados em DADOS no manifesto (namespace `mj:`); rotas públicas sob
+  `/c/<element>/`; menu tipo `component` com path literal; export `{ views, bind?, adminPages?, services? }`
+  validado antes de ativar; dependências verificadas em duas fases com ciclos obrigatórios recusados;
+  Type=Component exige schemaVersion 3 (prova `probeExtensionTypeColumn`) e a migração do Choice é operacional
+  (deploy com prévia/confirmar/readback). Contrato completo em
+  [CONTRATO-COMPONENTES-EXTERNOS.md](CONTRATO-COMPONENTES-EXTERNOS.md).

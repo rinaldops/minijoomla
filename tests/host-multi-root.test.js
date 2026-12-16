@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createMountWindow, createSharedExtensionsReader, disableSpaInterception } from '../host-adapters/modern-script-editor/roots-window.js';
+import { createHostComponentPorts, createHostIdentityPort } from '../host-adapters/modern-script-editor/host.js';
 
 function documentDouble() {
   const links = [];
@@ -41,6 +42,78 @@ function fakeRoot(attributes = {}) {
 }
 
 export async function runHostMultiRootTests() {
+
+  // Ports de exclusão e identidade são opcionais, aprovadas pela composição,
+  // e nunca criam transporte nem repetem uma escrita incerta.
+  {
+    const etags = new Map([['1', '"v1"'], ['2', '"v1"']]);
+    let deleteCalls = 0;
+    let receivedDelete;
+    let receivedSignal;
+    const listAdapter = {
+      async read() { return { items: [], complete: true }; },
+      async create() { return { id: 'new' }; },
+      async update(source, id, patch, { etag } = {}) {
+        if (etags.get(String(id)) !== etag) throw Object.assign(new Error('stale'), { code: 'concurrency-conflict', status: 412 });
+        etags.set(String(id), '"v2"');
+        return { etag: '"v2"' };
+      },
+      async delete(source, id, { etag, signal } = {}) {
+        deleteCalls += 1;
+        receivedDelete = { source, id: String(id), etag };
+        if (id === 'uncertain') throw Object.assign(new Error('network detail'), { code: 'network-error' });
+        if (id === 'uncertain-type') throw new TypeError('network private detail');
+        if (id === 'uncertain-server') throw Object.assign(new Error('server detail'), { status: 503 });
+        const current = etags.get(String(id));
+        if (!current) throw Object.assign(new Error('missing'), { code: 'not-found', status: 404 });
+        if (current !== etag) throw Object.assign(new Error('stale'), { code: 'concurrency-conflict', status: 412 });
+        receivedSignal = signal;
+        etags.delete(String(id));
+        return undefined;
+      }
+    };
+    const identity = createHostIdentityPort({ Id: 41, Title: 'Private name', Email: 'private@example.invalid' });
+    const ports = createHostComponentPorts({ lists: listAdapter, identity });
+    assert.deepEqual(await ports.identity.getCurrentUser(), { id: 41 }, 'backend identity exposes only its validated numeric id');
+    assert.equal(Object.hasOwn(await ports.identity.getCurrentUser(), 'Email'), false, 'identity drops personal fields');
+
+    const callsBeforeInvalid = deleteCalls;
+    for (const etag of [undefined, '*', 'W/"v1"', 'v1']) {
+      await assert.rejects(() => ports.lists.delete('Domain', '1', { etag }),
+        (error) => error.code === 'etag-required', 'missing, wildcard, weak, and unquoted ETags are refused locally');
+    }
+    assert.equal(deleteCalls, callsBeforeInvalid, 'invalid ETags never reach the injected backend');
+
+    const controller = new AbortController();
+    assert.equal(await ports.lists.delete('Domain', '1', { etag: '"v1"', signal: controller.signal }), undefined, '204-style acknowledgement is preserved');
+    assert.equal(receivedSignal, controller.signal, 'abort signal is forwarded unchanged');
+    assert.deepEqual(receivedDelete, { source: 'Domain', id: '1', etag: '"v1"' }, 'approved source, item id, and exact strong ETag are forwarded');
+    await listAdapter.update('Domain', '2', {}, { etag: '"v1"' });
+    await assert.rejects(() => ports.lists.delete('Domain', '2', { etag: '"v1"' }),
+      (error) => error.code === 'concurrency-conflict' && error.status === 412, 'stale exact ETag preserves the backend conflict');
+    await assert.rejects(() => ports.lists.delete('Domain', 'missing', { etag: '"v1"' }),
+      (error) => error.code === 'not-found' && error.status === 404, 'definite 404 is not converted into success');
+
+    const beforeUncertain = deleteCalls;
+    await assert.rejects(() => ports.lists.delete('Domain', 'uncertain', { etag: '"v1"' }),
+      (error) => error.code === 'write-uncertain' && !/network detail/.test(error.message), 'transport failure is surfaced with safe uncertainty wording');
+    await assert.rejects(() => ports.lists.delete('Domain', 'uncertain-type', { etag: '"v1"' }),
+      (error) => error.code === 'write-uncertain' && !/private detail/.test(error.message), 'unclassified network TypeError is also uncertain');
+    await assert.rejects(() => ports.lists.delete('Domain', 'uncertain-server', { etag: '"v1"' }),
+      (error) => error.code === 'write-uncertain' && !/server detail/.test(error.message), '5xx response is uncertain and sanitized');
+    assert.equal(deleteCalls, beforeUncertain + 3, 'uncertain writes are never replayed');
+
+    const withoutOptionalPorts = createHostComponentPorts({ lists: {
+      read: async () => ({ items: [], complete: true }), create: async () => ({}), update: async () => ({})
+    } });
+    assert.equal(withoutOptionalPorts.lists.delete, undefined, 'missing host deletion capability remains absent');
+    assert.equal(withoutOptionalPorts.identity, undefined, 'missing host identity capability remains absent');
+    assert.equal(createHostIdentityPort({ Id: '41' }), undefined, 'identity is absent when the backend id is not a validated integer');
+    const malformedIdentity = createHostComponentPorts({ identity: { getCurrentUser: async () => ({ id: '41' }) } });
+    await assert.rejects(() => malformedIdentity.identity.getCurrentUser(), (error) => error.code === 'identity-unavailable');
+    await assert.rejects(() => createHostComponentPorts({ identity: { getCurrentUser: async () => { throw new Error('backend private detail'); } } }).identity.getCurrentUser(),
+      (error) => error.code === 'identity-unavailable' && !/private detail/.test(error.message), 'identity failure is explicit without leaking backend details');
+  }
 
   // Todas as raízes presentes são montadas, cada uma exatamente uma vez, marcadas
   // com data-minijoomla-mounted; a raiz do painel continua única.

@@ -50,17 +50,21 @@ export function createMiniJoomlaSharePointApp({
   transportFactory,
   repositoryMutationTransportFactory,
   moduleLayoutColumn,
+  extensionTypeColumn,
   lists = {},
   fields,
   pageSize,
   now,
   cacheMs,
+  componentPorts = {},
+  componentServiceConfig = {},
   config = {}
 } = {}) {
   const dataSources = createMiniJoomlaDataSources({ webUrl, transportFactory, lists });
   const repositories = createMiniJoomlaSPMiddleRepositories(dataSources, {
     mutationTransportFactory: repositoryMutationTransportFactory,
-    ...(moduleLayoutColumn !== undefined ? { moduleLayoutColumn } : {})
+    ...(moduleLayoutColumn !== undefined ? { moduleLayoutColumn } : {}),
+    ...(extensionTypeColumn !== undefined ? { extensionTypeColumn } : {})
   });
   if (!repositories.articles) throw new TypeError('lists.articles é obrigatório para montar o adapter SPMIDDLE do MINIJOOMLA.');
   if (!repositories.categories) throw new TypeError('lists.categories é obrigatório para montar o adapter SPMIDDLE do MINIJOOMLA.');
@@ -79,5 +83,5 @@ export function createMiniJoomlaSharePointApp({
   const siteConfig = createConfig(config);
   const content = createContentService(adapter, siteConfig);
 
-  return Object.freeze({ dataSources, repositories, adapter, content, config: siteConfig });
+  return Object.freeze({ dataSources, repositories, adapter, content, config: siteConfig, componentPorts, componentServiceConfig });
 }

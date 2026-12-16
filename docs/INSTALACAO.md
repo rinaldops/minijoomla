@@ -7,6 +7,34 @@ Consulte [contratos](CONTRATOS.md), [extensões](EXTENSOES.md),
 [templates](TEMPLATES.md), [desenvolvimento](DESENVOLVIMENTO.md) e
 [estado e gates](ESTADO.md) para os assuntos complementares.
 
+## Instalação inicial em um web SharePoint
+
+Use o **ZIP genérico do MiniJoomla**. Ele inclui o código do SPMIDDLE que o
+próprio MiniJoomla usa. Se outra aplicação já usa uma distribuição independente
+do SPMIDDLE, reutilize essa release para a aplicação. As extensões de um site
+específico são pacotes opcionais, instalados pelo painel depois do núcleo.
+
+1. **Disponibilize a release.** Extraia o ZIP diretamente em `SiteAssets` do
+   web de destino, se a biblioteca oferecer essa ação. Caso contrário, extraia
+   localmente e envie a pasta `minijoomla` inteira para `SiteAssets`. O loader
+   deve ficar em `SiteAssets/minijoomla/releases/<versão>/host/loader.js`.
+   Preserve releases publicadas e a configuração operacional existente.
+2. **Publique as duas páginas.** Crie uma página pública e uma administrativa
+   diretamente na biblioteca `SitePages` desse web. Abra
+   `CODIGO-PARA-COLAR-NAS-PAGINAS.txt` e cole o bloco correspondente em um
+   Modern Script Editor por página. Nessa localização, os caminhos relativos
+   funcionam sem editar a URL no snippet. Em uma subpasta de `SitePages`, use
+   o ajuste indicado no próprio arquivo. Os nomes das páginas são livres.
+3. **Confirme a instalação.** Abra a página administrativa com uma conta
+   autorizada a criar listas. Após o preflight indicar que o destino está
+   pronto (`ready`), informe o nome do site na tela e confirme uma vez. O
+   instalador cuida das listas internas e da configuração. Estados de bloqueio,
+   progresso parcial ou instalação existente exigem inspeção pelo procedimento
+   de [recuperação](#journal-concorrência-e-recuperação).
+4. **Confira o resultado.** Abra o painel e a página pública após o estado
+   `installed`. A instalação inicial cria as listas internas vazias. Conteúdo,
+   extensões e [Sample Data](#sample-data-joomla) são decisões posteriores.
+
 ## Página inicial modular — 0.17.10
 
 A release **0.17.10** acrescenta **Configuração global → Página inicial →
@@ -148,6 +176,38 @@ preservar web, biblioteca, releaseBase e o contrato de mesma origem. Em web raiz
 `/`, a factory normaliza a base de transporte para `''`, evitando `//_api`.
 Configuração operacional e evidências privadas não vão para Git ou exemplos.
 
+### Ports de componentes externos no MSE
+
+O host instalado não inventa adapters de listas, arquivos ou REST. Se a
+composição aprovada precisar fornecê-los, carregue sua factory confiável na
+página antes de `host/loader.js`:
+
+```html
+<script>
+  window.MINIJOOMLA_COMPONENT_PORTS_FACTORY = async ({ surface, webUrl, libraryPath }) =>
+    createApprovedAdapters({ surface, webUrl, libraryPath });
+</script>
+<script src="__RELEASE_BASE__/host/loader.js"></script>
+```
+
+`createApprovedAdapters` pertence à composição do host; valide nela a
+configuração de destino, allowlist, identidade e autorização do backend. A
+factory é chamada por montagem de aplicação e recebe apenas a superfície
+(`site` ou `admin`), `webUrl` e `libraryPath`; devolva um objeto parcial com
+`lists` (`read/create/update` e, opcionalmente, `delete`), `files.upload`,
+`rest.request` e/ou `identity.getCurrentUser`. Os métodos e fronteiras seguem
+o [contrato de ports](CONTRATO-COMPONENTES-EXTERNOS.md#5-serviços-de-domínio-registro-do-host).
+Não coloque funções, credenciais, tokens ou permissões em ManifestJson,
+`installation.json` ou parâmetros do componente.
+
+Sem factory, `lists`, `files` e `rest` ficam ausentes; a identidade MSE nativa
+continua limitada ao Id numérico validado do usuário atual. Factory ausente,
+inválida ou que falha não bloqueia a navegação e não cria fallback: o host
+emite somente diagnóstico genérico e mantém a capacidade indisponível. O hook
+legado de configuração `CONFIG.componentPorts` continua compatível e prevalece
+se declarar a mesma capability. Esse ponto de injeção não implementa transporte
+ou ACL nem implica que o SPMIDDLE possua uma operação ausente.
+
 O painel inspeciona e instala antes de montar a administração. `onInstalled`
 só é chamado depois de `installed` validado, sem intenção pendente. Falha de
 mount deve produzir alerta, não uma reinstalação automática. Erro em
@@ -194,6 +254,22 @@ nem a novo aceite de instalação inicial.
 
 ## Pacotes XML de extensões — preparar, publicar, registrar, migrar/instalar, atualizar
 
+### Importar extensão pelo Atum
+
+Para um ZIP MiniJoomla com um módulo ou componente XML e seu inventário
+`MANIFEST-SHA256.json`, abra **Componentes → Importar extensão** no painel Atum,
+selecione o ZIP original e clique em **Importar e instalar**. O painel valida
+os arquivos antes de enviá-los, confirma o conteúdo em uma pasta imutável de
+`SiteAssets`, registra a raiz e instala a extensão desabilitada. Esse fluxo
+requer as permissões de gravação do SharePoint e uma release do host que
+ofereça a opção de importação.
+
+Depois de instalar, habilite a extensão no catálogo e configure suas instâncias
+ou rotas conforme necessário. Recarregue as páginas para que leiam as novas
+raízes. Uma revisão diferente de uma extensão instalada segue o fluxo de
+atualização. A opção **Descobrir extensões** continua disponível para pastas
+publicadas separadamente e raízes aprovadas.
+
 O ciclo de um módulo XML é separado da release do MiniJoomla: preparar o pacote
 em `tmp/` com `prepare-xml-module-package.js`, conferir o plano/hash, publicar a
 árvore imutável com `publish-xml-module-package.mjs`, registrar o
@@ -229,6 +305,39 @@ Cole o `host-config.json` na tela de raízes e aprove com confirmação; reabra 
 descoberta depois da releitura. Para uma revisão registrada, faça a atualização
 separada por ETag depois de verificar o pacote imutável e todas as instâncias.
 
+### Pacotes XML de componentes externos (15/12/2026)
+
+O ciclo é o MESMO acima, com o preparador/publicador pares para o perfil
+component (`components/com_<nome>/`); o inventário usa os mapas próprios
+`componentKeys`/`componentStyles` (nunca os de módulo):
+
+```powershell
+New-Item -ItemType Directory -Force tmp\component-source\com_exemplo\components\com_exemplo, tmp\component-source\com_exemplo\media\com_exemplo | Out-Null
+Copy-Item examples\component-demo\components\com_exemplo\* tmp\component-source\com_exemplo\components\com_exemplo\ -Recurse
+Copy-Item examples\component-demo\media\com_exemplo\* tmp\component-source\com_exemplo\media\com_exemplo\ -Recurse
+@'
+{"format":"minijoomla-xml-component-package-plan-v1","packages":[{"component":"com_exemplo","key":"exemplo.demo","version":"1.0.0","base":"/sites/example/SiteAssets/minijoomla/extensions/component/1.0.0","sourceRef":"examples/component-demo"}]}
+'@ | Set-Content -Encoding utf8 tmp\component-plan.json
+$sourceRoot = (Resolve-Path tmp\component-source).Path
+node scripts/prepare-xml-component-package.js --plan tmp/component-plan.json --source-root $sourceRoot --output tmp/xml-component-packages-example --deps tmp/step2/camap-source
+node scripts/publish-xml-module-package.mjs --package tmp/xml-component-packages-example/com_exemplo --web /sites/example --dry-run
+```
+
+O preparador exige esta árvore exata: `<source-root>/com_exemplo/components/com_exemplo/com_exemplo.xml`,
+entrypoint `index.js` e `<source-root>/com_exemplo/media/com_exemplo/`. Ele não
+aceita `examples/component-demo` diretamente como source-root. O exemplo acima
+monta a estrutura em `tmp` e usa apenas a closure já preparada; não baixa
+dependências. O publicador `--dry-run` só valida a proposta, sem publicar.
+
+Depois de publicar e aprovar a raiz, a jornada do administrador (detalhada no
+[CONTRATO-COMPONENTES-EXTERNOS.md](CONTRATO-COMPONENTES-EXTERNOS.md) §10) é:
+Descobrir extensões → Registrar (desabilitado) → configurar/habilitar em
+Extensões registradas (o painel valida schema e dependências) → usar as páginas
+declaradas em "Componentes externos" e o tipo de item de menu "Componente
+externo". A gravação de `Type=Component` exige a opção na coluna do site
+(schemaVersion 3): em sites legados o painel recusa com mensagem clara e o
+deploy executa a migração com prévia/confirmação/readback.
+
 **Rollback por etapa:** pacote publicado permanece imutável e não é apagado;
 retire somente sua raiz da descoberta preservando pin e mapas. Migração usa
 **Reverter migração** enquanto o journal existir — o Reverter independe da
@@ -237,9 +346,12 @@ descoberta incompleta ou até a descoberta falhando por timeout não o escondem)
 restaura snapshot com ETags
 do executor e recusa `blocked`, `instance-changed`, `extension-changed` ou
 operação pendente — nunca force; o motivo do bloqueio permanece na tela com
-`role="alert"`. Atualização XML usa sua ação de revisão/
-reversão com snapshot e ETag próprios. Se a raiz já estiver registrada, preserve-a
-para rollback; não substitua `extensions-host.json` inteiro por cópia antiga.
+`role="alert"`. Para componentes XML, as operações `upgrade(id, candidate, { etag })` e
+`rollback(id, { etag })` existem no serviço de aplicação e revalidam a revisão
+e parâmetros; a tela Atum ainda não expõe ações de upgrade/rollback. A
+configuração de parâmetros, habilitação/desabilitação e administração declarada
+estão disponíveis no painel. Se a raiz já estiver registrada, preserve-a para
+rollback; não substitua `extensions-host.json` inteiro por cópia antiga.
 Journal por chave fica em
 `<libraryPath>/extension-migrations/<key>.json`, com ETag forte, If-Match e
 readback. Uma escrita parcial exige inspeção do journal/registro antes de retomar.

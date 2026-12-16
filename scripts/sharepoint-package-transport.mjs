@@ -39,7 +39,7 @@ const call = async (path, init={}) => { const response=await fetch(restUrl(path)
   function bridgeFetch(url, init = {}) {
     return evaluate(`(async()=>{const r=await fetch(${JSON.stringify(url)},{method:${JSON.stringify(init.method ?? 'GET')},headers:${JSON.stringify(init.headers ?? {})},body:${init.body === undefined ? 'undefined' : JSON.stringify(init.body)},cache:'no-store'});const h={};for(const[k,v]of r.headers.entries())h[k]=v;return{status:r.status,headers:h,text:await r.text()}})()`).then(data => ({
       ok: data.status >= 200 && data.status < 300, status: data.status,
-      headers: { get: name => data.headers[String(name).toLowerCase()] ?? null }, text: async () => data.text, json: async () => data.text ? JSON.parse(data.text) : null
+      headers: { get: name => data.headers?.[String(name).toLowerCase()] ?? null }, text: async () => data.text, json: async () => data.text ? JSON.parse(data.text) : null
     }));
   }
   return Object.freeze({ browser, bridgeFetch, callInBrowser: (code) => browser(`return await (async()=>{${code}})();`) });

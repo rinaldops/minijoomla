@@ -36,12 +36,21 @@ export function normalizeViewLayoutName(value) {
 
 const SIMPLE = { home: '/', tags: '/tags', search: '/search', archive: '/archive' };
 const segment = (value) => encodeURIComponent(String(value ?? '').trim());
+// Component externo (CONTRATO §3): path canônico /c/<element>/<pathDeclarado>.
+// O segmento declarado é preservado LITERALMENTE (bijeção com parseMenuPath);
+// nunca geramos link por coincidência com o nome da view.
+const COMPONENT_MENU_PATH = /^\/c\/(com_[a-z][a-z0-9_]{2,39})\/([a-z0-9-]{1,40}[a-z0-9-/]{0,120})$/;
 
-/** Gera o caminho a partir de { type, category, article, tag, url, articleOrder, articleList, filterField, viewLayout }; null quando falta o alvo. */
-export function buildMenuPath({ type, category, article, tag, url, articleOrder, articleList, filterField, viewLayout } = {}) {
+/** Gera o caminho a partir de { type, category, article, tag, url, articleOrder, articleList, filterField, viewLayout, componentPath }; null quando falta o alvo. */
+export function buildMenuPath({ type, category, article, tag, url, articleOrder, articleList, filterField, viewLayout, componentPath } = {}) {
   const layoutName = normalizeViewLayoutName(viewLayout);
   const suffix = layoutName ? `viewLayout=${layoutName}` : '';
   if (Object.hasOwn(SIMPLE, type)) return suffix ? `${SIMPLE[type]}?${suffix}` : SIMPLE[type];
+  if (type === 'component') {
+    const path = String(componentPath ?? '').trim();
+    if (!COMPONENT_MENU_PATH.test(path)) return null;
+    return path;
+  }
   if (type === 'category' && category) {
     // Sem layout; parâmetros sempre nessa ordem: orderBy, articleList, filterField, viewLayout (R-01).
     const extras = [ARTICLE_ORDER_KEYS.includes(articleOrder) ? `orderBy=${articleOrder}` : '', (articleList === 'blog' || articleList === 'table') ? `articleList=${articleList}` : '', filterField === 'show' ? 'filterField=show' : '', suffix].filter(Boolean);
@@ -72,7 +81,7 @@ function parseLegacyCategoryList(text, alias) {
   };
 }
 
-/** Inverso de buildMenuPath: { type, category, article, tag, url, articleOrder, articleList, filterField, viewLayout }; type 'custom' quando não reconhecido. */
+/** Inverso de buildMenuPath: { type, category, article, tag, url, articleOrder, articleList, filterField, viewLayout, componentPath }; type 'custom' quando não reconhecido. */
 export function parseMenuPath(path) {
   const text = String(path ?? '');
   // R-01: `viewLayout=<nome>` aceito como query canônica por tipo com view (home, article,
@@ -81,6 +90,12 @@ export function parseMenuPath(path) {
   const separator = text.indexOf('?');
   const base = separator < 0 ? text : text.slice(0, separator);
   const query = separator < 0 ? '' : text.slice(separator + 1);
+  // Component externo (CONTRATO §3): /c/<element>/<pathDeclarado> SEM query —
+  // exatamente a forma que buildMenuPath gera; qualquer query vira custom
+  // (preservado byte a byte), como nos demais tipos.
+  if (separator < 0 && COMPONENT_MENU_PATH.test(base)) {
+    return { type: 'component', componentPath: base };
+  }
   const simple = Object.entries(SIMPLE).find(([, value]) => value === base);
   if (simple) {
     if (separator < 0) return { type: simple[0] };

@@ -64,7 +64,7 @@ export async function runEditorFinalTests() {
   const doc = documentDouble();
   const app = mount(service, doc);
   await app.router.navigate(`#/articles/${record.id}`);
-  assert.match(doc.documentRef.body.innerHTML, /name="featuredUp" value="202\d-\d{2}-\d{2}T\d{2}:\d{2}"/);
+  assert.match(doc.documentRef.body.innerHTML, /name="featuredUp"[^>]*value="202\d-\d{2}-\d{2}T\d{2}:\d{2}"/);
   // Simulates a partial host form: absent inputs must never erase the row.
   doc.inputs.clear();
   doc.inputs.set('title', element({ value: 'Título alterado' }));
@@ -76,7 +76,7 @@ export async function runEditorFinalTests() {
   await app.router.navigate(`#/articles/${record.id}`);
   doc.inputs.clear();
   doc.inputs.set('title', element({ value: partial.title }));
-  doc.inputs.set('featuredUp', element({ value: /name="featuredUp" value="([^"]+)"/.exec(doc.documentRef.body.innerHTML)[1] }));
+  doc.inputs.set('featuredUp', element({ value: /name="featuredUp"[^>]*value="([^"]+)"/.exec(doc.documentRef.body.innerHTML)[1] }));
   await doc.form.dispatch('submit');
   assert.equal((await service.articles.get(record.id)).featuredUp, record.featuredUp, 'unchanged datetime keeps exact persisted ISO value');
 
@@ -161,9 +161,9 @@ export async function runEditorFinalTests() {
   const corruptHtml = renderArticleAdminForm({ formId: 'articles', fields: ARTICLE_FIELDS, layout: ARTICLE_EDITOR_LAYOUT, values: { attribsJson: '[1]' } });
   assert.match(corruptHtml, /Opções persistidas inválidas/);
   for (const field of ARTICLE_OPTION_FIELDS) assert.ok(!corruptHtml.includes(`name="${field.name}"`));
-  assert.match(corruptHtml, /name="attribsJson" readonly disabled/);
+  assert.match(corruptHtml, /name="attribsJson"[^>]*readonly disabled/);
   const invalidDateHtml = renderArticleAdminForm({ formId: 'articles', fields: ARTICLE_FIELDS, layout: ARTICLE_EDITOR_LAYOUT, values: { featuredUp: 'invalid-date' } });
-  assert.match(invalidDateHtml, /name="featuredUp" readonly disabled/);
+  assert.match(invalidDateHtml, /name="featuredUp"[^>]*readonly disabled/);
   assert.match(invalidDateHtml, /data persistida inválida; valor preservado/);
   const corrupt = await service.articles.create({ title: 'Opções corrompidas', alias: 'opcoes-corrompidas' });
   await repositories.articles.update(corrupt.id, { attribsJson: '[1]' }, { etag: corrupt.etag });

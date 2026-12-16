@@ -338,7 +338,7 @@ export async function runJoomlaParamCompatTests() {
       }
       return result; // 'null' (contrato MERGE 204), sem ETag do próprio write
     };
-    await assert.rejects(installer.upgrade(installed.id, candidate, { etag: installed.etag }), /Revisao manual necessaria/i, 'update sem ETag não desfaz e exige revisão manual');
+    await assert.rejects(installer.upgrade(installed.id, candidate, { etag: installed.etag }), /incerto|releia o registro/i, 'MERGE 204 com readback que diverge informa resultado incerto sem replay');
     // Nenhuma escrita devolve a 0.2.0: só troca + edição concorrente.
     const undoWrites = repositories.extensions.writes.filter((write) => write.operation === 'update').map((write) => write.patch).filter((patch) => patch.entryPointUrl === installed.entryPointUrl);
     assert.equal(undoWrites.length, 0, 'nenhuma escrita devolve a 0.2.0 (sem recibo não há desfazer)');

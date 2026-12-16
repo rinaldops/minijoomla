@@ -218,6 +218,7 @@ export function createSharePointExtensionRootsPort({ transport, webUrl, libraryP
         const descriptor = await discovery.verify(candidate, { signal: op.signal });
         op.check();
          descriptors.push(descriptor);
+        if (descriptor.type === 'Component') continue;
          moduleStyles[descriptor.key] = [...descriptor.styles];
         moduleStyleRevisions[descriptor.key] = { [descriptor.entryPointUrl]: moduleStyles[descriptor.key] };
       }

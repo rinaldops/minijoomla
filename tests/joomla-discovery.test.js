@@ -128,7 +128,7 @@ export async function runJoomlaDiscoveryTests() {
   assert.equal(report.entries.length, 1, 'core aliases never appear as new modules');
   const candidate = report.entries[0];
   assert.equal(candidate.status, 'ready');
-  assert.deepEqual(pack.reads, ['modules', xmlPath, 'plugins/content', 'plugins/system', 'plugins/search', 'plugins/editors', 'plugins/user', 'plugins/extension', 'templates'], 'scan reads module/plugin/template folders and XML only, never JS/CSS');
+  assert.deepEqual(pack.reads, ['modules', xmlPath, 'plugins/content', 'plugins/system', 'plugins/search', 'plugins/editors', 'plugins/user', 'plugins/extension', 'components', 'templates'], 'scan reads module/plugin/component/template folders and XML only, never JS/CSS');
   const verified = await discovery.verify(candidate);
   assert.equal(verified.key, 'camap.mod_camap_corpmessage');
   assert.ok(pack.reads.includes(entryPath));

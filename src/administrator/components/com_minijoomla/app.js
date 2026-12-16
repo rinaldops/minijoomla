@@ -35,12 +35,13 @@ import { escapeHtml } from '../../../libraries/minijoomla/security/sanitize.js';
 import { ADMIN_DOMAINS, SITE_CONFIG_FIELDS, ARTICLE_EDITOR_LAYOUT, ARTICLE_OPTION_FIELDS, ARTICLE_IMAGE_FIELDS, ARTICLE_LINK_FIELDS } from './field-schemas.js';
 import { toArticleFormValues, prepareArticleFormValues } from '../com_content/src/Model/article.js';
 import { createContentPages } from './content-pages.js';
-import { MENU_TYPES, buildMenuPath, toMenuFormValues, menuTypeOptions, prepareMenuFormValues, articleOrderOptions, articleListOptions, filterFieldOptions, menuLayoutOptions, isMenuTypeWithLayout } from '../com_menus/src/Model/menu-item.js';
+import { MENU_TYPES, buildMenuPath, toMenuFormValues, menuTypeOptions, prepareMenuFormValues, articleOrderOptions, articleListOptions, filterFieldOptions, menuLayoutOptions, isMenuTypeWithLayout, componentMenuTargets } from '../com_menus/src/Model/menu-item.js';
 import { MEDIA_MIME_TYPES, MEDIA_MAX_BYTES } from '../../../libraries/minijoomla/application/media-upload-service.js';
 import { analyzeArticleAccessibility } from './article-accessibility.js';
 import { renderConfigPage } from '../com_config/tmpl/application/default.js';
 import { loadExtensionDiscoveryPage } from '../com_installer/src/Controller/discover.js';
 import { loadExtensionRootsPage } from '../com_installer/src/Controller/roots.js';
+import { loadExtensionImportPage } from '../com_installer/src/Controller/import-extension.js';
 import { loadTemplateDiscoveryPage } from '../com_templates/src/Controller/discover.js';
 import { loadTemplateRevisionPage } from '../com_templates/template-revision-page.js';
 import { loadSampleDataPage } from '../../modules/mod_sampledata/mod_sampledata.js';
@@ -48,6 +49,10 @@ import { renderAdminForm, readAdminFormValues } from './render-form.js';
 import { renderArticleAdminForm } from '../com_content/tmpl/article/edit.js';
 import { renderAdminList, renderCategoryCounts, renderCategoryLegend } from './render-list.js';
 import { clearFiltersButton, hasListFilters } from './extension-pages.js';
+import { componentDefinitionsFromManifest, componentMenuEntries } from '../../../libraries/minijoomla/modules/component-runtime.js';
+import { createComponentStyles } from '../../../libraries/minijoomla/modules/component-runtime.js';
+import { createServiceRegistry } from '../../../libraries/minijoomla/application/service-registry.js';
+import { normalizeParamValues, parseJsonObject } from '../../../libraries/minijoomla/application/declared-params.js';
 import { renderAdminShell } from '../../templates/atum/index.js';
 import { ADMIN_CAPABILITIES, managementFilters, filterManagementRows, renderCapabilities, renderManagementActions, renderNativeComponents } from './extension-management.js';
 import { BUILTIN_MODULE_KEYS } from '../../../libraries/minijoomla/application/extension-input.js';
@@ -109,6 +114,7 @@ const SIDEBAR_GROUPS = [
   ] },
   { key: 'components', label: 'Componentes', icon: pluginIcon(), items: [
     { key: 'nativeComponents', label: 'Componentes nativos', icon: pluginIcon() },
+    { key: 'externalComponents', label: 'Componentes externos', icon: pluginIcon() },
     { key: 'tags', label: 'Tags', icon: tagIcon() },
     { key: 'templates', label: 'Templates', icon: pluginIcon(), href: '' },
     { key: 'templateStyles', label: 'Estilos de template', icon: desktopIcon() },
@@ -117,6 +123,7 @@ const SIDEBAR_GROUPS = [
     { key: 'plugins', label: 'Plugins', icon: pluginIcon() },
     { key: 'installer', label: 'Gerenciar extensões', icon: pluginIcon() },
     { key: 'extensionRoots', label: 'Raízes de extensões', icon: configIcon() },
+    { key: 'extensionImport', label: 'Importar extensão', icon: pluginIcon() },
     { key: 'extensionMigration', label: 'Migrar módulos para XML', icon: pluginIcon() },
     { key: 'discoverExtensions', label: 'Descobrir extensões', icon: searchIcon() },
     { key: 'discoverTemplates', label: 'Descobrir templates', icon: searchIcon() },
@@ -143,10 +150,12 @@ function sidebarHref(key, link) {
   if (key === 'config') return link('/config');
   if (key === 'sampleData') return link('/sampledata');
   if (key === 'nativeComponents') return link('/components');
+  if (key === 'externalComponents') return link('/components/externos');
   if (key === 'plugins') return link('/plugins');
   if (key === 'templateStyles') return link('/templates/styles');
   if (key === 'installer') return link('/installer');
   if (key === 'extensionRoots') return link('/installer/roots');
+  if (key === 'extensionImport') return link('/installer/import');
   if (key === 'extensionMigration') return link('/installer/migrate');
   if (key === 'componentOptions') return link('/options');
   if (key === 'discoverExtensions') return link('/extensions/discover');
@@ -562,6 +571,95 @@ function renderNotFoundPage(link) {
 }
 
 /*
+ * Componentes externos (CONTRATO-COMPONENTES-EXTERNOS §4): montagem da
+ * página administrativa DECLARADA pelo pacote. O entrypoint é importado
+ * AGORA (primeira visita ao caminho — a descoberta/registro NUNCA importa).
+ * A página roda DENTRO do shell do Atum (título/breadcrumb da declaração),
+ * sem acesso a objetos internos do painel; falhas são isoladas em card
+ * role="alert", o painel segue de pé. `componentDefinitionsFromManifest`
+ * lê os DADOS do envelope; o bind devolvido entra no activePageCleanup.
+ * O import usa o `importModule` INJETADO por createAdminApplication — a
+ * composição decide a origem (release publicada), e o stage-release segue
+ * auditando apenas imports estáticos do grafo do host.
+ */
+async function loadExternalComponentAdminPage({ element, pageId, query = {}, adminService, documentRef, router, shell, isCurrent, importModule, services, ports, config }) {
+  const link = (path, params) => router.link(path, params);
+  const fallbackPage = (title, bodyHtml) => ({ html: shell({ activeKey: 'externalComponents', pageTitle: title, breadcrumbItems: [{ label: 'Painel de controle', href: link('/') }, { label: 'Componentes externos', href: link('/components/externos') }, { label: title }], bodyHtml, link }) });
+  let row = null;
+  let envelope = null;
+  try {
+    const rows = await adminService.extensions.list();
+    services?.declare(rows);
+    for (const candidate of rows.filter((item) => item.type === 'Component')) {
+      const definitions = componentDefinitionsFromManifest(candidate);
+      if (definitions.element === element) { row = candidate; envelope = definitions; break; }
+    }
+  } catch {
+    return fallbackPage('Componente externo', '<p role="alert">Não foi possível ler o catálogo de extensões. Recarregue o painel.</p>');
+  }
+  if (!row) return fallbackPage('Componente não encontrado', `<p class="admin-empty" role="status">Nenhum componente externo com elemento <code>${escapeHtml(element)}</code> está registrado.</p>`);
+  if (row.enabled === false) return fallbackPage(row.title, `<p class="admin-empty" role="status">O componente "${escapeHtml(row.title)}" está desabilitado. Habilite-o em Extensões registradas para usar esta página.</p>`);
+  const declared = envelope.adminPages.find((page) => page.id === pageId);
+  if (!declared) return fallbackPage(row.title, `<p class="admin-empty" role="status">O componente não declara a página administrativa <code>${escapeHtml(pageId)}</code>.</p>`);
+  // Import na primeira visita: o entrypoint published é o do registro, pelo
+  // importModule INJETADO pela composição (mesma via do runtime público). Sem
+  // importModule configurado, a página informa estado honesto — nunca importa
+  // dinamicamente por conta própria (o stage-release audita imports crus).
+  let component = null;
+  if (typeof importModule !== 'function') {
+    return fallbackPage(declared.title, '<p class="admin-empty" role="status">A composição não configurou o carregamento de componentes (importModule). Nesta instalação as páginas declaradas não podem ser montadas; o painel segue funcional.</p>');
+  }
+  try {
+    const module = await importModule(row.entryPointUrl);
+    component = (module?.default ?? module);
+  } catch {
+    return fallbackPage(declared.title, '<p role="alert">Não foi possível carregar o código do componente. Verifique a publicação do pacote e a revisão ativa.</p>');
+  }
+  const page = Array.isArray(component?.adminPages) ? component.adminPages.find((entry) => entry && entry.id === pageId) : null;
+  if (!page || typeof page.render !== 'function') {
+    return fallbackPage(declared.title, '<p role="alert">A página declarada não está disponível no código publicado do componente (export adminPages).</p>');
+  }
+  let params;
+  try { params = normalizeParamValues(envelope.params, parseJsonObject(row.paramsJson, { strict: true, field: 'paramsJson' }), { keepUndeclared: true }); }
+  catch { return fallbackPage(declared.title, '<p role="alert">Os parâmetros persistidos do componente são inválidos. Repare-os antes de continuar.</p>'); }
+  const route = { path: `/components/externos/${element}/${pageId}`, view: pageId, params: query };
+  let html = '';
+  try {
+    const rendered = await page.render({ config, params, route, query, ports, link, services, admin: true, escapeHtml });
+    html = typeof rendered === 'string' ? rendered : '';
+  } catch {
+    html = '<p role="alert">A página do componente falhou ao renderizar. O painel segue funcional.</p>';
+  }
+  if (isCurrent && !isCurrent()) return null;
+  const result = fallbackPage(declared.title, `<p role="status" aria-live="polite" class="admin-management-status"></p>${html}`);
+  return {
+    ...result,
+    componentStyle: row,
+    bind: () => {
+      if (typeof page.bind !== 'function') return null;
+      let active = true;
+      let cleanup = null;
+      let called = false;
+      const runCleanup = () => {
+        if (called || typeof cleanup !== 'function') return;
+        called = true;
+        try { cleanup(); } catch { /* Component cleanup cannot break the admin shell. */ }
+      };
+      try {
+        const returned = page.bind(documentRef.body, { config, params, route, query, ports, link, services, admin: true, escapeHtml });
+        if (returned && typeof returned.then === 'function') {
+          try { globalThis.console?.warn?.('MINIJOOMLA: bind administrativo de componente deve ser síncrono.'); } catch { /* Diagnostics do not interrupt admin. */ }
+          void Promise.resolve(returned).then((value) => {
+            if (typeof value === 'function') { cleanup = value; if (!active) runCleanup(); }
+          }, () => { try { globalThis.console?.warn?.('MINIJOOMLA: falha ao ligar página administrativa de componente.'); } catch { /* Diagnostics do not interrupt admin. */ } });
+        } else if (typeof returned === 'function') cleanup = returned;
+      } catch { return null; }
+      return () => { active = false; runCleanup(); };
+    }
+  };
+}
+
+/*
  * `documentRef`: mesmo contrato sintético já usado por createApplication
  * (src/index.js) — `body.innerHTML`/`body.querySelector`/`title`. Nunca
  * `document`/`window` reais diretamente.
@@ -574,7 +672,7 @@ function renderNotFoundPage(link) {
  * Omitido, os campos `data-admin-richtext` continuam só `<textarea>`
  * sem editor rico — nunca lança, nunca bloqueia a tela.
  */
-export function createAdminApplication({ adminService, discoveryService, mediaService, pluginRuntime, sampleDataService, extensionRootsService, extensionMigrationJournalFactory, repositories, templateRevisionService, documentRef = globalThis.document, basePath = '', autoStart = true, richTextEditorFactory, clock = () => new Date() } = {}) {
+export function createAdminApplication({ adminService, discoveryService, mediaService, pluginRuntime, sampleDataService, extensionRootsService, extensionImportService, extensionMigrationJournalFactory, repositories, templateRevisionService, componentPorts = {}, componentServiceConfig = {}, documentRef = globalThis.document, basePath = '', autoStart = true, richTextEditorFactory, importModule, clock = () => new Date() } = {}) {
   let latestNavigation = 0;
   let stopped = false;
   let started = false;
@@ -583,18 +681,50 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
   let pendingRichTextElementIds = [];
   let editorMounts = Promise.resolve();
   let activePageCleanup = null;
+  const componentStyles = createComponentStyles({ documentRef, onError: () => { try { globalThis.console?.warn?.('MINIJOOMLA: estilos do componente não puderam ser aplicados.'); } catch { /* Diagnostic callback is isolated. */ } } });
+  const componentServices = createServiceRegistry({
+    importModule: (url) => typeof importModule === 'function' ? importModule(url) : Promise.reject(new Error('importModule indisponível')),
+    ports: componentPorts, hostConfig: componentServiceConfig,
+    onError: () => { try { globalThis.console?.warn?.('MINIJOOMLA: serviço de componente não pôde ser inicializado.'); } catch { /* Diagnostic callback is isolated. */ } }
+  });
+
+  /*
+   * Component externo (CONTRATO §3): rotas declaradas com menu="true" dos
+   * componentes HABILITADOS — dados puros do envelope, sem importar código.
+   * Uma falha de leitura do catálogo deixa o formulário SEM alvos de
+   * componente (o tipo só aparece com alvos), nunca quebra o menu.
+   */
+  async function externalComponentMenuEntries() {
+    try {
+      return componentMenuEntries(await adminService.extensions.list());
+    } catch { return []; }
+  }
 
   async function renderRoute(location, navigationId) {
     const link = (path, params) => router.link(path, params);
+    if (adminService.extensions?.list) {
+      try { componentServices.declare(await adminService.extensions.list()); }
+      catch { componentServices.declare([]); }
+    }
     if (location.path === '/' || location.path === '') return { html: renderOverviewPage(await adminService.overview(), link) };
     const isCurrent = () => navigationId === latestNavigation;
     if (location.path === '/sampledata') return loadSampleDataPage({ sampleDataService, documentRef, router, shell, isCurrent });
     if (location.path === '/installer/roots') return loadExtensionRootsPage({ service: extensionRootsService, documentRef, router, shell, isCurrent });
+    if (location.path === '/installer/import') return loadExtensionImportPage({ service: extensionImportService, documentRef, router, shell, isCurrent });
     if (location.path === '/installer/migrate') {
       const { loadExtensionMigrationPage } = await import('../com_installer/src/Controller/migration.js');
       return loadExtensionMigrationPage({ adminService, repositories, discoveryService, journalFactory: extensionMigrationJournalFactory, documentRef, router, shell, isCurrent, keyFilter: location.params?.key });
     }
     if (location.path === '/templates/revision') return loadTemplateRevisionPage({ templateRevisionService, adminService, documentRef, router, shell, isCurrent });
+    /*
+     * Componentes externos (CONTRATO §4): página administrativa DECLARADA no
+     * manifesto — o entrypoint é importado NA PRIMEIRA VISITA ao caminho
+     * (nada de import na descoberta/registro); componente desabilitado ou
+     * ausente mostra aviso honesto; erro isolado em card role="alert", o
+     * painel segue de pé. O bind devolvido entra no ciclo activePageCleanup.
+     */
+    const externalPageMatch = location.path.match(/^\/components\/externos\/([^/]+)\/([^/]+)$/);
+    if (externalPageMatch) return loadExternalComponentAdminPage({ element: externalPageMatch[1], pageId: externalPageMatch[2], query: location.params, adminService, documentRef, router, shell, isCurrent, importModule, services: componentServices, ports: componentPorts, config: componentServiceConfig });
     const articleHistoryMatch = location.path.match(/^\/articles\/(\d+)\/versoes$/);
     if (articleHistoryMatch) return loadArticleHistoryPage({ articleHistoryService: adminService.articles, articleId: Number(articleHistoryMatch[1]), location, documentRef, router, shell, isCurrent });
     // Toda listagem de conteúdo/extensão passa por aqui: a query efetiva é a
@@ -660,14 +790,14 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
         if (['extensions', 'templates'].includes(domain)) return { html: renderNotFoundPage(link) };
         const relationOptions = await resolveRelationOptions(config.fields, adminService, undefined);
         const newFormValues = domain === 'menu' ? toMenuFormValues({}) : domain === 'articles' ? toArticleFormValues({}) : domain === 'moduleInstances' ? { enabled: true, ordering: 0, scopeKind: 'All', position: 'sidebar-right' } : {};
-        if (domain === 'menu') { relationOptions.menuType = menuTypeOptions(newFormValues); relationOptions.articleOrder = articleOrderOptions(); relationOptions.articleList = articleListOptions(); relationOptions.filterField = filterFieldOptions(); relationOptions.viewLayout = await menuLayoutChoices(newFormValues); }
+        if (domain === 'menu') { const componentEntries = await externalComponentMenuEntries(); relationOptions.menuType = menuTypeOptions(newFormValues, componentEntries); relationOptions.componentPath = componentMenuTargets(componentEntries, newFormValues.componentPath); relationOptions.articleOrder = articleOrderOptions(); relationOptions.articleList = articleListOptions(); relationOptions.filterField = filterFieldOptions(); relationOptions.viewLayout = await menuLayoutChoices(newFormValues); }
         return { html: renderDomainFormPage(domain, newFormValues, { isNew: true, link, relationOptions, imageUpload: Boolean(mediaService?.uploadImage), returnParams }) };
       }
       const record = await adminService[domain].get(Number(idSegment));
       if (!record) return { html: renderNotFoundPage(link) };
       const formValues = domain === 'menu' ? toMenuFormValues(record) : domain === 'moduleInstances' ? toModuleInstanceFormValues(record) : domain === 'templates' ? toTemplateFormValues(record) : domain === 'articles' ? toArticleFormValues(record) : record;
       const relationOptions = await resolveRelationOptions(config.fields, adminService, record?.id, formValues);
-      if (domain === 'menu') { relationOptions.menuType = menuTypeOptions(formValues); relationOptions.articleOrder = articleOrderOptions(); relationOptions.articleList = articleListOptions(); relationOptions.filterField = filterFieldOptions(); relationOptions.viewLayout = await menuLayoutChoices(formValues); }
+      if (domain === 'menu') { const componentEntries = await externalComponentMenuEntries(); relationOptions.menuType = menuTypeOptions(formValues, componentEntries); relationOptions.componentPath = componentMenuTargets(componentEntries, formValues.componentPath); relationOptions.articleOrder = articleOrderOptions(); relationOptions.articleList = articleListOptions(); relationOptions.filterField = filterFieldOptions(); relationOptions.viewLayout = await menuLayoutChoices(formValues); }
       return { html: renderDomainFormPage(domain, formValues ?? {}, { isNew: false, link, relationOptions, imageUpload: Boolean(mediaService?.uploadImage), returnParams }), etag: record?.etag, record };
     }
     return { html: renderNotFoundPage(link) };
@@ -719,7 +849,7 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
     }
     if (domain === 'menu') {
       const typeSelect = formElement.querySelector?.('[name="menuType"]');
-      const targets = { category: 'targetCategory', article: 'targetArticle', tag: 'targetTag', url: 'targetUrl' };
+      const targets = { category: 'targetCategory', article: 'targetArticle', tag: 'targetTag', url: 'targetUrl', component: 'componentPath' };
       const field = (name) => formElement.querySelector?.(`[name="${name}"]`);
       const sync = () => {
         const type = MENU_TYPES.find((entry) => entry.key === typeSelect.value);
@@ -740,7 +870,7 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
         const layoutWrapper = field('viewLayout')?.closest?.('.admin-field');
         if (layoutWrapper) layoutWrapper.hidden = !isMenuTypeWithLayout(typeSelect.value);
         const pathInput = field('path');
-        if (pathInput) pathInput.value = typeSelect.value === 'custom' ? record.path ?? '' : buildMenuPath({ type: typeSelect.value, category: field('targetCategory')?.value, article: field('targetArticle')?.value, tag: field('targetTag')?.value, url: field('targetUrl')?.value, articleOrder: field('articleOrder')?.value, articleList: field('articleList')?.value, filterField: field('filterField')?.value, viewLayout: field('viewLayout')?.value ?? '' }) ?? '';
+        if (pathInput) pathInput.value = typeSelect.value === 'custom' ? record.path ?? '' : buildMenuPath({ type: typeSelect.value, category: field('targetCategory')?.value, article: field('targetArticle')?.value, tag: field('targetTag')?.value, url: field('targetUrl')?.value, componentPath: field('componentPath')?.value, articleOrder: field('articleOrder')?.value, articleList: field('articleList')?.value, filterField: field('filterField')?.value, viewLayout: field('viewLayout')?.value ?? '' }) ?? '';
       };
       /*
        * R-01: trocar o tipo troca o ALVO do layout (a escolha pertence ao
@@ -1124,7 +1254,7 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
       } catch { pluginError = true; }
     }
     if (navigationId !== latestNavigation || stopped) return;
-    const { html, etag, management, bind, record } = await renderRoute(location, navigationId);
+    const { html, etag, management, bind, record, componentStyle } = await renderRoute(location, navigationId);
     await editorMounts;
     if (navigationId !== latestNavigation) return;
     if (!documentRef) return;
@@ -1134,6 +1264,7 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
     // Keep plugin/configuration screens available to repair the catalog. Saves
     // still recheck it and fail closed, rather than running without plugins.
     documentRef.body.innerHTML = (pluginError ? '<p role="alert">Plugins administrativos indisponíveis. Recarregue antes de salvar.</p>' : '') + html;
+    componentStyles.apply(componentStyle ?? null);
     bindSidebarToggle();
     bindSidebarGroups();
     bindTabHandlers();
@@ -1174,6 +1305,8 @@ export function createAdminApplication({ adminService, discoveryService, mediaSe
     cleanupRichTextEditors();
     activePageCleanup?.();
     activePageCleanup = null;
+    componentServices.stop();
+    componentStyles.clear();
     return pluginRuntime?.stop?.();
   } };
   if (autoStart) application.start();

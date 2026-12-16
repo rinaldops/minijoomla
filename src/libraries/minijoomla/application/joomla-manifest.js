@@ -3,7 +3,7 @@ import { ValidationError } from '../core/contracts.js';
 import { extensionKey, templatePositions } from './extension-input.js';
 import { normalizeParamDefinitions } from './declared-params.js';
 import { packagePath, packageBase, packageAsset } from './package-path.js';
-import { PLUGIN_GROUPS } from './extension-manifest.js';
+import { PLUGIN_GROUPS, componentRoutes, componentServices, componentRequires, componentAdminPages } from './extension-manifest.js';
 import { layoutCatalogEntries } from './template-metadata.js';
 export { packagePath, packageBase, packageAsset } from './package-path.js';
 
@@ -41,6 +41,32 @@ export function manifestBytes(input) {
   if (input instanceof ArrayBuffer) return new Uint8Array(input);
   if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
   throw new ValidationError('Conteudo do manifesto invalido.');
+}
+
+/*
+ * Elementos do NAMESPACE RUNTIME (urn:minijoomla:runtime:1): o mesmo
+ * mecanismo de resolução de prefixo do runtimeAttribute (reescrita mj:→rt:
+ * continua válida pois o namespace declarado é o que decide). Usado pelo
+ * perfil component (rotas/serviços/requires/admin) — dados puros.
+ */
+function runtimeChildren(node, name) {
+  return (node?.children ?? []).filter((child) => {
+    if (child.type !== 'element') return false;
+    const parts = child.name.split(':');
+    if (parts.length !== 2 || parts[1] !== name || parts[0] === 'xmlns') return false;
+    for (let current = child; current; current = current.parent) {
+      const namespace = current.attributes?.[`xmlns:${parts[0]}`];
+      if (namespace !== undefined) return namespace === RUNTIME_NAMESPACE;
+    }
+    throw new ValidationError(`XML: prefixo nao declarado (${parts[0]}).`);
+  });
+}
+
+/** Wrapper `one()` para elementos runtime: recusa duplicatas; ausente = undefined. */
+function runtimeOne(node, name) {
+  const found = runtimeChildren(node, name);
+  if (found.length > 1) throw new ValidationError(`XML: elemento runtime duplicado (${name}).`);
+  return found[0];
 }
 
 function param(field, { strictMetadata = false } = {}) {
@@ -93,8 +119,8 @@ export function parseJoomlaManifest(input, { baseUrl, manifestPath, strictMetada
   const root = doc.root;
   if (root?.name !== 'extension' || root.attributes.xmlns) throw new ValidationError('XML deve possuir raiz extension sem namespace padrao.');
   const extensionType = root.attributes.type;
-  if (!['module', 'plugin', 'template'].includes(extensionType) || (extensionType === 'module' && (root.attributes.client ?? 'site') !== 'site'))
-    throw unsupported('Perfil atual suporta somente modulos JavaScript de site, plugins ou templates.');
+  if (!['module', 'plugin', 'template', 'component'].includes(extensionType) || (extensionType === 'module' && (root.attributes.client ?? 'site') !== 'site'))
+    throw unsupported('Perfil atual suporta modulos JavaScript de site, plugins, templates ou componentes.');
   const templateClient = extensionType === 'template' ? (root.attributes.client ?? 'site') : undefined;
   if (extensionType === 'template' && !['site', 'administrator'].includes(templateClient)) throw unsupported('Template XML requer client site ou administrator.');
   if (root.attributes.method !== undefined && !['install', 'upgrade'].includes(root.attributes.method)) throw new ValidationError('Metodo XML invalido.');
@@ -113,6 +139,14 @@ export function parseJoomlaManifest(input, { baseUrl, manifestPath, strictMetada
     element = match[2];
     folder = group;
     prefix = `plugins/${group}/${element}/`;
+  } else if (extensionType === 'component') {
+    // Perfil component (CONTRATO-COMPONENTES-EXTERNOS §2.1): a UNICA convencao
+    // aceita e components/com_<elemento>/com_<elemento>.xml; entrypoint
+    // <filename component="com_<elemento>"> apontando .m?js.
+    const match = /^components\/(com_[a-z][a-z0-9_]{2,39})\/\1\.xml$/.exec(path);
+    if (!match) throw new ValidationError('Componente deve usar components/com_nome/com_nome.xml.');
+    element = match[1];
+    prefix = `components/${element}/`;
   } else {
     const templateRoot = templateClient === 'administrator' ? 'administrator/templates' : 'templates';
     const match = new RegExp(`^${templateRoot.replace('/', '\\/')}\\/([a-z0-9][a-z0-9_-]*)\\/templateDetails\\.xml$`).exec(path);
@@ -129,7 +163,7 @@ export function parseJoomlaManifest(input, { baseUrl, manifestPath, strictMetada
     if (candidates.length !== 1) throw new ValidationError('Template requer exatamente um filename index.js como entrypoint.');
     entry = 'index.js';
   } else {
-    const entryAttribute = extensionType === 'module' ? 'module' : 'plugin';
+    const entryAttribute = extensionType === 'module' ? 'module' : extensionType === 'component' ? 'component' : 'plugin';
     const entries = children(files, 'filename').filter((file) => file.attributes[entryAttribute] !== undefined);
     if (children(files, 'folder').some((folderEntry) => folderEntry.attributes[entryAttribute] !== undefined)) throw unsupported('Provider PHP nao e um entrypoint JavaScript.');
     if (entries.length !== 1 || entries[0].attributes[entryAttribute] !== element) throw new ValidationError('Entry point/atributo de extensao ausente ou divergente.');
@@ -165,8 +199,80 @@ export function parseJoomlaManifest(input, { baseUrl, manifestPath, strictMetada
   const key = extensionKey(runtimeAttribute(root, 'key') ?? element);
   const title = value(root, 'name', element);
   const description = value(root, 'description');
-  if (title.length > 200 || description.length > 1000 || value(root, 'author').length > 200) throw new ValidationError('Metadados XML excedem o tamanho permitido.');
+  const author = value(root, 'author');
+  if (title.length > 200 || description.length > 1000 || author.length > 200) throw new ValidationError('Metadados XML excedem o tamanho permitido.');
   const entryPointUrl = packageAsset(baseUrl, `${prefix}${entry}`);
+  if (extensionType === 'component') {
+    /*
+     * Perfil component (CONTRATO-COMPONENTES-EXTERNOS §§2.1/3): rotas, serviços,
+     * dependências e páginas administrativas são declaradas em elementos do
+     * NAMESPACE RUNTIME (xmlns:mj="urn:minijoomla:runtime:1") — o MESMO usado
+     * para mj:key/mj:type. Dados puros: nada é executado aqui. O path declarado
+     * é o identificador da rota (DISTINTO do nome da view; persistido
+     * literalmente no ManifestJson e nos itens de menu).
+     */
+    const routesNode = runtimeOne(root, 'routes');
+    if (routesNode) {
+      // <mj:routes> só aceita <mj:route>; qualquer outro elemento é recusado.
+      const extras = (routesNode.children ?? []).filter((node) => node.type === 'element' && !runtimeChildren(routesNode, 'route').includes(node));
+      if (extras.length) throw unsupported('Estrutura de rotas XML nao suportada.');
+    }
+    const declaredRoutes = runtimeChildren(routesNode, 'route').map((node) => {
+      const routePath = (node.attributes.path ?? '').trim();
+      const view = (node.attributes.view ?? '').trim();
+      const menu = node.attributes.menu === 'true' || node.attributes.menu === '1';
+      if (!routePath || !view) throw new ValidationError('XML: rota de componente requer path e view.');
+      return { path: routePath, view, menu };
+    });
+    const routes = componentRoutes(declaredRoutes);
+    const servicesNode = runtimeOne(root, 'services');
+    if (servicesNode) {
+      const extras = (servicesNode.children ?? []).filter((node) => node.type === 'element' && !runtimeChildren(servicesNode, 'service').includes(node));
+      if (extras.length) throw unsupported('Estrutura de servicos XML nao suportada.');
+    }
+    const declaredServices = runtimeChildren(servicesNode, 'service').map((node) => {
+      const id = (node.attributes.id ?? '').trim();
+      const api = node.attributes.api;
+      if (!id) throw new ValidationError('XML: servico requer id.');
+      return { id, api };
+    });
+    const services = componentServices(declaredServices);
+    const requiresNode = runtimeOne(root, 'requires');
+    if (requiresNode) {
+      const extras = (requiresNode.children ?? []).filter((node) => node.type === 'element' && !runtimeChildren(requiresNode, 'require').includes(node));
+      if (extras.length) throw unsupported('Estrutura de requires XML nao suportada.');
+    }
+    const declaredRequires = runtimeChildren(requiresNode, 'require').map((node) => {
+      const serviceId = (node.attributes.service ?? '').trim();
+      const api = node.attributes.api;
+      const required = node.attributes.required === 'true' || node.attributes.required === '1';
+      if (!serviceId) throw new ValidationError('XML: require requer service.');
+      return { service: serviceId, api, required };
+    });
+    const requires = componentRequires(declaredRequires, services);
+    const adminNode = runtimeOne(root, 'admin');
+    if (adminNode) {
+      const extras = (adminNode.children ?? []).filter((node) => node.type === 'element' && !runtimeChildren(adminNode, 'page').includes(node));
+      if (extras.length) throw unsupported('Estrutura de admin XML nao suportada.');
+    }
+    const declaredAdminPages = runtimeChildren(adminNode, 'page').map((node) => {
+      const id = (node.attributes.id ?? '').trim();
+      const pageTitle = (node.text ?? '').trim();
+      if (!id || !pageTitle) throw new ValidationError('XML: pagina admin requer id e texto de titulo.');
+      return { id, title: pageTitle };
+    });
+    const adminPages = componentAdminPages(declaredAdminPages);
+    const identity = `component:site::${element}`;
+    const metadata = { version, description, author, params, styles: [...styles],
+      element, routes: routes.map((route) => ({ path: route.path, view: route.view, menu: route.menu })),
+      services: services.map((service) => ({ id: service.id, api: service.api })),
+      requires: requires.map((require) => ({ service: require.service, api: require.api, required: require.required })),
+      adminPages: adminPages.map((page) => ({ id: page.id, title: page.title })),
+      miniJoomla: { profile: JOOMLA_PROFILE, key, identity, element, client: 'site', group: '', manifestPath: path, baseUrl: packageBase(baseUrl) } };
+    return Object.freeze({ key, title, type: 'Component', version, identity, element, entryPointUrl,
+      styles: Object.freeze(styles), params, routes, services, requires, adminPages,
+      requiredFiles: Object.freeze([...new Set(requiredFiles)]), requiredFolders: Object.freeze([...new Set(requiredFolders)]), manifestJson: JSON.stringify(metadata) });
+  }
   if (extensionType === 'template') {
     const identity = `template:${templateClient}::${element}`;
     const positionsNode = one(root, 'positions');

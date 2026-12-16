@@ -19,9 +19,17 @@ individualmente em producao real (releases 0.13.0–0.15.0).
 sete dos dez modulos CAMAP externos continuam apenas preparados/ensaiados, nao
 adotados (`hero`, `home`, `recursos`, `showcase`, `documentation` ensaiados;
 `videoteca`, `forum` nem isso); SEO global do host (`metaDescription`/`metaKeywords`/
-`robots`/`sitenamePagetitles`) recusa mudancas; componentes externos, idiomas e
-instalacao via ZIP continuam fora do perfil. `rightsApproved`/`publicationApproved`/
-`sourceLicensePresent` permanecem `false` em todos os planos de adocao — nenhuma
+`robots`/`sitenamePagetitles`) recusa mudancas; idiomas e instalacao via ZIP
+continuam fora do perfil — a entrada unica "plug and play" (inclusive upload)
+segue objetivo do produto e e trabalho futuro sobre a mesma base. Grupos de
+plugin foram unificados (15/12/2026): o manager aceita os seis grupos do
+manifesto como rotulo organizacional, compartilhando os MESMOS eventos reais.
+Componentes externos tem contrato generico implementado
+([CONTRATO-COMPONENTES-EXTERNOS.md](CONTRATO-COMPONENTES-EXTERNOS.md)): parser
+XML, descoberta sem import, registro desabilitado, rotas `/c/`, menus, paginas
+Atum declaradas, servico de dominio por registry e ciclo de atualizacao/reversao.
+`rightsApproved`/`publicationApproved`/`sourceLicensePresent` permanecem `false`
+em todos os planos de adocao — nenhuma
 aprovacao legal foi concedida pela documentacao tecnica.
 
 Isto e compatibilidade de estrutura/fluxo com o Joomla classico, nao compatibilidade

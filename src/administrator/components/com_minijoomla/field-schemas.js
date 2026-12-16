@@ -196,6 +196,9 @@ export const MENU_FIELDS = [
   { name: 'targetArticle', label: 'Artigo', type: 'select', relation: 'articles', valueField: 'alias', labelField: 'title', emptyOptionLabel: '— selecione —' },
   { name: 'targetTag', label: 'Tag', type: 'select', relation: 'tags', valueField: 'name', labelField: 'name', emptyOptionLabel: '— selecione —' },
   { name: 'targetUrl', label: 'URL externa (http:// ou https://)', type: 'text' },
+  // Component externo (CONTRATO §3): alvo = path canônico LITERAL da rota
+  // declarada com menu="true" (options em app.js via componentMenuTargets).
+  { name: 'componentPath', label: 'Componente externo', type: 'select', emptyOptionLabel: '— selecione —' },
   { name: 'path', label: 'Caminho gerado', type: 'text', readOnly: true },
   { name: 'parentId', label: 'Item pai', type: 'select', relation: 'menu', valueField: 'id', labelField: 'title', valueType: 'number', emptyOptionLabel: '— nenhum (nível superior) —', excludeSelf: true },
   { name: 'published', label: 'Publicado', type: 'select', options: ['Published', 'Draft'] },

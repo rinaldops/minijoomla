@@ -214,13 +214,25 @@ const LEGACY_FOLDER = Symbol('legacyFolder');
  * Um patch de folder exige manifesto explícito: só o serviço tem a linha
  * atual + ETag para mesclá-lo sem substituir metadados por um objeto novo.
  */
-function extensionStorageMapper(mapper) {
+function extensionStorageMapper(mapper, { componentTypeProof = false } = {}) {
   function mapWrite(input, partial) {
     // Preserve as validações reais de campos desconhecidos/readOnly/required.
     // JSON objeto cru não passa pelo clone do mapper (setter __proto__).
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('input deve ser um objeto.');
     const safe = { ...input };
-    if (safe.folder !== undefined) storedGroup(safe.folder, 'folder');
+    // Component NÃO é plugin: nunca herda a semântica de grupo de folder
+    // (fallthrough C2 da auditoria — o ramo é EXCLUSIVO de Plugin). A
+    // gravação de Type=Component é FAIL-CLOSED: exige a prova explícita
+    // `extensionTypeColumn` da composição. O guard do mapper só consome a
+    // asserção; a prova operacional é responsabilidade do host-adapter.
+    if (safe.type === 'Component' && componentTypeProof !== true) {
+      throw new ValidationError('Componente externo exige a opção Component na coluna Type (schemaVersion 3). Execute o provisionamento/deploy; nenhum dado foi alterado.');
+    }
+    if (safe.type === 'Plugin') {
+      if (safe.folder !== undefined) storedGroup(safe.folder, 'folder');
+    } else if (safe.type !== undefined && safe.folder !== undefined && safe.folder !== '') {
+      throw new ValidationError('Apenas plugins possuem grupo (folder). Nenhum dado foi alterado.');
+    }
     if (safe.paramsJson && typeof safe.paramsJson === 'object') safe.paramsJson = JSON.stringify(parseJsonObject(safe.paramsJson, { strict: true, field: 'paramsJson' }));
     if (safe.manifestJson !== undefined && safe.manifestJson !== null && safe.manifestJson !== '') {
       const manifest = parseJsonObject(safe.manifestJson, { strict: true, field: 'manifestJson' });
@@ -234,7 +246,7 @@ function extensionStorageMapper(mapper) {
       const manifest = parseJsonObject(wire.ManifestJson, { strict: true, field: 'manifestJson' });
       // Empty folder means no override: use the declared manifest group.
       // Clearing an installed group requires an explicit manifest.group change.
-      if (safe.type !== 'Module' && folder && storedGroup(manifest.group, 'manifest.group') !== folder) wire.ManifestJson = JSON.stringify({ ...manifest, group: folder });
+      if (safe.type !== 'Module' && safe.type !== 'Component' && folder && storedGroup(manifest.group, 'manifest.group') !== folder) wire.ManifestJson = JSON.stringify({ ...manifest, group: folder });
       delete wire.Folder;
     }
     return wire;
@@ -272,7 +284,7 @@ function extensionStorageMapper(mapper) {
  * resultado (o chamador decide se isso é aceitável — por exemplo, o adapter
  * trata `tagRepository`/`menuRepository` ausentes como opcionais).
  */
-export function createMiniJoomlaSPMiddleRepositories(dataSources, { mutationTransportFactory, moduleLayoutColumn } = {}) {
+export function createMiniJoomlaSPMiddleRepositories(dataSources, { mutationTransportFactory, moduleLayoutColumn, extensionTypeColumn } = {}) {
   if (!dataSources || typeof dataSources.getListClient !== 'function') {
     throw new TypeError('dataSources deve ser o resultado de createMiniJoomlaDataSources.');
   }
@@ -290,13 +302,27 @@ export function createMiniJoomlaSPMiddleRepositories(dataSources, { mutationTran
   if (moduleLayoutColumn !== undefined && typeof moduleLayoutColumn !== 'boolean') {
     throw new TypeError('moduleLayoutColumn deve ser um boolean (prova explícita de readback da coluna ModuleLayout).');
   }
+  /*
+   * Componentes externos (CONTRATO §1): `extensionTypeColumn` é uma
+   * ASSERÇÃO DA COMPOSIÇÃO, não uma prova independente do tenant. O host
+   * deve fornecê-la somente após `probeExtensionTypeColumn` e readback real;
+   * passar true diretamente (por exemplo, em composição de teste) não
+   * certifica o SharePoint. Default
+   * FAIL-CLOSED: SEM a prova, toda gravação de type:'Component' é
+   * recusada com erro claro; Module/Plugin seguem gravando normalmente
+   * em qualquer schema — o guard NÃO afeta os tipos existentes.
+   */
+  if (extensionTypeColumn !== undefined && typeof extensionTypeColumn !== 'boolean') {
+    throw new TypeError('extensionTypeColumn deve ser um boolean (prova explícita de readback da coluna Type com Component).');
+  }
+  const extensionTypeProof = extensionTypeColumn === true;
   const repositories = {};
   for (const domain of dataSources.domains) {
     const client = dataSources.getListClient(domain);
     if (!client) continue;
     const baseMapper = createMapper({ mapping: MAPPINGS[domain] });
     const mapper = domain === 'extensions'
-      ? extensionStorageMapper(baseMapper)
+      ? extensionStorageMapper(baseMapper, { componentTypeProof: extensionTypeProof })
       : domain === 'moduleInstances' && moduleLayoutColumn !== true
         ? moduleLayoutWriteGuard(baseMapper)
         : baseMapper;
@@ -304,6 +330,16 @@ export function createMiniJoomlaSPMiddleRepositories(dataSources, { mutationTran
     repositories[domain] = ['extensions', 'moduleInstances'].includes(domain) ? Object.freeze({
       ...repository,
       async update(id, input, options = {}) {
+        if (domain === 'extensions') {
+          if (typeof options.etag !== 'string' || !options.etag.trim() || options.etag.trim() === '*') throw new ValidationError('etag específico é obrigatório para atualizar uma extensão.');
+          mapper.mapUpdate(input);
+          const current = await repository.findById(id);
+          if (!current) throw new ValidationError('Extensão não encontrada.');
+          if (current.etag !== options.etag) throw Object.assign(new Error('Extensão alterada por outra pessoa.'), { code: 'concurrency-conflict', status: 412 });
+          if (current.type === 'Component' && !extensionTypeProof) {
+            throw new ValidationError('Atualização de componente externo bloqueada: a coluna Type com Component não foi confirmada por readback. Nenhum dado foi alterado.');
+          }
+        }
         if (options.writeGuard) {
           if (typeof mutationTransportFactory !== 'function') throw new ValidationError('Transporte de migração com guarda de despacho indisponível.');
           const guardedClient = dataSources.getListClient(domain, mutationTransportFactory(options.writeGuard));

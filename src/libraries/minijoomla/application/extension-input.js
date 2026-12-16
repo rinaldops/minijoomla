@@ -45,6 +45,14 @@ export function isWellFormedPositionName(value) {
 export const NATIVE_PLUGIN_KEYS = Object.freeze(['emailcloak', 'pagebreak', 'loadmodule', 'pagenavigation']);
 export const NATIVE_PLUGIN_URLS = Object.freeze(NATIVE_PLUGIN_KEYS.map((key) => `native:${key}`));
 
+// Chaves reservadas dos componentes NATIVOS do núcleo (docs/CONTRATOS.md):
+// um pacote externo não pode usar estas chaves (colidiria com as opções de
+// componentes nativos e as rotas administrativas correspondentes).
+export const NATIVE_COMPONENT_KEYS = Object.freeze(['com_content', 'com_tags', 'com_finder', 'com_config', 'com_menus', 'com_modules', 'com_plugins', 'com_templates', 'com_installer', 'com_media', 'com_minijoomla']);
+// Elemento de componente externo: pasta com_<nome> minúscula (validação de
+// forma em joomla-manifest.js e extension-manifest.js).
+export const COMPONENT_ELEMENT_PATTERN = /^com_[a-z][a-z0-9_]{2,39}$/;
+
 export function extensionKey(value) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(value.trim())) throw new ValidationError('key deve conter apenas letras, números, ponto, hífen ou underscore.');
   return value.trim();

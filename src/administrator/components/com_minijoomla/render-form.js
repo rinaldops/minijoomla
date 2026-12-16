@@ -41,6 +41,7 @@
  * mesmo princípio de nenhuma decisão de editor nascer aqui.
  */
 import { escapeHtml, safeUrl } from '../../../libraries/minijoomla/security/sanitize.js';
+import { ValidationError } from '../../../libraries/minijoomla/core/contracts.js';
 import { saveIcon, closeIcon } from './icons.js';
 
 function fieldId(formId, name) { return `admin-field-${formId}-${name}`; }
@@ -73,18 +74,23 @@ function selectOptionsHtml(field, relationOptions, selectedValues) {
   const plainOptions = Array.isArray(field.options) ? field.options : [];
   const optionTags = relationList.length
     ? relationList.map((option) => `<option value="${escapeHtml(String(option.value))}"${isSelected(option.value) ? ' selected' : ''}>${escapeHtml(option.label)}</option>`)
-    : plainOptions.map((option) => `<option value="${escapeHtml(option)}"${isSelected(option) ? ' selected' : ''}>${escapeHtml(option || '(nenhuma)')}</option>`);
+    : plainOptions.map((option) => {
+      const optionValue = Array.isArray(option) ? option[0] : option && typeof option === 'object' ? option.value : option;
+      const label = Array.isArray(option) ? option[1] : option && typeof option === 'object' ? option.label ?? option.value : option;
+      return `<option value="${escapeHtml(String(optionValue ?? ''))}"${isSelected(optionValue) ? ' selected' : ''}>${escapeHtml(String(label ?? '(nenhuma)'))}</option>`;
+    });
   return [...emptyOption, ...optionTags].join('');
 }
 
 function renderField(formId, field, value, relationOptions) {
   const id = fieldId(formId, field.name);
   const label = `<label for="${id}">${escapeHtml(field.label)}${field.required ? ' *' : ''}</label>`;
-  const common = `id="${id}" name="${escapeHtml(field.name)}"${field.required ? ' required' : ''}${field.readOnly ? ' readonly disabled' : ''}`;
-  if (field.type === 'textarea' || field.type === 'richtext') {
-    const richtextAttr = field.type === 'richtext' ? ' data-admin-richtext' : '';
-    const readMoreAttr = field.type === 'richtext' && field.readMoreButton ? ' data-admin-readmore' : '';
-    return `<div class="admin-field">${label}<textarea ${common}${richtextAttr}${readMoreAttr} rows="4">${escapeHtml(value ?? '')}</textarea></div>`;
+  const common = `id="${id}" name="${escapeHtml(field.name)}" data-admin-type="${escapeHtml(field.type)}"${field.valueType ? ` data-admin-value-type="${escapeHtml(field.valueType)}"` : ''}${field.required ? ' required' : ''}${field.readOnly ? ' readonly disabled' : ''}`;
+  if (field.type === 'textarea' || field.type === 'richtext' || field.type === 'editor' || field.type === 'json') {
+    const richtextAttr = field.type === 'richtext' || field.type === 'editor' ? ' data-admin-richtext' : '';
+    const readMoreAttr = field.readMoreButton ? ' data-admin-readmore' : '';
+    const text = field.type === 'json' && value !== undefined ? JSON.stringify(value, null, 2) : value ?? '';
+    return `<div class="admin-field">${label}<textarea ${common}${richtextAttr}${readMoreAttr} rows="4">${escapeHtml(text)}</textarea></div>`;
   }
   if (field.type === 'checkbox') return `<div class="admin-field admin-field-checkbox"><input type="checkbox" ${common} ${value ? 'checked' : ''}>${label}</div>`;
   if (field.type === 'multiselect') {
@@ -149,12 +155,20 @@ export function renderAdminForm({ formId, fields, values = {}, submitLabel = 'Sa
  */
 export function readAdminFormValues(formElement, fields) {
   const result = {};
-  for (const field of Array.isArray(fields) ? fields : []) {
+  const listedFields = Array.isArray(fields) ? fields : Array.from(formElement?.querySelectorAll?.('[name]') ?? []).map((input) => ({
+    name: input.name, type: input.dataset?.adminType ?? input.getAttribute?.('data-admin-type') ?? input.type,
+    valueType: input.dataset?.adminValueType ?? input.getAttribute?.('data-admin-value-type')
+  }));
+  for (const field of listedFields) {
     const input = formElement.querySelector?.(`[name="${field.name}"]`);
     if (!input) continue;
     if (field.type === 'checkbox') result[field.name] = Boolean(input.checked);
     else if (field.type === 'multiselect') result[field.name] = Array.from(input.selectedOptions ?? []).map((option) => option.value).filter((value) => value !== '');
     else if (field.type === 'number' || field.valueType === 'number') result[field.name] = input.value === '' ? null : Number(input.value);
+    else if (field.type === 'json') {
+      try { result[field.name] = JSON.parse(input.value); }
+      catch { throw new ValidationError(`${field.name} deve conter JSON válido.`); }
+    }
     else result[field.name] = input.value ?? '';
   }
   return result;

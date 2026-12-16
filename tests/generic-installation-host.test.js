@@ -6,7 +6,7 @@ import { createSharePointRestClient } from '../../SPMIDDLE/packages/sharepoint-r
 import { runSPMiddleExtensionRootsContractTests } from './sharepoint-extension-roots.test.js';
 
 export async function runGenericInstallationHostTests() {
-  assert.deepEqual(await runGenericInstallationHost(), { groups: 8, browserTested: false, richEditorTested: false, tenantTested: false, stagedTarget: 'all', realSPMiddle: true });
+  assert.deepEqual(await runGenericInstallationHost(), { groups: 9, browserTested: false, richEditorTested: false, tenantTested: false, stagedTarget: 'all', realSPMiddle: true });
   await runSPMiddleExtensionRootsContractTests({createSharePointRestClient});
 }
 

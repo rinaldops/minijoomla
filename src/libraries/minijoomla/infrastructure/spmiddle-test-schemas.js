@@ -103,11 +103,11 @@ export const TesteMiniJoomlaExtensions = defineListSchema({
   internalName: 'TesteMiniJoomlaExtensions',
   displayName: 'TesteMiniJoomlaExtensions',
   template: 100,
-  schemaVersion: 2,
+  schemaVersion: 3,
   fields: [
     { internalName: 'Title', displayName: 'Title', type: 'Text', required: true },
     { internalName: 'Key', displayName: 'Key', type: 'Text', required: true },
-    { internalName: 'Type', displayName: 'Type', type: 'Choice', choices: ['Module', 'Plugin'], required: true },
+    { internalName: 'Type', displayName: 'Type', type: 'Choice', choices: ['Module', 'Plugin', 'Component'], required: true },
     { internalName: 'EntryPointUrl', displayName: 'EntryPointUrl', type: 'Text', required: true },
     { internalName: 'DiscoveredFrom', displayName: 'DiscoveredFrom', type: 'Text' },
     { internalName: 'Enabled', displayName: 'Enabled', type: 'Boolean', defaultValue: true },
